@@ -1,0 +1,55 @@
+.agent-dock, .agent-dock * { box-sizing: border-box; }
+.agent-dock { position: absolute; z-index: 65; top: 12px; right: 16px; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; color: #ecdfc8; }
+.agent-dock button { cursor: pointer; border: 1px solid #766341; border-radius: 7px; padding: 7px 11px; color: inherit; background: #173b33; }
+.agent-dock button:disabled { opacity: .45; cursor: default; }
+.agent-dock button:focus-visible, .agent-dock textarea:focus-visible { outline: 2px solid #f2c879; outline-offset: 3px; }
+.agent-entry { display: flex; align-items: center; gap: 8px; box-shadow: 0 4px 16px #0005; }
+.agent-entry small { color: #c4c8bb; font-size: 11px; }
+.agent-dot { width: 7px; height: 7px; border-radius: 50%; background: #7a827a; }
+.agent-dot--ready { background: #91d6a6; }
+.agent-dot--running, .agent-dot--starting { background: #f4cf80; }
+.agent-dot--error, .agent-dot--disconnected, .agent-dot--close_pending { background: #eea27b; }
+.agent-panel { position: absolute; right: 0; top: 46px; width: min(380px, calc(100vw - 32px)); height: min(720px, calc(100vh - 78px)); display: flex; flex-direction: column; border: 1px solid #786644; border-radius: 12px; background: #08251f; box-shadow: 0 16px 48px #0008; overflow: hidden; }
+.agent-panel header { display: flex; align-items: center; justify-content: space-between; padding: 16px; border-bottom: 1px solid #355046; }
+.agent-panel header p { margin: 5px 0 0; font-size: 12px; color: #b5c6b9; }
+.agent-account, .agent-actions { display: flex; gap: 8px; align-items: center; padding: 10px 16px; font-size: 12px; flex-wrap: wrap; }
+.agent-account span { flex: 1; }
+.agent-actions small { color: #b5c6b9; }
+.agent-messages { flex: 1; min-height: 70px; overflow: auto; padding: 8px 16px; }
+.agent-empty { color: #a8b9ac; font-size: 13px; line-height: 1.7; }
+.agent-message { background: #16382f; border-radius: 9px; padding: 10px 12px; margin: 0 0 12px; }
+.agent-message--user { margin-left: 24px; background: #304735; }
+.agent-message small { color: #c1b68b; }
+.agent-message p { margin: 6px 0 0; line-height: 1.65; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.agent-compose { display: grid; gap: 8px; padding: 12px 16px; border-top: 1px solid #355046; }
+.agent-compose label { font-size: 12px; }
+.agent-compose textarea { resize: vertical; max-height: 150px; width: 100%; border: 1px solid #62745d; border-radius: 6px; padding: 9px; background: #031a16; color: #f0e5cd; }
+.agent-dock .agent-primary { background: #dbc186; color: #152a22; font-weight: 600; }
+.agent-notice { margin: 0; padding: 8px 16px; color: #f4c9a1; font-size: 12px; line-height: 1.5; }
+
+.agent-dock-controls { display: flex; gap: 8px; justify-content: flex-end; }
+.agent-session-list { padding: 8px 16px; font-size: 12px; max-height: 180px; overflow: auto; flex-shrink: 0; border-bottom: 1px solid #355046; }
+.agent-session-list summary { cursor: pointer; padding-bottom: 6px; }
+.agent-session-list ul { list-style: none; padding: 0; margin: 8px 0; }
+.agent-session-list li { margin-bottom: 8px; }
+.agent-session-list strong, .agent-session-list small { display: block; overflow-wrap: anywhere; }
+.agent-session-list small { color: #b5c6b9; margin-top: 3px; }
+
+.product-assistant-anchor > .agent-dock { top: 24px; right: 18px; }
+.app-viewport[data-platform="win32"] .design-canvas:not(.design-canvas--activity) .product-assistant-anchor > .agent-dock {
+  right: calc(18px + var(--win-overlay-inset));
+}
+.product-assistant-anchor > .agent-dock .agent-panel { width: 370px; height: 704px; overflow: auto; }
+.design-canvas--activity .product-assistant-anchor > .agent-dock { position: static; }
+.design-canvas--activity .product-assistant-anchor .agent-panel {
+  position: fixed;
+  top: var(--activity-drawer-top);
+  right: var(--ride-edge);
+  bottom: var(--activity-drawer-bottom);
+  width: min(360px, 36vw);
+  height: auto;
+}
+
+:root[data-platform="win32"] .agent-dock {
+  font-family: var(--cs-font-sans);
+}

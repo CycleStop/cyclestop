@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 2,
+  "session": {
+    "startTimeoutSeconds": 3600,
+    "endOperationTimeoutSeconds": 5
+  },
+  "telemetry": {
+    "powerFreshnessSeconds": 2.5,
+    "cadenceFreshnessSeconds": 2.5,
+    "heartRateFreshnessSeconds": 5
+  },
+  "commands": {
+    "responseTimeoutSeconds": 2.5,
+    "rampUpdateIntervalSeconds": 1
+  },
+  "devices": {
+    "scanWindowSeconds": 15
+  },
+  "diagnostics": {
+    "dashboardEnabled": false
+  },
+  "safetyPolicies": {
+    "enabled": [
+      "disable_automatic_control_retry",
+      "block_new_control_when_uncertain"
+    ]
+  }
+}

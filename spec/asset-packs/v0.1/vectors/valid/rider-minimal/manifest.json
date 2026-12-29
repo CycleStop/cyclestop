@@ -1,0 +1,84 @@
+{
+  "schemaVersion": "0.1.0",
+  "type": "rider",
+  "id": "cn.cyclestop.vector.rider-minimal",
+  "version": "1.0.0",
+  "engineApi": ">=1.0.0 <2.0.0",
+  "name": {
+    "zh-CN": "最小车手向量",
+    "en": "Minimal Rider Vector"
+  },
+  "entry": "rider.json",
+  "targetZone": "official-candidate",
+  "capabilities": [
+    "rider.render.v1",
+    "rider.avatar.v1"
+  ],
+  "license": "Apache-2.0",
+  "author": {
+    "name": "CycleStop Open Contributors",
+    "id": "cyclestop-open-contributors",
+    "role": "creator",
+    "homepage": "https://cyclestop.cn",
+    "repository": "https://github.com/CycleStop/cyclestop"
+  },
+  "contributors": [
+    {
+      "name": "Demo Contributor (Fictional)",
+      "id": "demo-contributor-fictional",
+      "role": "spec-author",
+      "homepage": "https://example.invalid/demo-contributor-fictional",
+      "contributionNote": "Fictional demo contributor entry for synthetic validation vectors."
+    }
+  ],
+  "homepage": "https://cyclestop.cn",
+  "repository": "https://github.com/CycleStop/cyclestop",
+  "contributionNote": "Original synthetic open-source reference vector under Apache-2.0.",
+  "files": [
+    {
+      "path": "assets/kit.png",
+      "mediaType": "image/png",
+      "bytes": 137,
+      "sha256": "08dc3cf6de44b0c7cb58b870ba94337545f7a8e65da7635a6cbbdf031ae6492b",
+      "rights": "original"
+    },
+    {
+      "path": "assets/preview.png",
+      "mediaType": "image/png",
+      "bytes": 137,
+      "sha256": "08dc3cf6de44b0c7cb58b870ba94337545f7a8e65da7635a6cbbdf031ae6492b",
+      "rights": "original"
+    },
+    {
+      "path": "assets/rider_lod0.glb",
+      "mediaType": "model/gltf-binary",
+      "bytes": 1152,
+      "sha256": "362105227e4c774f99e9d0cf9b24ae5b7cc48cb7d2d252cee19370e30baaa70d",
+      "rights": "original"
+    },
+    {
+      "path": "assets/rider_lod1.glb",
+      "mediaType": "model/gltf-binary",
+      "bytes": 892,
+      "sha256": "fd4fec3e51be93148e6790dc0c6bec1c33585b777e18d7b680aa9f3ed4f7000c",
+      "rights": "original"
+    },
+    {
+      "path": "rider.json",
+      "mediaType": "application/json",
+      "bytes": 4950,
+      "sha256": "7990cac9374d1e9561631d3352b1134f82af63801badf91e6aba5ade82419de8",
+      "rights": "original"
+    }
+  ],
+  "rights": [
+    {
+      "id": "original",
+      "source": "original",
+      "holder": "CycleStop Contributors",
+      "license": "Apache-2.0",
+      "redistributionScope": "open-source-tree",
+      "attributionText": "Copyright 2026 CycleStop Contributors (Apache-2.0)"
+    }
+  ]
+}

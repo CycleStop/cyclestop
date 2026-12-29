@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cyclestop.cn/schemas/asset-packs/v0.1/skin.schema.json",
+  "title": "CycleStop UI Skin / Theme Pack Descriptor v0.1",
+  "description": "Pure declarative semantic UI token pack. Enforces <=128 semantic keys, wet-hand touch targets, pause/long-press-end safety spacing, WCAG contrast, zero scripts/fonts/URLs/Base64/SVG, and protection of safety/legal/brand/HUD surfaces. No aesthetic or palette lock for Community Zone.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "modes",
+    "typography",
+    "metrics",
+    "touchTargets",
+    "protectedSurfaces"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^0\\.1\\.[0-9]+$"
+    },
+    "designReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Informational metadata only; official design direction does not restrict Community Zone packs.",
+      "properties": {
+        "followsOfficialWorkbenchLightDark": { "type": "boolean" },
+        "followsOfficialCockpitDarkBase": { "type": "boolean" },
+        "followsOfficialZoneSemantics": { "type": "boolean" }
+      }
+    },
+    "modes": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "light": { "$ref": "#/$defs/tokenMap" },
+        "dark": { "$ref": "#/$defs/tokenMap" }
+      }
+    },
+    "typography": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["systemFontRole", "bodyFontSizePx", "headingFontSizePx", "captionFontSizePx", "supportsTextScale"],
+      "properties": {
+        "systemFontRole": {
+          "type": "string",
+          "enum": ["system-sans", "system-ui", "system-rounded", "system-serif", "system-mono"]
+        },
+        "bodyFontSizePx": { "type": "number", "minimum": 13, "maximum": 24 },
+        "headingFontSizePx": { "type": "number", "minimum": 16, "maximum": 36 },
+        "captionFontSizePx": { "type": "number", "minimum": 11, "maximum": 18 },
+        "supportsTextScale": { "type": "boolean", "const": true }
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["radiusSmPx", "radiusMdPx", "radiusLgPx", "spacingUnitPx"],
+      "properties": {
+        "radiusSmPx": { "type": "number", "minimum": 0, "maximum": 24 },
+        "radiusMdPx": { "type": "number", "minimum": 0, "maximum": 32 },
+        "radiusLgPx": { "type": "number", "minimum": 0, "maximum": 40 },
+        "spacingUnitPx": { "type": "number", "minimum": 4, "maximum": 16 }
+      }
+    },
+    "touchTargets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "desktopMinPx",
+        "ipadosMinPt",
+        "androidMinDp",
+        "pauseEndSpacingDp"
+      ],
+      "properties": {
+        "desktopMinPx": { "type": "number", "minimum": 36, "maximum": 96 },
+        "ipadosMinPt": { "type": "number", "minimum": 44, "maximum": 96 },
+        "androidMinDp": { "type": "number", "minimum": 48, "maximum": 96 },
+        "pauseEndSpacingDp": { "type": "number", "minimum": 12, "maximum": 64 }
+      }
+    },
+    "protectedSurfaces": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "respectEmergencyUnloadZone",
+        "respectLegalAndConsentZones",
+        "respectBrandAndSystemAlerts",
+        "respectRidingHudIsolation"
+      ],
+      "properties": {
+        "respectEmergencyUnloadZone": { "type": "boolean", "const": true },
+        "respectLegalAndConsentZones": { "type": "boolean", "const": true },
+        "respectBrandAndSystemAlerts": { "type": "boolean", "const": true },
+        "respectRidingHudIsolation": { "type": "boolean", "const": true }
+      }
+    }
+  },
+  "$defs": {
+    "colorValue": {
+      "type": "string",
+      "pattern": "^(?:#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?|rgba\\(\\s*(?:25[0-5]|2[0-4][0-9]|1?[0-9]{1,2})\\s*,\\s*(?:25[0-5]|2[0-4][0-9]|1?[0-9]{1,2})\\s*,\\s*(?:25[0-5]|2[0-4][0-9]|1?[0-9]{1,2})\\s*,\\s*(?:0|1|0\\.[0-9]{1,4})\\s*\\))$"
+    },
+    "tokenMap": {
+      "type": "object",
+      "minProperties": 6,
+      "maxProperties": 128,
+      "required": [
+        "window.background",
+        "surface.primary",
+        "text.primary",
+        "text.secondary",
+        "accent.primary",
+        "border.subtle"
+      ],
+      "patternProperties": {
+        "^(window|surface|text|accent|border|status|chart|zone|control)\\.[a-z][a-zA-Z0-9._-]{0,48}$": {
+          "$ref": "#/$defs/colorValue"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

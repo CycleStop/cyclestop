@@ -1,0 +1,101 @@
+{
+  "schemaVersion": "0.1.0",
+  "type": "scene",
+  "id": "cn.cyclestop.demo.scene.short-climb",
+  "version": "0.1.0",
+  "engineApi": ">=1.0.0 <2.0.0",
+  "name": {
+    "zh-CN": "合成 · 短坡",
+    "en": "Synthetic Short Climb"
+  },
+  "description": {
+    "zh-CN": "用于验收的 1.5 km 合成短坡。",
+    "en": "Deterministic 1.5 km synthetic climb at 5.8% average grade."
+  },
+  "entry": "scene.json",
+  "targetZone": "community",
+  "capabilities": [
+    "scene.render.v1",
+    "scene.route.v1"
+  ],
+  "files": [
+    {
+      "path": "assets/boulder.glb",
+      "mediaType": "model/gltf-binary",
+      "bytes": 2576,
+      "sha256": "a368bb292835293d4cf4d5b00454ca7bcc84d7e27a36fe153f0bf00eb5f0e96a",
+      "rights": "original"
+    },
+    {
+      "path": "assets/pine_tree.glb",
+      "mediaType": "model/gltf-binary",
+      "bytes": 6132,
+      "sha256": "a0a4139536052407f2ea5f26cc39f17dd2babd2566c1010d25a38d13c892b7a5",
+      "rights": "original"
+    },
+    {
+      "path": "assets/preview.png",
+      "mediaType": "image/png",
+      "bytes": 4211,
+      "sha256": "029e3620783a6410a55d24985ceee19e9ea0c8be74216f9476ca333c2693b45c",
+      "rights": "original"
+    },
+    {
+      "path": "assets/road_albedo.png",
+      "mediaType": "image/png",
+      "bytes": 56046,
+      "sha256": "90cde7dc9f5323e331acbb775a4deed2b2636860af4581b3970b6085131ef85f",
+      "rights": "original"
+    },
+    {
+      "path": "assets/road_strip.glb",
+      "mediaType": "model/gltf-binary",
+      "bytes": 3800,
+      "sha256": "10a38332270585471f892d9c503b17563c09666a050631c6188718a6700bd912",
+      "rights": "original"
+    },
+    {
+      "path": "assets/sky_gradient.png",
+      "mediaType": "image/png",
+      "bytes": 789,
+      "sha256": "012522ffb4364a4de4b4fdb2230fcb0a06987f7959b082f7de44d4e1b05599e8",
+      "rights": "original"
+    },
+    {
+      "path": "assets/start_arch.glb",
+      "mediaType": "model/gltf-binary",
+      "bytes": 3756,
+      "sha256": "dc2e91ffe7694274a15862b61e40b1bd1ad2a89f9f0e86dba669a8baef5562b3",
+      "rights": "original"
+    },
+    {
+      "path": "scene.json",
+      "mediaType": "application/json",
+      "bytes": 55923,
+      "sha256": "2855bc44a58f007721b960f4b8384d8b51bed966d44d31b8a245101c9833ee02",
+      "rights": "original"
+    }
+  ],
+  "author": {
+    "name": "CycleStop Contributors",
+    "id": "cyclestop-contributors",
+    "role": "maintainer",
+    "homepage": "https://cyclestop.cn",
+    "repository": "https://github.com/CycleStop/cyclestop"
+  },
+  "contributors": [],
+  "homepage": "https://cyclestop.cn",
+  "repository": "https://github.com/CycleStop/cyclestop",
+  "contributionNote": "CycleStop Contributors 原创纯数学合成路线与程序化场景资产包（相对坐标、无真实地理锚点，Apache-2.0）。",
+  "license": "Apache-2.0",
+  "rights": [
+    {
+      "id": "original",
+      "source": "original",
+      "holder": "CycleStop Contributors",
+      "license": "Apache-2.0",
+      "redistributionScope": "open-source-tree",
+      "attributionText": "Copyright 2026 CycleStop Contributors (Apache-2.0)"
+    }
+  ]
+}

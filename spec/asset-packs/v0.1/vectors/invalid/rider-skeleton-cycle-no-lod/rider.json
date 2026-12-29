@@ -1,0 +1,299 @@
+{
+  "schemaVersion": "0.1.0",
+  "units": {
+    "lengthUnit": "meter",
+    "upAxis": "Y",
+    "forwardAxis": "+Z"
+  },
+  "skeletonVersion": "rider-skel-v1",
+  "skeletonTier": "standard",
+  "restPose": "neutral-seated",
+  "bones": [
+    {
+      "id": "pelvis",
+      "parentIndex": -1,
+      "localPositionM": [
+        0.0,
+        0.95,
+        0.0
+      ],
+      "localRotationQuat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "maxInfluenceWeight": 1.0
+    },
+    {
+      "id": "spine",
+      "parentIndex": 2,
+      "localPositionM": [
+        0.0,
+        0.25,
+        0.05
+      ],
+      "localRotationQuat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "maxInfluenceWeight": 1.0
+    },
+    {
+      "id": "head",
+      "parentIndex": 1,
+      "localPositionM": [
+        0.0,
+        0.35,
+        0.08
+      ],
+      "localRotationQuat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "maxInfluenceWeight": 1.0
+    },
+    {
+      "id": "leftArm",
+      "parentIndex": 1,
+      "localPositionM": [
+        -0.18,
+        0.22,
+        0.06
+      ],
+      "localRotationQuat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "maxInfluenceWeight": 1.0
+    },
+    {
+      "id": "leftHand",
+      "parentIndex": 3,
+      "localPositionM": [
+        0.0,
+        -0.25,
+        0.32
+      ],
+      "localRotationQuat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "maxInfluenceWeight": 1.0
+    },
+    {
+      "id": "rightArm",
+      "parentIndex": 1,
+      "localPositionM": [
+        0.18,
+        0.22,
+        0.06
+      ],
+      "localRotationQuat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "maxInfluenceWeight": 1.0
+    },
+    {
+      "id": "rightHand",
+      "parentIndex": 5,
+      "localPositionM": [
+        0.0,
+        -0.25,
+        0.32
+      ],
+      "localRotationQuat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "maxInfluenceWeight": 1.0
+    },
+    {
+      "id": "leftLeg",
+      "parentIndex": 0,
+      "localPositionM": [
+        -0.11,
+        -0.05,
+        0.0
+      ],
+      "localRotationQuat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "maxInfluenceWeight": 1.0
+    },
+    {
+      "id": "leftFoot",
+      "parentIndex": 7,
+      "localPositionM": [
+        0.0,
+        -0.62,
+        0.05
+      ],
+      "localRotationQuat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "maxInfluenceWeight": 1.0
+    },
+    {
+      "id": "rightLeg",
+      "parentIndex": 0,
+      "localPositionM": [
+        0.11,
+        -0.05,
+        0.0
+      ],
+      "localRotationQuat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "maxInfluenceWeight": 1.0
+    },
+    {
+      "id": "rightFoot",
+      "parentIndex": 9,
+      "localPositionM": [
+        0.0,
+        -0.62,
+        0.05
+      ],
+      "localRotationQuat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "maxInfluenceWeight": 1.0
+    }
+  ],
+  "bodyProfiles": [
+    {
+      "id": "neutral-adult",
+      "heightRangeM": [
+        1.55,
+        1.95
+      ],
+      "shoulderWidthRangeM": [
+        0.36,
+        0.52
+      ]
+    }
+  ],
+  "frameAnchors": {
+    "saddle": [
+      0.0,
+      0.96,
+      -0.18
+    ],
+    "stem": [
+      0.0,
+      0.92,
+      0.42
+    ],
+    "frontAxle": [
+      0.0,
+      0.34,
+      0.58
+    ],
+    "rearAxle": [
+      0.0,
+      0.34,
+      -0.44
+    ],
+    "crank": [
+      0.0,
+      0.28,
+      0.0
+    ],
+    "leftPedal": [
+      -0.14,
+      0.14,
+      0.08
+    ],
+    "rightPedal": [
+      0.14,
+      0.42,
+      -0.08
+    ],
+    "visualWheelRadiusM": 0.34,
+    "drivetrainOwnedByHost": true
+  },
+  "meshes": [
+    {
+      "id": "rider-body",
+      "meshPath": "assets/rider_lod0.glb",
+      "slot": "body",
+      "triangles": 24,
+      "drawCalls": 2
+    }
+  ],
+  "lods": [],
+  "materials": [
+    {
+      "id": "kit-base",
+      "baseColorTexture": "assets/kit.png",
+      "tintable": true
+    }
+  ],
+  "slots": [
+    {
+      "slot": "body",
+      "anchor": "pelvis",
+      "compatibleBodyProfiles": [
+        "neutral-adult"
+      ],
+      "allowColorTint": true
+    },
+    {
+      "slot": "frame",
+      "anchor": "crank",
+      "compatibleBodyProfiles": [
+        "neutral-adult"
+      ],
+      "allowColorTint": true
+    }
+  ],
+  "concurrency": {
+    "sixRiderSupported": true,
+    "lodCount": 0,
+    "allowHostNonSelfDowngrade": false
+  },
+  "budget": {
+    "singleRiderDrawCalls": 2,
+    "boneCount": 11,
+    "maxTextureEdgePx": 64
+  },
+  "preview": {
+    "thumbnailPath": "assets/preview.png",
+    "cameraPositionM": [
+      1.8,
+      1.2,
+      2.2
+    ],
+    "cameraLookAtM": [
+      0.0,
+      0.9,
+      0.0
+    ]
+  }
+}

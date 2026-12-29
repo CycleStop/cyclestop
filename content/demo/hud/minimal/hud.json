@@ -1,0 +1,180 @@
+{
+  "schemaVersion": "0.1.0",
+  "layout": {
+    "name": "minimal-cockpit-v1",
+    "columns": 12,
+    "rows": 3
+  },
+  "telemetryContract": {
+    "readOnly": true,
+    "requiredFields": [
+      "elapsedSec",
+      "powerW",
+      "heartRateBpm",
+      "cadenceRpm",
+      "gradePct",
+      "progress01"
+    ],
+    "optionalFields": [
+      "speedKmh"
+    ],
+    "staleValuePolicy": "show-missing-placeholder",
+    "zeroValueDisplay": "show-zero"
+  },
+  "typography": {
+    "tabularNums": true,
+    "textColor": "#F8FAFC",
+    "accentColor": "#38BDF8",
+    "trackColor": "#94A3B8"
+  },
+  "scrim": {
+    "enabled": true,
+    "color": "#0F172A",
+    "opacity": 0.8,
+    "blurPx": 0
+  },
+  "effects": {
+    "blurPx": 0,
+    "backdropFilter": "none",
+    "shadowBlurPx": 0,
+    "offscreenFilter": "none"
+  },
+  "performance": {
+    "refreshHz": 10,
+    "estimatedMainThreadP95Ms": 0.42
+  },
+  "viewportCoordination": {
+    "inputPassthrough": true,
+    "respectsTopRightToolbar": true,
+    "settingsDrawerMode": "A2+A1",
+    "respectsFpsCapsule": true,
+    "fpsCapsuleBlurPx": 0,
+    "safetyTopLayer": {
+      "reserved": true,
+      "allowHide": false,
+      "allowRebind": false,
+      "allowOverlap": false
+    }
+  },
+  "widgets": [
+    {
+      "id": "power-ring",
+      "kind": "ring",
+      "bind": "powerW",
+      "slot": "primary",
+      "grid": {
+        "col": 0,
+        "row": 0,
+        "colSpan": 3,
+        "rowSpan": 2
+      },
+      "foregroundColor": "#38BDF8"
+    },
+    {
+      "id": "power-num",
+      "kind": "number",
+      "bind": "powerW",
+      "slot": "primary",
+      "grid": {
+        "col": 3,
+        "row": 0,
+        "colSpan": 3,
+        "rowSpan": 2
+      },
+      "foregroundColor": "#F8FAFC"
+    },
+    {
+      "id": "hr-num",
+      "kind": "number",
+      "bind": "heartRateBpm",
+      "slot": "left",
+      "grid": {
+        "col": 6,
+        "row": 0,
+        "colSpan": 2,
+        "rowSpan": 1
+      },
+      "foregroundColor": "#F87171"
+    },
+    {
+      "id": "cadence-num",
+      "kind": "number",
+      "bind": "cadenceRpm",
+      "slot": "right",
+      "grid": {
+        "col": 8,
+        "row": 0,
+        "colSpan": 2,
+        "rowSpan": 1
+      },
+      "foregroundColor": "#22D3EE"
+    },
+    {
+      "id": "speed-num",
+      "kind": "number",
+      "bind": "speedKmh",
+      "slot": "aux",
+      "grid": {
+        "col": 10,
+        "row": 0,
+        "colSpan": 2,
+        "rowSpan": 1
+      },
+      "foregroundColor": "#CBD5E1"
+    },
+    {
+      "id": "grade-num",
+      "kind": "number",
+      "bind": "gradePct",
+      "slot": "lower",
+      "grid": {
+        "col": 6,
+        "row": 1,
+        "colSpan": 2,
+        "rowSpan": 1
+      },
+      "foregroundColor": "#FBBF24"
+    },
+    {
+      "id": "elapsed-num",
+      "kind": "number",
+      "bind": "elapsedSec",
+      "slot": "upper",
+      "grid": {
+        "col": 8,
+        "row": 1,
+        "colSpan": 2,
+        "rowSpan": 1
+      },
+      "foregroundColor": "#F8FAFC"
+    },
+    {
+      "id": "mode-label",
+      "kind": "label",
+      "text": "DEMO",
+      "hostTruncate": true,
+      "emptyFallback": "--",
+      "slot": "secondary",
+      "grid": {
+        "col": 10,
+        "row": 1,
+        "colSpan": 2,
+        "rowSpan": 1
+      },
+      "foregroundColor": "#E2E8F0"
+    },
+    {
+      "id": "route-progress",
+      "kind": "bar",
+      "bind": "progress01",
+      "slot": "track",
+      "grid": {
+        "col": 0,
+        "row": 2,
+        "colSpan": 12,
+        "rowSpan": 1
+      },
+      "foregroundColor": "#38BDF8"
+    }
+  ]
+}

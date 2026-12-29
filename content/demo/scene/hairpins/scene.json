@@ -1,0 +1,6308 @@
+{
+  "schemaVersion": "0.1.0",
+  "coordinateSystem": {
+    "mode": "local-relative",
+    "handedness": "right-handed",
+    "upAxis": "Y",
+    "originZeroed": true,
+    "distanceUnit": "mm",
+    "elevationUnit": "mm",
+    "headingUnit": "urad",
+    "gradeUnit": "bps"
+  },
+  "geoCompliance": {
+    "relativeCoordinatesOnly": true,
+    "containsNoBordersOrAdminDivisions": true,
+    "containsNoSensitiveLocations": true,
+    "containsNoUnredactedAerialImagery": true,
+    "fitPositionlessOutput": true
+  },
+  "world": {
+    "id": "synthetic-alpine-hairpins",
+    "name": {
+      "zh-CN": "合成 · 高山九道弯",
+      "en": "Synthetic Alpine Hairpins"
+    },
+    "boundsMeters": {
+      "width": 521.71,
+      "length": 260.0,
+      "height": 391.0
+    },
+    "defaultWeatherId": "clear-morning",
+    "syntheticDemoOnly": true
+  },
+  "segments": [
+    {
+      "id": "csp-synth-alpine-hairpins",
+      "name": {
+        "zh-CN": "合成 · 高山九道弯",
+        "en": "Synthetic Alpine Hairpins"
+      },
+      "topology": "one-way",
+      "startDistanceMm": 0,
+      "endDistanceMm": 4500000,
+      "totalAscentMm": 351000,
+      "maxGradeBps": 780,
+      "interpolation": "linear",
+      "allowReverse": true,
+      "reverseGateOrder": [
+        "finish-gate",
+        "start-gate"
+      ],
+      "sections": [
+        {
+          "id": "lower-switchbacks",
+          "startDistanceMm": 0,
+          "endDistanceMm": 1000000,
+          "surface": "asphalt"
+        },
+        {
+          "id": "pine-hairpins",
+          "startDistanceMm": 1000000,
+          "endDistanceMm": 2000000,
+          "surface": "asphalt"
+        },
+        {
+          "id": "mid-ridge-turns",
+          "startDistanceMm": 2000000,
+          "endDistanceMm": 3000000,
+          "surface": "asphalt"
+        },
+        {
+          "id": "upper-crag-turns",
+          "startDistanceMm": 3000000,
+          "endDistanceMm": 4000000,
+          "surface": "asphalt"
+        },
+        {
+          "id": "summit-hairpin",
+          "startDistanceMm": 4000000,
+          "endDistanceMm": 4500000,
+          "surface": "asphalt"
+        }
+      ],
+      "samples": [
+        {
+          "distanceMm": 0,
+          "elevationMm": 0,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 5000,
+          "elevationMm": 390,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 10000,
+          "elevationMm": 780,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 15000,
+          "elevationMm": 1170,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 20000,
+          "elevationMm": 1560,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 25000,
+          "elevationMm": 1950,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 30000,
+          "elevationMm": 2340,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 35000,
+          "elevationMm": 2730,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 40000,
+          "elevationMm": 3120,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 45000,
+          "elevationMm": 3510,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 50000,
+          "elevationMm": 3900,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 55000,
+          "elevationMm": 4290,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 60000,
+          "elevationMm": 4680,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 65000,
+          "elevationMm": 5070,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 70000,
+          "elevationMm": 5460,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 75000,
+          "elevationMm": 5850,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 80000,
+          "elevationMm": 6240,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 85000,
+          "elevationMm": 6630,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 90000,
+          "elevationMm": 7020,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 95000,
+          "elevationMm": 7410,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 100000,
+          "elevationMm": 7800,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 105000,
+          "elevationMm": 8190,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 110000,
+          "elevationMm": 8580,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 115000,
+          "elevationMm": 8970,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 120000,
+          "elevationMm": 9360,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 125000,
+          "elevationMm": 9750,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 130000,
+          "elevationMm": 10140,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 135000,
+          "elevationMm": 10530,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 140000,
+          "elevationMm": 10920,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 145000,
+          "elevationMm": 11310,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 150000,
+          "elevationMm": 11700,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 155000,
+          "elevationMm": 12090,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 160000,
+          "elevationMm": 12480,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 165000,
+          "elevationMm": 12870,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 170000,
+          "elevationMm": 13260,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 175000,
+          "elevationMm": 13650,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 180000,
+          "elevationMm": 14040,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 185000,
+          "elevationMm": 14430,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 190000,
+          "elevationMm": 14820,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 195000,
+          "elevationMm": 15210,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 200000,
+          "elevationMm": 15600,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 205000,
+          "elevationMm": 15990,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 210000,
+          "elevationMm": 16380,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 215000,
+          "elevationMm": 16770,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 220000,
+          "elevationMm": 17160,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 225000,
+          "elevationMm": 17550,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 230000,
+          "elevationMm": 17940,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 235000,
+          "elevationMm": 18330,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 240000,
+          "elevationMm": 18720,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 245000,
+          "elevationMm": 19110,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 250000,
+          "elevationMm": 19500,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 255000,
+          "elevationMm": 19890,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 260000,
+          "elevationMm": 20280,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 265000,
+          "elevationMm": 20670,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 270000,
+          "elevationMm": 21060,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 275000,
+          "elevationMm": 21450,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 280000,
+          "elevationMm": 21840,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 285000,
+          "elevationMm": 22230,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 290000,
+          "elevationMm": 22620,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 295000,
+          "elevationMm": 23010,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 300000,
+          "elevationMm": 23400,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 305000,
+          "elevationMm": 23790,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 310000,
+          "elevationMm": 24180,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 315000,
+          "elevationMm": 24570,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 320000,
+          "elevationMm": 24960,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 325000,
+          "elevationMm": 25350,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 330000,
+          "elevationMm": 25740,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 335000,
+          "elevationMm": 26130,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 340000,
+          "elevationMm": 26520,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 345000,
+          "elevationMm": 26910,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 350000,
+          "elevationMm": 27300,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 355000,
+          "elevationMm": 27690,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 360000,
+          "elevationMm": 28080,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 365000,
+          "elevationMm": 28470,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 370000,
+          "elevationMm": 28860,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 375000,
+          "elevationMm": 29250,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 380000,
+          "elevationMm": 29640,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 385000,
+          "elevationMm": 30030,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 390000,
+          "elevationMm": 30420,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 395000,
+          "elevationMm": 30810,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 400000,
+          "elevationMm": 31200,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 405000,
+          "elevationMm": 31590,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 410000,
+          "elevationMm": 31980,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 415000,
+          "elevationMm": 32370,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 420000,
+          "elevationMm": 32760,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 425000,
+          "elevationMm": 33150,
+          "headingUrad": 107466,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 430000,
+          "elevationMm": 33540,
+          "headingUrad": 576983,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 435000,
+          "elevationMm": 33930,
+          "headingUrad": 1077047,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 440000,
+          "elevationMm": 34320,
+          "headingUrad": 1577112,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 445000,
+          "elevationMm": 34710,
+          "headingUrad": 2077177,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 450000,
+          "elevationMm": 35100,
+          "headingUrad": 2577242,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 455000,
+          "elevationMm": 35490,
+          "headingUrad": 3043018,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 460000,
+          "elevationMm": 35880,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 465000,
+          "elevationMm": 36270,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 470000,
+          "elevationMm": 36660,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 475000,
+          "elevationMm": 37050,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 480000,
+          "elevationMm": 37440,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 485000,
+          "elevationMm": 37830,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 490000,
+          "elevationMm": 38220,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 495000,
+          "elevationMm": 38610,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 500000,
+          "elevationMm": 39000,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 505000,
+          "elevationMm": 39390,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 510000,
+          "elevationMm": 39780,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 515000,
+          "elevationMm": 40170,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 520000,
+          "elevationMm": 40560,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 525000,
+          "elevationMm": 40950,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 530000,
+          "elevationMm": 41340,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 535000,
+          "elevationMm": 41730,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 540000,
+          "elevationMm": 42120,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 545000,
+          "elevationMm": 42510,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 550000,
+          "elevationMm": 42900,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 555000,
+          "elevationMm": 43290,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 560000,
+          "elevationMm": 43680,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 565000,
+          "elevationMm": 44070,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 570000,
+          "elevationMm": 44460,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 575000,
+          "elevationMm": 44850,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 580000,
+          "elevationMm": 45240,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 585000,
+          "elevationMm": 45630,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 590000,
+          "elevationMm": 46020,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 595000,
+          "elevationMm": 46410,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 600000,
+          "elevationMm": 46800,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 605000,
+          "elevationMm": 47190,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 610000,
+          "elevationMm": 47580,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 615000,
+          "elevationMm": 47970,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 620000,
+          "elevationMm": 48360,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 625000,
+          "elevationMm": 48750,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 630000,
+          "elevationMm": 49140,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 635000,
+          "elevationMm": 49530,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 640000,
+          "elevationMm": 49920,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 645000,
+          "elevationMm": 50310,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 650000,
+          "elevationMm": 50700,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 655000,
+          "elevationMm": 51090,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 660000,
+          "elevationMm": 51480,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 665000,
+          "elevationMm": 51870,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 670000,
+          "elevationMm": 52260,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 675000,
+          "elevationMm": 52650,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 680000,
+          "elevationMm": 53040,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 685000,
+          "elevationMm": 53430,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 690000,
+          "elevationMm": 53820,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 695000,
+          "elevationMm": 54210,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 700000,
+          "elevationMm": 54600,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 705000,
+          "elevationMm": 54990,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 710000,
+          "elevationMm": 55380,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 715000,
+          "elevationMm": 55770,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 720000,
+          "elevationMm": 56160,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 725000,
+          "elevationMm": 56550,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 730000,
+          "elevationMm": 56940,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 735000,
+          "elevationMm": 57330,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 740000,
+          "elevationMm": 57720,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 745000,
+          "elevationMm": 58110,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 750000,
+          "elevationMm": 58500,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 755000,
+          "elevationMm": 58890,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 760000,
+          "elevationMm": 59280,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 765000,
+          "elevationMm": 59670,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 770000,
+          "elevationMm": 60060,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 775000,
+          "elevationMm": 60450,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 780000,
+          "elevationMm": 60840,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 785000,
+          "elevationMm": 61230,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 790000,
+          "elevationMm": 61620,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 795000,
+          "elevationMm": 62010,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 800000,
+          "elevationMm": 62400,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 805000,
+          "elevationMm": 62790,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 810000,
+          "elevationMm": 63180,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 815000,
+          "elevationMm": 63570,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 820000,
+          "elevationMm": 63960,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 825000,
+          "elevationMm": 64350,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 830000,
+          "elevationMm": 64740,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 835000,
+          "elevationMm": 65130,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 840000,
+          "elevationMm": 65520,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 845000,
+          "elevationMm": 65910,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 850000,
+          "elevationMm": 66300,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 855000,
+          "elevationMm": 66690,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 860000,
+          "elevationMm": 67080,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 865000,
+          "elevationMm": 67470,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 870000,
+          "elevationMm": 67860,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 875000,
+          "elevationMm": 68250,
+          "headingUrad": 3140783,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 880000,
+          "elevationMm": 68640,
+          "headingUrad": 2878769,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 885000,
+          "elevationMm": 69030,
+          "headingUrad": 2378705,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 890000,
+          "elevationMm": 69420,
+          "headingUrad": 1878640,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 895000,
+          "elevationMm": 69810,
+          "headingUrad": 1378575,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 900000,
+          "elevationMm": 70200,
+          "headingUrad": 878510,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 905000,
+          "elevationMm": 70590,
+          "headingUrad": 378127,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 910000,
+          "elevationMm": 70980,
+          "headingUrad": 16587,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 915000,
+          "elevationMm": 71370,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 920000,
+          "elevationMm": 71760,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 925000,
+          "elevationMm": 72150,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 930000,
+          "elevationMm": 72540,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 935000,
+          "elevationMm": 72930,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 940000,
+          "elevationMm": 73320,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 945000,
+          "elevationMm": 73710,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 950000,
+          "elevationMm": 74100,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 955000,
+          "elevationMm": 74490,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 960000,
+          "elevationMm": 74880,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 965000,
+          "elevationMm": 75270,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 970000,
+          "elevationMm": 75660,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 975000,
+          "elevationMm": 76050,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 980000,
+          "elevationMm": 76440,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 985000,
+          "elevationMm": 76830,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 990000,
+          "elevationMm": 77220,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 995000,
+          "elevationMm": 77610,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1000000,
+          "elevationMm": 78000,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1005000,
+          "elevationMm": 78390,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1010000,
+          "elevationMm": 78780,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1015000,
+          "elevationMm": 79170,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1020000,
+          "elevationMm": 79560,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1025000,
+          "elevationMm": 79950,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1030000,
+          "elevationMm": 80340,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1035000,
+          "elevationMm": 80730,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1040000,
+          "elevationMm": 81120,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1045000,
+          "elevationMm": 81510,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1050000,
+          "elevationMm": 81900,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1055000,
+          "elevationMm": 82290,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1060000,
+          "elevationMm": 82680,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1065000,
+          "elevationMm": 83070,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1070000,
+          "elevationMm": 83460,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1075000,
+          "elevationMm": 83850,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1080000,
+          "elevationMm": 84240,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1085000,
+          "elevationMm": 84630,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1090000,
+          "elevationMm": 85020,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1095000,
+          "elevationMm": 85410,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1100000,
+          "elevationMm": 85800,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1105000,
+          "elevationMm": 86190,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1110000,
+          "elevationMm": 86580,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1115000,
+          "elevationMm": 86970,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1120000,
+          "elevationMm": 87360,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1125000,
+          "elevationMm": 87750,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1130000,
+          "elevationMm": 88140,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1135000,
+          "elevationMm": 88530,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1140000,
+          "elevationMm": 88920,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1145000,
+          "elevationMm": 89310,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1150000,
+          "elevationMm": 89700,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1155000,
+          "elevationMm": 90090,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1160000,
+          "elevationMm": 90480,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1165000,
+          "elevationMm": 90870,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1170000,
+          "elevationMm": 91260,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1175000,
+          "elevationMm": 91650,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1180000,
+          "elevationMm": 92040,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1185000,
+          "elevationMm": 92430,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1190000,
+          "elevationMm": 92820,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1195000,
+          "elevationMm": 93210,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1200000,
+          "elevationMm": 93600,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1205000,
+          "elevationMm": 93990,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1210000,
+          "elevationMm": 94380,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1215000,
+          "elevationMm": 94770,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1220000,
+          "elevationMm": 95160,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1225000,
+          "elevationMm": 95550,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1230000,
+          "elevationMm": 95940,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1235000,
+          "elevationMm": 96330,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1240000,
+          "elevationMm": 96720,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1245000,
+          "elevationMm": 97110,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1250000,
+          "elevationMm": 97500,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1255000,
+          "elevationMm": 97890,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1260000,
+          "elevationMm": 98280,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1265000,
+          "elevationMm": 98670,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1270000,
+          "elevationMm": 99060,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1275000,
+          "elevationMm": 99450,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1280000,
+          "elevationMm": 99840,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1285000,
+          "elevationMm": 100230,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1290000,
+          "elevationMm": 100620,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1295000,
+          "elevationMm": 101010,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1300000,
+          "elevationMm": 101400,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1305000,
+          "elevationMm": 101790,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1310000,
+          "elevationMm": 102180,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1315000,
+          "elevationMm": 102570,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1320000,
+          "elevationMm": 102960,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1325000,
+          "elevationMm": 103350,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1330000,
+          "elevationMm": 103740,
+          "headingUrad": 40009,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1335000,
+          "elevationMm": 104130,
+          "headingUrad": 448728,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1340000,
+          "elevationMm": 104520,
+          "headingUrad": 948793,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1345000,
+          "elevationMm": 104910,
+          "headingUrad": 1448858,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1350000,
+          "elevationMm": 105300,
+          "headingUrad": 1948924,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1355000,
+          "elevationMm": 105690,
+          "headingUrad": 2449306,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1360000,
+          "elevationMm": 106080,
+          "headingUrad": 2945792,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1365000,
+          "elevationMm": 106470,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1370000,
+          "elevationMm": 106860,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1375000,
+          "elevationMm": 107250,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1380000,
+          "elevationMm": 107640,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1385000,
+          "elevationMm": 108030,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1390000,
+          "elevationMm": 108420,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1395000,
+          "elevationMm": 108810,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1400000,
+          "elevationMm": 109200,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1405000,
+          "elevationMm": 109590,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1410000,
+          "elevationMm": 109980,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1415000,
+          "elevationMm": 110370,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1420000,
+          "elevationMm": 110760,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1425000,
+          "elevationMm": 111150,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1430000,
+          "elevationMm": 111540,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1435000,
+          "elevationMm": 111930,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1440000,
+          "elevationMm": 112320,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1445000,
+          "elevationMm": 112710,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1450000,
+          "elevationMm": 113100,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1455000,
+          "elevationMm": 113490,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1460000,
+          "elevationMm": 113880,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1465000,
+          "elevationMm": 114270,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1470000,
+          "elevationMm": 114660,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1475000,
+          "elevationMm": 115050,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1480000,
+          "elevationMm": 115440,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1485000,
+          "elevationMm": 115830,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1490000,
+          "elevationMm": 116220,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1495000,
+          "elevationMm": 116610,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1500000,
+          "elevationMm": 117000,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1505000,
+          "elevationMm": 117390,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1510000,
+          "elevationMm": 117780,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1515000,
+          "elevationMm": 118170,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1520000,
+          "elevationMm": 118560,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1525000,
+          "elevationMm": 118950,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1530000,
+          "elevationMm": 119340,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1535000,
+          "elevationMm": 119730,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1540000,
+          "elevationMm": 120120,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1545000,
+          "elevationMm": 120510,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1550000,
+          "elevationMm": 120900,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1555000,
+          "elevationMm": 121290,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1560000,
+          "elevationMm": 121680,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1565000,
+          "elevationMm": 122070,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1570000,
+          "elevationMm": 122460,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1575000,
+          "elevationMm": 122850,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1580000,
+          "elevationMm": 123240,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1585000,
+          "elevationMm": 123630,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1590000,
+          "elevationMm": 124020,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1595000,
+          "elevationMm": 124410,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1600000,
+          "elevationMm": 124800,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1605000,
+          "elevationMm": 125190,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1610000,
+          "elevationMm": 125580,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1615000,
+          "elevationMm": 125970,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1620000,
+          "elevationMm": 126360,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1625000,
+          "elevationMm": 126750,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1630000,
+          "elevationMm": 127140,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1635000,
+          "elevationMm": 127530,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1640000,
+          "elevationMm": 127920,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1645000,
+          "elevationMm": 128310,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1650000,
+          "elevationMm": 128700,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1655000,
+          "elevationMm": 129090,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1660000,
+          "elevationMm": 129480,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1665000,
+          "elevationMm": 129870,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1670000,
+          "elevationMm": 130260,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1675000,
+          "elevationMm": 130650,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1680000,
+          "elevationMm": 131040,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1685000,
+          "elevationMm": 131430,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1690000,
+          "elevationMm": 131820,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1695000,
+          "elevationMm": 132210,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1700000,
+          "elevationMm": 132600,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1705000,
+          "elevationMm": 132990,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1710000,
+          "elevationMm": 133380,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1715000,
+          "elevationMm": 133770,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1720000,
+          "elevationMm": 134160,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1725000,
+          "elevationMm": 134550,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1730000,
+          "elevationMm": 134940,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1735000,
+          "elevationMm": 135330,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1740000,
+          "elevationMm": 135720,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1745000,
+          "elevationMm": 136110,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1750000,
+          "elevationMm": 136500,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1755000,
+          "elevationMm": 136890,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1760000,
+          "elevationMm": 137280,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1765000,
+          "elevationMm": 137670,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1770000,
+          "elevationMm": 138060,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1775000,
+          "elevationMm": 138450,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1780000,
+          "elevationMm": 138840,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1785000,
+          "elevationMm": 139230,
+          "headingUrad": 2993279,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1790000,
+          "elevationMm": 139620,
+          "headingUrad": 2506959,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1795000,
+          "elevationMm": 140010,
+          "headingUrad": 2006894,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1800000,
+          "elevationMm": 140400,
+          "headingUrad": 1506828,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1805000,
+          "elevationMm": 140790,
+          "headingUrad": 1006446,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1810000,
+          "elevationMm": 141180,
+          "headingUrad": 506380,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1815000,
+          "elevationMm": 141570,
+          "headingUrad": 65985,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1820000,
+          "elevationMm": 141960,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1825000,
+          "elevationMm": 142350,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1830000,
+          "elevationMm": 142740,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1835000,
+          "elevationMm": 143130,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1840000,
+          "elevationMm": 143520,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1845000,
+          "elevationMm": 143910,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1850000,
+          "elevationMm": 144300,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1855000,
+          "elevationMm": 144690,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1860000,
+          "elevationMm": 145080,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1865000,
+          "elevationMm": 145470,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1870000,
+          "elevationMm": 145860,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1875000,
+          "elevationMm": 146250,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1880000,
+          "elevationMm": 146640,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1885000,
+          "elevationMm": 147030,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1890000,
+          "elevationMm": 147420,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1895000,
+          "elevationMm": 147810,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1900000,
+          "elevationMm": 148200,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1905000,
+          "elevationMm": 148590,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1910000,
+          "elevationMm": 148980,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1915000,
+          "elevationMm": 149370,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1920000,
+          "elevationMm": 149760,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1925000,
+          "elevationMm": 150150,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1930000,
+          "elevationMm": 150540,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1935000,
+          "elevationMm": 150930,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1940000,
+          "elevationMm": 151320,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1945000,
+          "elevationMm": 151710,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1950000,
+          "elevationMm": 152100,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1955000,
+          "elevationMm": 152490,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1960000,
+          "elevationMm": 152880,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1965000,
+          "elevationMm": 153270,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1970000,
+          "elevationMm": 153660,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1975000,
+          "elevationMm": 154050,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1980000,
+          "elevationMm": 154440,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1985000,
+          "elevationMm": 154830,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1990000,
+          "elevationMm": 155220,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 1995000,
+          "elevationMm": 155610,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2000000,
+          "elevationMm": 156000,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2005000,
+          "elevationMm": 156390,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2010000,
+          "elevationMm": 156780,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2015000,
+          "elevationMm": 157170,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2020000,
+          "elevationMm": 157560,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2025000,
+          "elevationMm": 157950,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2030000,
+          "elevationMm": 158340,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2035000,
+          "elevationMm": 158730,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2040000,
+          "elevationMm": 159120,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2045000,
+          "elevationMm": 159510,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2050000,
+          "elevationMm": 159900,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2055000,
+          "elevationMm": 160290,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2060000,
+          "elevationMm": 160680,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2065000,
+          "elevationMm": 161070,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2070000,
+          "elevationMm": 161460,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2075000,
+          "elevationMm": 161850,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2080000,
+          "elevationMm": 162240,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2085000,
+          "elevationMm": 162630,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2090000,
+          "elevationMm": 163020,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2095000,
+          "elevationMm": 163410,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2100000,
+          "elevationMm": 163800,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2105000,
+          "elevationMm": 164190,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2110000,
+          "elevationMm": 164580,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2115000,
+          "elevationMm": 164970,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2120000,
+          "elevationMm": 165360,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2125000,
+          "elevationMm": 165750,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2130000,
+          "elevationMm": 166140,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2135000,
+          "elevationMm": 166530,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2140000,
+          "elevationMm": 166920,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2145000,
+          "elevationMm": 167310,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2150000,
+          "elevationMm": 167700,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2155000,
+          "elevationMm": 168090,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2160000,
+          "elevationMm": 168480,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2165000,
+          "elevationMm": 168870,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2170000,
+          "elevationMm": 169260,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2175000,
+          "elevationMm": 169650,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2180000,
+          "elevationMm": 170040,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2185000,
+          "elevationMm": 170430,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2190000,
+          "elevationMm": 170820,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2195000,
+          "elevationMm": 171210,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2200000,
+          "elevationMm": 171600,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2205000,
+          "elevationMm": 171990,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2210000,
+          "elevationMm": 172380,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2215000,
+          "elevationMm": 172770,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2220000,
+          "elevationMm": 173160,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2225000,
+          "elevationMm": 173550,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2230000,
+          "elevationMm": 173940,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2235000,
+          "elevationMm": 174330,
+          "headingUrad": 5403,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2240000,
+          "elevationMm": 174720,
+          "headingUrad": 320475,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2245000,
+          "elevationMm": 175110,
+          "headingUrad": 820540,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2250000,
+          "elevationMm": 175500,
+          "headingUrad": 1320605,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2255000,
+          "elevationMm": 175890,
+          "headingUrad": 1820988,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2260000,
+          "elevationMm": 176280,
+          "headingUrad": 2321053,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2265000,
+          "elevationMm": 176670,
+          "headingUrad": 2821118,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2270000,
+          "elevationMm": 177060,
+          "headingUrad": 3136190,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2275000,
+          "elevationMm": 177450,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2280000,
+          "elevationMm": 177840,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2285000,
+          "elevationMm": 178230,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2290000,
+          "elevationMm": 178620,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2295000,
+          "elevationMm": 179010,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2300000,
+          "elevationMm": 179400,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2305000,
+          "elevationMm": 179790,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2310000,
+          "elevationMm": 180180,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2315000,
+          "elevationMm": 180570,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2320000,
+          "elevationMm": 180960,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2325000,
+          "elevationMm": 181350,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2330000,
+          "elevationMm": 181740,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2335000,
+          "elevationMm": 182130,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2340000,
+          "elevationMm": 182520,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2345000,
+          "elevationMm": 182910,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2350000,
+          "elevationMm": 183300,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2355000,
+          "elevationMm": 183690,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2360000,
+          "elevationMm": 184080,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2365000,
+          "elevationMm": 184470,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2370000,
+          "elevationMm": 184860,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2375000,
+          "elevationMm": 185250,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2380000,
+          "elevationMm": 185640,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2385000,
+          "elevationMm": 186030,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2390000,
+          "elevationMm": 186420,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2395000,
+          "elevationMm": 186810,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2400000,
+          "elevationMm": 187200,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2405000,
+          "elevationMm": 187590,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2410000,
+          "elevationMm": 187980,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2415000,
+          "elevationMm": 188370,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2420000,
+          "elevationMm": 188760,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2425000,
+          "elevationMm": 189150,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2430000,
+          "elevationMm": 189540,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2435000,
+          "elevationMm": 189930,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2440000,
+          "elevationMm": 190320,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2445000,
+          "elevationMm": 190710,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2450000,
+          "elevationMm": 191100,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2455000,
+          "elevationMm": 191490,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2460000,
+          "elevationMm": 191880,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2465000,
+          "elevationMm": 192270,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2470000,
+          "elevationMm": 192660,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2475000,
+          "elevationMm": 193050,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2480000,
+          "elevationMm": 193440,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2485000,
+          "elevationMm": 193830,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2490000,
+          "elevationMm": 194220,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2495000,
+          "elevationMm": 194610,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2500000,
+          "elevationMm": 195000,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2505000,
+          "elevationMm": 195390,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2510000,
+          "elevationMm": 195780,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2515000,
+          "elevationMm": 196170,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2520000,
+          "elevationMm": 196560,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2525000,
+          "elevationMm": 196950,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2530000,
+          "elevationMm": 197340,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2535000,
+          "elevationMm": 197730,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2540000,
+          "elevationMm": 198120,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2545000,
+          "elevationMm": 198510,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2550000,
+          "elevationMm": 198900,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2555000,
+          "elevationMm": 199290,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2560000,
+          "elevationMm": 199680,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2565000,
+          "elevationMm": 200070,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2570000,
+          "elevationMm": 200460,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2575000,
+          "elevationMm": 200850,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2580000,
+          "elevationMm": 201240,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2585000,
+          "elevationMm": 201630,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2590000,
+          "elevationMm": 202020,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2595000,
+          "elevationMm": 202410,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2600000,
+          "elevationMm": 202800,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2605000,
+          "elevationMm": 203190,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2610000,
+          "elevationMm": 203580,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2615000,
+          "elevationMm": 203970,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2620000,
+          "elevationMm": 204360,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2625000,
+          "elevationMm": 204750,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2630000,
+          "elevationMm": 205140,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2635000,
+          "elevationMm": 205530,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2640000,
+          "elevationMm": 205920,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2645000,
+          "elevationMm": 206310,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2650000,
+          "elevationMm": 206700,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2655000,
+          "elevationMm": 207090,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2660000,
+          "elevationMm": 207480,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2665000,
+          "elevationMm": 207870,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2670000,
+          "elevationMm": 208260,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2675000,
+          "elevationMm": 208650,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2680000,
+          "elevationMm": 209040,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2685000,
+          "elevationMm": 209430,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2690000,
+          "elevationMm": 209820,
+          "headingUrad": 3075608,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2695000,
+          "elevationMm": 210210,
+          "headingUrad": 2635212,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2700000,
+          "elevationMm": 210600,
+          "headingUrad": 2135147,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2705000,
+          "elevationMm": 210990,
+          "headingUrad": 1634764,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2710000,
+          "elevationMm": 211380,
+          "headingUrad": 1134699,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2715000,
+          "elevationMm": 211770,
+          "headingUrad": 634634,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2720000,
+          "elevationMm": 212160,
+          "headingUrad": 148314,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2725000,
+          "elevationMm": 212550,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2730000,
+          "elevationMm": 212940,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2735000,
+          "elevationMm": 213330,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2740000,
+          "elevationMm": 213720,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2745000,
+          "elevationMm": 214110,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2750000,
+          "elevationMm": 214500,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2755000,
+          "elevationMm": 214890,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2760000,
+          "elevationMm": 215280,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2765000,
+          "elevationMm": 215670,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2770000,
+          "elevationMm": 216060,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2775000,
+          "elevationMm": 216450,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2780000,
+          "elevationMm": 216840,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2785000,
+          "elevationMm": 217230,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2790000,
+          "elevationMm": 217620,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2795000,
+          "elevationMm": 218010,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2800000,
+          "elevationMm": 218400,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2805000,
+          "elevationMm": 218790,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2810000,
+          "elevationMm": 219180,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2815000,
+          "elevationMm": 219570,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2820000,
+          "elevationMm": 219960,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2825000,
+          "elevationMm": 220350,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2830000,
+          "elevationMm": 220740,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2835000,
+          "elevationMm": 221130,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2840000,
+          "elevationMm": 221520,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2845000,
+          "elevationMm": 221910,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2850000,
+          "elevationMm": 222300,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2855000,
+          "elevationMm": 222690,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2860000,
+          "elevationMm": 223080,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2865000,
+          "elevationMm": 223470,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2870000,
+          "elevationMm": 223860,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2875000,
+          "elevationMm": 224250,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2880000,
+          "elevationMm": 224640,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2885000,
+          "elevationMm": 225030,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2890000,
+          "elevationMm": 225420,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2895000,
+          "elevationMm": 225810,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2900000,
+          "elevationMm": 226200,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2905000,
+          "elevationMm": 226590,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2910000,
+          "elevationMm": 226980,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2915000,
+          "elevationMm": 227370,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2920000,
+          "elevationMm": 227760,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2925000,
+          "elevationMm": 228150,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2930000,
+          "elevationMm": 228540,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2935000,
+          "elevationMm": 228930,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2940000,
+          "elevationMm": 229320,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2945000,
+          "elevationMm": 229710,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2950000,
+          "elevationMm": 230100,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2955000,
+          "elevationMm": 230490,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2960000,
+          "elevationMm": 230880,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2965000,
+          "elevationMm": 231270,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2970000,
+          "elevationMm": 231660,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2975000,
+          "elevationMm": 232050,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2980000,
+          "elevationMm": 232440,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2985000,
+          "elevationMm": 232830,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2990000,
+          "elevationMm": 233220,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 2995000,
+          "elevationMm": 233610,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3000000,
+          "elevationMm": 234000,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3005000,
+          "elevationMm": 234390,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3010000,
+          "elevationMm": 234780,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3015000,
+          "elevationMm": 235170,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3020000,
+          "elevationMm": 235560,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3025000,
+          "elevationMm": 235950,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3030000,
+          "elevationMm": 236340,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3035000,
+          "elevationMm": 236730,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3040000,
+          "elevationMm": 237120,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3045000,
+          "elevationMm": 237510,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3050000,
+          "elevationMm": 237900,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3055000,
+          "elevationMm": 238290,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3060000,
+          "elevationMm": 238680,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3065000,
+          "elevationMm": 239070,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3070000,
+          "elevationMm": 239460,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3075000,
+          "elevationMm": 239850,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3080000,
+          "elevationMm": 240240,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3085000,
+          "elevationMm": 240630,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3090000,
+          "elevationMm": 241020,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3095000,
+          "elevationMm": 241410,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3100000,
+          "elevationMm": 241800,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3105000,
+          "elevationMm": 242190,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3110000,
+          "elevationMm": 242580,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3115000,
+          "elevationMm": 242970,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3120000,
+          "elevationMm": 243360,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3125000,
+          "elevationMm": 243750,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3130000,
+          "elevationMm": 244140,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3135000,
+          "elevationMm": 244530,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3140000,
+          "elevationMm": 244920,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3145000,
+          "elevationMm": 245310,
+          "headingUrad": 195801,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3150000,
+          "elevationMm": 245700,
+          "headingUrad": 692286,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3155000,
+          "elevationMm": 246090,
+          "headingUrad": 1192669,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3160000,
+          "elevationMm": 246480,
+          "headingUrad": 1692734,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3165000,
+          "elevationMm": 246870,
+          "headingUrad": 2192800,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3170000,
+          "elevationMm": 247260,
+          "headingUrad": 2692864,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3175000,
+          "elevationMm": 247650,
+          "headingUrad": 3101584,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3180000,
+          "elevationMm": 248040,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3185000,
+          "elevationMm": 248430,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3190000,
+          "elevationMm": 248820,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3195000,
+          "elevationMm": 249210,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3200000,
+          "elevationMm": 249600,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3205000,
+          "elevationMm": 249990,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3210000,
+          "elevationMm": 250380,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3215000,
+          "elevationMm": 250770,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3220000,
+          "elevationMm": 251160,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3225000,
+          "elevationMm": 251550,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3230000,
+          "elevationMm": 251940,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3235000,
+          "elevationMm": 252330,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3240000,
+          "elevationMm": 252720,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3245000,
+          "elevationMm": 253110,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3250000,
+          "elevationMm": 253500,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3255000,
+          "elevationMm": 253890,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3260000,
+          "elevationMm": 254280,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3265000,
+          "elevationMm": 254670,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3270000,
+          "elevationMm": 255060,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3275000,
+          "elevationMm": 255450,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3280000,
+          "elevationMm": 255840,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3285000,
+          "elevationMm": 256230,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3290000,
+          "elevationMm": 256620,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3295000,
+          "elevationMm": 257010,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3300000,
+          "elevationMm": 257400,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3305000,
+          "elevationMm": 257790,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3310000,
+          "elevationMm": 258180,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3315000,
+          "elevationMm": 258570,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3320000,
+          "elevationMm": 258960,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3325000,
+          "elevationMm": 259350,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3330000,
+          "elevationMm": 259740,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3335000,
+          "elevationMm": 260130,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3340000,
+          "elevationMm": 260520,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3345000,
+          "elevationMm": 260910,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3350000,
+          "elevationMm": 261300,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3355000,
+          "elevationMm": 261690,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3360000,
+          "elevationMm": 262080,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3365000,
+          "elevationMm": 262470,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3370000,
+          "elevationMm": 262860,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3375000,
+          "elevationMm": 263250,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3380000,
+          "elevationMm": 263640,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3385000,
+          "elevationMm": 264030,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3390000,
+          "elevationMm": 264420,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3395000,
+          "elevationMm": 264810,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3400000,
+          "elevationMm": 265200,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3405000,
+          "elevationMm": 265590,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3410000,
+          "elevationMm": 265980,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3415000,
+          "elevationMm": 266370,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3420000,
+          "elevationMm": 266760,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3425000,
+          "elevationMm": 267150,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3430000,
+          "elevationMm": 267540,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3435000,
+          "elevationMm": 267930,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3440000,
+          "elevationMm": 268320,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3445000,
+          "elevationMm": 268710,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3450000,
+          "elevationMm": 269100,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3455000,
+          "elevationMm": 269490,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3460000,
+          "elevationMm": 269880,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3465000,
+          "elevationMm": 270270,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3470000,
+          "elevationMm": 270660,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3475000,
+          "elevationMm": 271050,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3480000,
+          "elevationMm": 271440,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3485000,
+          "elevationMm": 271830,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3490000,
+          "elevationMm": 272220,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3495000,
+          "elevationMm": 272610,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3500000,
+          "elevationMm": 273000,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3505000,
+          "elevationMm": 273390,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3510000,
+          "elevationMm": 273780,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3515000,
+          "elevationMm": 274170,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3520000,
+          "elevationMm": 274560,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3525000,
+          "elevationMm": 274950,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3530000,
+          "elevationMm": 275340,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3535000,
+          "elevationMm": 275730,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3540000,
+          "elevationMm": 276120,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3545000,
+          "elevationMm": 276510,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3550000,
+          "elevationMm": 276900,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3555000,
+          "elevationMm": 277290,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3560000,
+          "elevationMm": 277680,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3565000,
+          "elevationMm": 278070,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3570000,
+          "elevationMm": 278460,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3575000,
+          "elevationMm": 278850,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3580000,
+          "elevationMm": 279240,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3585000,
+          "elevationMm": 279630,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3590000,
+          "elevationMm": 280020,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3595000,
+          "elevationMm": 280410,
+          "headingUrad": 3125006,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3600000,
+          "elevationMm": 280800,
+          "headingUrad": 2763465,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3605000,
+          "elevationMm": 281190,
+          "headingUrad": 2263083,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3610000,
+          "elevationMm": 281580,
+          "headingUrad": 1763017,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3615000,
+          "elevationMm": 281970,
+          "headingUrad": 1262952,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3620000,
+          "elevationMm": 282360,
+          "headingUrad": 762888,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3625000,
+          "elevationMm": 282750,
+          "headingUrad": 262823,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3630000,
+          "elevationMm": 283140,
+          "headingUrad": 810,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3635000,
+          "elevationMm": 283530,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3640000,
+          "elevationMm": 283920,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3645000,
+          "elevationMm": 284310,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3650000,
+          "elevationMm": 284700,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3655000,
+          "elevationMm": 285090,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3660000,
+          "elevationMm": 285480,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3665000,
+          "elevationMm": 285870,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3670000,
+          "elevationMm": 286260,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3675000,
+          "elevationMm": 286650,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3680000,
+          "elevationMm": 287040,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3685000,
+          "elevationMm": 287430,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3690000,
+          "elevationMm": 287820,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3695000,
+          "elevationMm": 288210,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3700000,
+          "elevationMm": 288600,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3705000,
+          "elevationMm": 288990,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3710000,
+          "elevationMm": 289380,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3715000,
+          "elevationMm": 289770,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3720000,
+          "elevationMm": 290160,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3725000,
+          "elevationMm": 290550,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3730000,
+          "elevationMm": 290940,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3735000,
+          "elevationMm": 291330,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3740000,
+          "elevationMm": 291720,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3745000,
+          "elevationMm": 292110,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3750000,
+          "elevationMm": 292500,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3755000,
+          "elevationMm": 292890,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3760000,
+          "elevationMm": 293280,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3765000,
+          "elevationMm": 293670,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3770000,
+          "elevationMm": 294060,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3775000,
+          "elevationMm": 294450,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3780000,
+          "elevationMm": 294840,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3785000,
+          "elevationMm": 295230,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3790000,
+          "elevationMm": 295620,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3795000,
+          "elevationMm": 296010,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3800000,
+          "elevationMm": 296400,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3805000,
+          "elevationMm": 296790,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3810000,
+          "elevationMm": 297180,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3815000,
+          "elevationMm": 297570,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3820000,
+          "elevationMm": 297960,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3825000,
+          "elevationMm": 298350,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3830000,
+          "elevationMm": 298740,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3835000,
+          "elevationMm": 299130,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3840000,
+          "elevationMm": 299520,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3845000,
+          "elevationMm": 299910,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3850000,
+          "elevationMm": 300300,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3855000,
+          "elevationMm": 300690,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3860000,
+          "elevationMm": 301080,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3865000,
+          "elevationMm": 301470,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3870000,
+          "elevationMm": 301860,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3875000,
+          "elevationMm": 302250,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3880000,
+          "elevationMm": 302640,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3885000,
+          "elevationMm": 303030,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3890000,
+          "elevationMm": 303420,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3895000,
+          "elevationMm": 303810,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3900000,
+          "elevationMm": 304200,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3905000,
+          "elevationMm": 304590,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3910000,
+          "elevationMm": 304980,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3915000,
+          "elevationMm": 305370,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3920000,
+          "elevationMm": 305760,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3925000,
+          "elevationMm": 306150,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3930000,
+          "elevationMm": 306540,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3935000,
+          "elevationMm": 306930,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3940000,
+          "elevationMm": 307320,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3945000,
+          "elevationMm": 307710,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3950000,
+          "elevationMm": 308100,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3955000,
+          "elevationMm": 308490,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3960000,
+          "elevationMm": 308880,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3965000,
+          "elevationMm": 309270,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3970000,
+          "elevationMm": 309660,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3975000,
+          "elevationMm": 310050,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3980000,
+          "elevationMm": 310440,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3985000,
+          "elevationMm": 310830,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3990000,
+          "elevationMm": 311220,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 3995000,
+          "elevationMm": 311610,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4000000,
+          "elevationMm": 312000,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4005000,
+          "elevationMm": 312390,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4010000,
+          "elevationMm": 312780,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4015000,
+          "elevationMm": 313170,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4020000,
+          "elevationMm": 313560,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4025000,
+          "elevationMm": 313950,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4030000,
+          "elevationMm": 314340,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4035000,
+          "elevationMm": 314730,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4040000,
+          "elevationMm": 315120,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4045000,
+          "elevationMm": 315510,
+          "headingUrad": 0,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4050000,
+          "elevationMm": 315900,
+          "headingUrad": 98574,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4055000,
+          "elevationMm": 316290,
+          "headingUrad": 564351,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4060000,
+          "elevationMm": 316680,
+          "headingUrad": 1064416,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4065000,
+          "elevationMm": 317070,
+          "headingUrad": 1564481,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4070000,
+          "elevationMm": 317460,
+          "headingUrad": 2064546,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4075000,
+          "elevationMm": 317850,
+          "headingUrad": 2564610,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4080000,
+          "elevationMm": 318240,
+          "headingUrad": 3034127,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4085000,
+          "elevationMm": 318630,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4090000,
+          "elevationMm": 319020,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4095000,
+          "elevationMm": 319410,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4100000,
+          "elevationMm": 319800,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4105000,
+          "elevationMm": 320190,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4110000,
+          "elevationMm": 320580,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4115000,
+          "elevationMm": 320970,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4120000,
+          "elevationMm": 321360,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4125000,
+          "elevationMm": 321750,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4130000,
+          "elevationMm": 322140,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4135000,
+          "elevationMm": 322530,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4140000,
+          "elevationMm": 322920,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4145000,
+          "elevationMm": 323310,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4150000,
+          "elevationMm": 323700,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4155000,
+          "elevationMm": 324090,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4160000,
+          "elevationMm": 324480,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4165000,
+          "elevationMm": 324870,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4170000,
+          "elevationMm": 325260,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4175000,
+          "elevationMm": 325650,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4180000,
+          "elevationMm": 326040,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4185000,
+          "elevationMm": 326430,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4190000,
+          "elevationMm": 326820,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4195000,
+          "elevationMm": 327210,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4200000,
+          "elevationMm": 327600,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4205000,
+          "elevationMm": 327990,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4210000,
+          "elevationMm": 328380,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4215000,
+          "elevationMm": 328770,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4220000,
+          "elevationMm": 329160,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4225000,
+          "elevationMm": 329550,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4230000,
+          "elevationMm": 329940,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4235000,
+          "elevationMm": 330330,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4240000,
+          "elevationMm": 330720,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4245000,
+          "elevationMm": 331110,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4250000,
+          "elevationMm": 331500,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4255000,
+          "elevationMm": 331890,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4260000,
+          "elevationMm": 332280,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4265000,
+          "elevationMm": 332670,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4270000,
+          "elevationMm": 333060,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4275000,
+          "elevationMm": 333450,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4280000,
+          "elevationMm": 333840,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4285000,
+          "elevationMm": 334230,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4290000,
+          "elevationMm": 334620,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4295000,
+          "elevationMm": 335010,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4300000,
+          "elevationMm": 335400,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4305000,
+          "elevationMm": 335790,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4310000,
+          "elevationMm": 336180,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4315000,
+          "elevationMm": 336570,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4320000,
+          "elevationMm": 336960,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4325000,
+          "elevationMm": 337350,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4330000,
+          "elevationMm": 337740,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4335000,
+          "elevationMm": 338130,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4340000,
+          "elevationMm": 338520,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4345000,
+          "elevationMm": 338910,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4350000,
+          "elevationMm": 339300,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4355000,
+          "elevationMm": 339690,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4360000,
+          "elevationMm": 340080,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4365000,
+          "elevationMm": 340470,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4370000,
+          "elevationMm": 340860,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4375000,
+          "elevationMm": 341250,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4380000,
+          "elevationMm": 341640,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4385000,
+          "elevationMm": 342030,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4390000,
+          "elevationMm": 342420,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4395000,
+          "elevationMm": 342810,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4400000,
+          "elevationMm": 343200,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4405000,
+          "elevationMm": 343590,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4410000,
+          "elevationMm": 343980,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4415000,
+          "elevationMm": 344370,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4420000,
+          "elevationMm": 344760,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4425000,
+          "elevationMm": 345150,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4430000,
+          "elevationMm": 345540,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4435000,
+          "elevationMm": 345930,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4440000,
+          "elevationMm": 346320,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4445000,
+          "elevationMm": 346710,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4450000,
+          "elevationMm": 347100,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4455000,
+          "elevationMm": 347490,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4460000,
+          "elevationMm": 347880,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4465000,
+          "elevationMm": 348270,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4470000,
+          "elevationMm": 348660,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4475000,
+          "elevationMm": 349050,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4480000,
+          "elevationMm": 349440,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4485000,
+          "elevationMm": 349830,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4490000,
+          "elevationMm": 350220,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4495000,
+          "elevationMm": 350610,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        },
+        {
+          "distanceMm": 4500000,
+          "elevationMm": 351000,
+          "headingUrad": 3141593,
+          "gradeBps": 780
+        }
+      ]
+    }
+  ],
+  "weatherVariants": [
+    {
+      "id": "clear-morning",
+      "preset": "clear-day",
+      "modifiesPhysics": false,
+      "sunElevationDeg": 44.0,
+      "fogDensity": 0.0015
+    },
+    {
+      "id": "alpine-mist",
+      "preset": "mist",
+      "modifiesPhysics": false,
+      "sunElevationDeg": 24.0,
+      "fogDensity": 0.006
+    },
+    {
+      "id": "alpine-golden",
+      "preset": "golden-hour",
+      "modifiesPhysics": false,
+      "sunElevationDeg": 14.0,
+      "fogDensity": 0.0025
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "start-gate",
+      "segmentId": "csp-synth-alpine-hairpins",
+      "distanceMm": 0,
+      "lateralOffsetMm": 0,
+      "kind": "start-arch",
+      "meshPath": "assets/hairpin_marker.glb"
+    },
+    {
+      "id": "finish-gate",
+      "segmentId": "csp-synth-alpine-hairpins",
+      "distanceMm": 4500000,
+      "lateralOffsetMm": 0,
+      "kind": "finish-arch",
+      "meshPath": "assets/hairpin_marker.glb"
+    },
+    {
+      "id": "hairpin-01",
+      "segmentId": "csp-synth-alpine-hairpins",
+      "distanceMm": 450000,
+      "lateralOffsetMm": 4200,
+      "kind": "climb-marker"
+    },
+    {
+      "id": "hairpin-02",
+      "segmentId": "csp-synth-alpine-hairpins",
+      "distanceMm": 900000,
+      "lateralOffsetMm": -4200,
+      "kind": "climb-marker"
+    },
+    {
+      "id": "hairpin-03",
+      "segmentId": "csp-synth-alpine-hairpins",
+      "distanceMm": 1350000,
+      "lateralOffsetMm": 4200,
+      "kind": "climb-marker"
+    },
+    {
+      "id": "hairpin-04",
+      "segmentId": "csp-synth-alpine-hairpins",
+      "distanceMm": 1800000,
+      "lateralOffsetMm": -4200,
+      "kind": "climb-marker"
+    },
+    {
+      "id": "hairpin-05",
+      "segmentId": "csp-synth-alpine-hairpins",
+      "distanceMm": 2250000,
+      "lateralOffsetMm": 4200,
+      "kind": "climb-marker"
+    },
+    {
+      "id": "hairpin-06",
+      "segmentId": "csp-synth-alpine-hairpins",
+      "distanceMm": 2700000,
+      "lateralOffsetMm": -4200,
+      "kind": "climb-marker"
+    },
+    {
+      "id": "hairpin-07",
+      "segmentId": "csp-synth-alpine-hairpins",
+      "distanceMm": 3150000,
+      "lateralOffsetMm": 4200,
+      "kind": "climb-marker"
+    },
+    {
+      "id": "hairpin-08",
+      "segmentId": "csp-synth-alpine-hairpins",
+      "distanceMm": 3600000,
+      "lateralOffsetMm": -4200,
+      "kind": "climb-marker"
+    },
+    {
+      "id": "hairpin-09",
+      "segmentId": "csp-synth-alpine-hairpins",
+      "distanceMm": 4050000,
+      "lateralOffsetMm": 4200,
+      "kind": "climb-marker"
+    }
+  ],
+  "materials": [
+    {
+      "id": "road-surface",
+      "baseColorTexture": "assets/alpine_road_albedo.png",
+      "roughnessFactor": 0.86,
+      "metallicFactor": 0.0
+    },
+    {
+      "id": "sky-backdrop",
+      "baseColorTexture": "assets/alpine_sky.png",
+      "roughnessFactor": 1.0,
+      "metallicFactor": 0.0
+    }
+  ],
+  "instances": [
+    {
+      "id": "arch-start",
+      "meshPath": "assets/hairpin_marker.glb",
+      "materialId": "road-surface",
+      "positionM": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotationDeg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "id": "arch-finish",
+      "meshPath": "assets/hairpin_marker.glb",
+      "materialId": "road-surface",
+      "positionM": [
+        0.0,
+        351.0,
+        180.0
+      ],
+      "rotationDeg": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "id": "road-seg-00",
+      "meshPath": "assets/alpine_road.glb",
+      "materialId": "road-surface",
+      "positionM": [
+        9.9999,
+        0.78,
+        0.0
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "id": "tree-00",
+      "meshPath": "assets/alpine_spruce.glb",
+      "positionM": [
+        10.0,
+        0.78,
+        -6.99
+      ],
+      "rotationDeg": [
+        0.0,
+        95.0,
+        0.0
+      ],
+      "scale": [
+        1.12,
+        1.12,
+        1.12
+      ]
+    },
+    {
+      "id": "rock-00",
+      "meshPath": "assets/granite_crag.glb",
+      "positionM": [
+        10.0,
+        0.78,
+        7.3
+      ],
+      "rotationDeg": [
+        0.0,
+        2.1,
+        0.0
+      ],
+      "scale": [
+        1.2,
+        1.2,
+        1.2
+      ]
+    },
+    {
+      "id": "tree-01",
+      "meshPath": "assets/alpine_spruce.glb",
+      "positionM": [
+        260.0,
+        20.28,
+        9.32
+      ],
+      "rotationDeg": [
+        0.0,
+        232.8,
+        0.0
+      ],
+      "scale": [
+        1.24,
+        1.24,
+        1.24
+      ]
+    },
+    {
+      "id": "tree-02",
+      "meshPath": "assets/alpine_spruce.glb",
+      "positionM": [
+        364.87,
+        39.78,
+        11.97
+      ],
+      "rotationDeg": [
+        0.0,
+        83.8,
+        0.0
+      ],
+      "scale": [
+        1.14,
+        1.14,
+        1.14
+      ]
+    },
+    {
+      "id": "rock-02",
+      "meshPath": "assets/granite_crag.glb",
+      "positionM": [
+        364.87,
+        39.78,
+        26.61
+      ],
+      "rotationDeg": [
+        0.0,
+        294.3,
+        0.0
+      ],
+      "scale": [
+        0.94,
+        0.94,
+        0.94
+      ]
+    },
+    {
+      "id": "road-seg-03",
+      "meshPath": "assets/alpine_road.glb",
+      "materialId": "road-surface",
+      "positionM": [
+        114.8699,
+        59.28,
+        20.0
+      ],
+      "rotationDeg": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "id": "tree-03",
+      "meshPath": "assets/alpine_spruce.glb",
+      "positionM": [
+        114.87,
+        59.28,
+        26.97
+      ],
+      "rotationDeg": [
+        0.0,
+        134.6,
+        0.0
+      ],
+      "scale": [
+        0.93,
+        0.93,
+        0.93
+      ]
+    },
+    {
+      "id": "tree-04",
+      "meshPath": "assets/alpine_spruce.glb",
+      "positionM": [
+        103.72,
+        78.78,
+        33.06
+      ],
+      "rotationDeg": [
+        0.0,
+        286.7,
+        0.0
+      ],
+      "scale": [
+        0.96,
+        0.96,
+        0.96
+      ]
+    },
+    {
+      "id": "rock-04",
+      "meshPath": "assets/granite_crag.glb",
+      "positionM": [
+        103.72,
+        78.78,
+        47.91
+      ],
+      "rotationDeg": [
+        0.0,
+        165.1,
+        0.0
+      ],
+      "scale": [
+        1.13,
+        1.13,
+        1.13
+      ]
+    },
+    {
+      "id": "tree-05",
+      "meshPath": "assets/alpine_spruce.glb",
+      "positionM": [
+        353.71,
+        98.28,
+        47.75
+      ],
+      "rotationDeg": [
+        0.0,
+        226.7,
+        0.0
+      ],
+      "scale": [
+        0.94,
+        0.94,
+        0.94
+      ]
+    },
+    {
+      "id": "road-seg-06",
+      "meshPath": "assets/alpine_road.glb",
+      "materialId": "road-surface",
+      "positionM": [
+        271.1505,
+        117.78,
+        60.0
+      ],
+      "rotationDeg": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "id": "tree-06",
+      "meshPath": "assets/alpine_spruce.glb",
+      "positionM": [
+        271.15,
+        117.78,
+        52.92
+      ],
+      "rotationDeg": [
+        0.0,
+        145.7,
+        0.0
+      ],
+      "scale": [
+        1.15,
+        1.15,
+        1.15
+      ]
+    },
+    {
+      "id": "rock-06",
+      "meshPath": "assets/granite_crag.glb",
+      "positionM": [
+        271.15,
+        117.78,
+        66.8
+      ],
+      "rotationDeg": [
+        0.0,
+        308.7,
+        0.0
+      ],
+      "scale": [
+        1.13,
+        1.13,
+        1.13
+      ]
+    },
+    {
+      "id": "tree-07",
+      "meshPath": "assets/alpine_spruce.glb",
+      "positionM": [
+        21.15,
+        137.28,
+        68.9
+      ],
+      "rotationDeg": [
+        0.0,
+        324.9,
+        0.0
+      ],
+      "scale": [
+        1.21,
+        1.21,
+        1.21
+      ]
+    },
+    {
+      "id": "tree-08",
+      "meshPath": "assets/alpine_spruce.glb",
+      "positionM": [
+        197.43,
+        156.78,
+        70.26
+      ],
+      "rotationDeg": [
+        0.0,
+        160.5,
+        0.0
+      ],
+      "scale": [
+        1.09,
+        1.09,
+        1.09
+      ]
+    },
+    {
+      "id": "rock-08",
+      "meshPath": "assets/granite_crag.glb",
+      "positionM": [
+        197.43,
+        156.78,
+        87.82
+      ],
+      "rotationDeg": [
+        0.0,
+        200.6,
+        0.0
+      ],
+      "scale": [
+        0.93,
+        0.93,
+        0.93
+      ]
+    },
+    {
+      "id": "road-seg-09",
+      "meshPath": "assets/alpine_road.glb",
+      "materialId": "road-surface",
+      "positionM": [
+        427.1266,
+        176.28,
+        98.4143
+      ],
+      "rotationDeg": [
+        0.0,
+        132.99,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "id": "tree-09",
+      "meshPath": "assets/alpine_spruce.glb",
+      "positionM": [
+        427.13,
+        176.28,
+        105.29
+      ],
+      "rotationDeg": [
+        0.0,
+        139.8,
+        0.0
+      ],
+      "scale": [
+        1.22,
+        1.22,
+        1.22
+      ]
+    },
+    {
+      "id": "tree-10",
+      "meshPath": "assets/alpine_spruce.glb",
+      "positionM": [
+        177.43,
+        195.78,
+        91.34
+      ],
+      "rotationDeg": [
+        0.0,
+        166.1,
+        0.0
+      ],
+      "scale": [
+        0.93,
+        0.93,
+        0.93
+      ]
+    },
+    {
+      "id": "rock-10",
+      "meshPath": "assets/granite_crag.glb",
+      "positionM": [
+        177.43,
+        195.78,
+        106.51
+      ],
+      "rotationDeg": [
+        0.0,
+        165.1,
+        0.0
+      ],
+      "scale": [
+        1.09,
+        1.09,
+        1.09
+      ]
+    },
+    {
+      "id": "tree-11",
+      "meshPath": "assets/alpine_spruce.glb",
+      "positionM": [
+        41.15,
+        215.28,
+        128.23
+      ],
+      "rotationDeg": [
+        0.0,
+        15.2,
+        0.0
+      ],
+      "scale": [
+        1.18,
+        1.18,
+        1.18
+      ]
+    },
+    {
+      "id": "road-seg-12",
+      "meshPath": "assets/alpine_road.glb",
+      "materialId": "road-surface",
+      "positionM": [
+        291.1503,
+        234.78,
+        120.0
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "id": "tree-12",
+      "meshPath": "assets/alpine_spruce.glb",
+      "positionM": [
+        291.15,
+        234.78,
+        113.13
+      ],
+      "rotationDeg": [
+        0.0,
+        99.3,
+        0.0
+      ],
+      "scale": [
+        0.88,
+        0.88,
+        0.88
+      ]
+    },
+    {
+      "id": "rock-12",
+      "meshPath": "assets/granite_crag.glb",
+      "positionM": [
+        291.15,
+        234.78,
+        127.23
+      ],
+      "rotationDeg": [
+        0.0,
+        255.3,
+        0.0
+      ],
+      "scale": [
+        0.81,
+        0.81,
+        0.81
+      ]
+    },
+    {
+      "id": "tree-13",
+      "meshPath": "assets/alpine_spruce.glb",
+      "positionM": [
+        333.71,
+        254.28,
+        146.9
+      ],
+      "rotationDeg": [
+        0.0,
+        230.3,
+        0.0
+      ],
+      "scale": [
+        0.99,
+        0.99,
+        0.99
+      ]
+    },
+    {
+      "id": "tree-14",
+      "meshPath": "assets/alpine_spruce.glb",
+      "positionM": [
+        83.72,
+        273.78,
+        130.17
+      ],
+      "rotationDeg": [
+        0.0,
+        333.5,
+        0.0
+      ],
+      "scale": [
+        1.24,
+        1.24,
+        1.24
+      ]
+    },
+    {
+      "id": "rock-14",
+      "meshPath": "assets/granite_crag.glb",
+      "positionM": [
+        83.72,
+        273.78,
+        147.34
+      ],
+      "rotationDeg": [
+        0.0,
+        23.1,
+        0.0
+      ],
+      "scale": [
+        1.26,
+        1.26,
+        1.26
+      ]
+    },
+    {
+      "id": "road-seg-15",
+      "meshPath": "assets/alpine_road.glb",
+      "materialId": "road-surface",
+      "positionM": [
+        134.8697,
+        293.28,
+        160.0
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "id": "tree-15",
+      "meshPath": "assets/alpine_spruce.glb",
+      "positionM": [
+        134.87,
+        293.28,
+        169.83
+      ],
+      "rotationDeg": [
+        0.0,
+        9.9,
+        0.0
+      ],
+      "scale": [
+        0.91,
+        0.91,
+        0.91
+      ]
+    },
+    {
+      "id": "tree-16",
+      "meshPath": "assets/alpine_spruce.glb",
+      "positionM": [
+        384.87,
+        312.78,
+        151.24
+      ],
+      "rotationDeg": [
+        0.0,
+        0.8,
+        0.0
+      ],
+      "scale": [
+        1.17,
+        1.17,
+        1.17
+      ]
+    },
+    {
+      "id": "rock-16",
+      "meshPath": "assets/granite_crag.glb",
+      "positionM": [
+        384.87,
+        312.78,
+        167.74
+      ],
+      "rotationDeg": [
+        0.0,
+        146.8,
+        0.0
+      ],
+      "scale": [
+        1.24,
+        1.24,
+        1.24
+      ]
+    },
+    {
+      "id": "tree-17",
+      "meshPath": "assets/alpine_spruce.glb",
+      "positionM": [
+        240.0,
+        332.28,
+        188.05
+      ],
+      "rotationDeg": [
+        0.0,
+        142.6,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    }
+  ],
+  "budget": {
+    "budgetTier": "mobile-standard",
+    "maxTextureEdgePx": 512,
+    "mobileVisibleDrawCalls": 35,
+    "decodedVramMiB": 1.52,
+    "mobileVisibleTriangles": 1656,
+    "obeysHostCanvasPixelBudget": true
+  },
+  "preview": {
+    "thumbnailPath": "assets/preview.png",
+    "cameraPositionM": [
+      -6.5,
+      3.2,
+      -5.0
+    ],
+    "cameraLookAtM": [
+      18.0,
+      1.8,
+      0.0
+    ]
+  }
+}

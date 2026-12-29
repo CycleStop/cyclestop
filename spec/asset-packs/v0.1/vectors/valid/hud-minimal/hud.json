@@ -1,0 +1,159 @@
+{
+  "schemaVersion": "0.1.0",
+  "layout": {
+    "name": "minimal-cockpit",
+    "columns": 12,
+    "rows": 4
+  },
+  "telemetryContract": {
+    "readOnly": true,
+    "requiredFields": [
+      "elapsedSec",
+      "powerW",
+      "heartRateBpm",
+      "cadenceRpm",
+      "gradePct",
+      "progress01"
+    ],
+    "optionalFields": [
+      "speedKmh"
+    ],
+    "staleValuePolicy": "show-missing-placeholder",
+    "zeroValueDisplay": "show-zero"
+  },
+  "typography": {
+    "tabularNums": true,
+    "textColor": "#F8FAFC",
+    "accentColor": "#38BDF8",
+    "trackColor": "#94A3B8"
+  },
+  "scrim": {
+    "enabled": true,
+    "color": "#0F172A",
+    "opacity": 0.78,
+    "blurPx": 0
+  },
+  "effects": {
+    "blurPx": 0,
+    "backdropFilter": "none",
+    "shadowBlurPx": 0,
+    "offscreenFilter": "none"
+  },
+  "performance": {
+    "refreshHz": 10,
+    "estimatedMainThreadP95Ms": 0.45
+  },
+  "viewportCoordination": {
+    "inputPassthrough": true,
+    "respectsTopRightToolbar": true,
+    "settingsDrawerMode": "A2+A1",
+    "respectsFpsCapsule": true,
+    "fpsCapsuleBlurPx": 0,
+    "safetyTopLayer": {
+      "reserved": true,
+      "allowHide": false,
+      "allowRebind": false,
+      "allowOverlap": false
+    }
+  },
+  "widgets": [
+    {
+      "id": "w-power",
+      "kind": "number",
+      "bind": "powerW",
+      "slot": "primary",
+      "grid": {
+        "col": 0,
+        "row": 0,
+        "colSpan": 3,
+        "rowSpan": 2
+      }
+    },
+    {
+      "id": "w-hr",
+      "kind": "number",
+      "bind": "heartRateBpm",
+      "slot": "left",
+      "grid": {
+        "col": 3,
+        "row": 0,
+        "colSpan": 2,
+        "rowSpan": 1
+      }
+    },
+    {
+      "id": "w-cadence",
+      "kind": "number",
+      "bind": "cadenceRpm",
+      "slot": "right",
+      "grid": {
+        "col": 5,
+        "row": 0,
+        "colSpan": 2,
+        "rowSpan": 1
+      }
+    },
+    {
+      "id": "w-grade",
+      "kind": "number",
+      "bind": "gradePct",
+      "slot": "lower",
+      "grid": {
+        "col": 3,
+        "row": 1,
+        "colSpan": 2,
+        "rowSpan": 1
+      }
+    },
+    {
+      "id": "w-elapsed",
+      "kind": "number",
+      "bind": "elapsedSec",
+      "slot": "upper",
+      "grid": {
+        "col": 5,
+        "row": 1,
+        "colSpan": 2,
+        "rowSpan": 1
+      }
+    },
+    {
+      "id": "w-speed",
+      "kind": "number",
+      "bind": "speedKmh",
+      "slot": "aux",
+      "grid": {
+        "col": 7,
+        "row": 0,
+        "colSpan": 2,
+        "rowSpan": 1
+      }
+    },
+    {
+      "id": "w-progress",
+      "kind": "bar",
+      "bind": "progress01",
+      "slot": "track",
+      "grid": {
+        "col": 0,
+        "row": 2,
+        "colSpan": 9,
+        "rowSpan": 1
+      }
+    },
+    {
+      "id": "w-label",
+      "kind": "label",
+      "text": "训练负荷 · ERG",
+      "hostTruncate": true,
+      "emptyFallback": "--",
+      "slot": "secondary",
+      "grid": {
+        "col": 7,
+        "row": 1,
+        "colSpan": 2,
+        "rowSpan": 1
+      }
+    }
+  ]
+}

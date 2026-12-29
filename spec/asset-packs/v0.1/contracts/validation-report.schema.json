@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cyclestop.cn/schemas/asset-packs/v0.1/contracts/validation-report.schema.json",
+  "title": "CycleStop packctl Validation Report v0.1",
+  "description": "Structured JSON report produced by packctl validate.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "reportSchemaVersion",
+    "validatorVersion",
+    "policyVersion",
+    "profile",
+    "inputFormat",
+    "packDigest",
+    "verdict",
+    "exitCode",
+    "pack",
+    "attribution",
+    "metrics",
+    "evidenceSummary",
+    "findings"
+  ],
+  "properties": {
+    "reportSchemaVersion": { "type": "string", "const": "0.1.0" },
+    "validatorVersion": { "type": "string", "minLength": 3 },
+    "policyVersion": { "type": "string", "minLength": 3 },
+    "profile": { "type": "string", "enum": ["community", "official"] },
+    "inputFormat": { "type": "string", "enum": ["directory", "zip", "unknown"] },
+    "packDigest": { "type": ["string", "null"] },
+    "verdict": { "type": "string", "enum": ["PASS", "REJECT", "MISSING_EVIDENCE"] },
+    "exitCode": { "type": "integer", "enum": [0, 1, 2] },
+    "pack": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": ["string", "null"] },
+        "version": { "type": ["string", "null"] },
+        "type": { "type": ["string", "null"] },
+        "schemaVersion": { "type": ["string", "null"] },
+        "engineApi": { "type": ["string", "null"] },
+        "targetZone": { "type": ["string", "null"] },
+        "license": { "type": ["string", "null"] }
+      }
+    },
+    "attribution": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "author": { "type": ["object", "null"] },
+        "contributors": { "type": "array" },
+        "homepage": { "type": ["string", "null"] },
+        "repository": { "type": ["string", "null"] },
+        "contributionNote": { "type": ["string", "null"] },
+        "license": { "type": ["string", "null"] },
+        "rights": { "type": "array" }
+      }
+    },
+    "metrics": { "type": "object" },
+    "evidenceSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "required",
+        "provided",
+        "digestBound",
+        "localStructuralCheckPassed",
+        "releaseTrustVerified",
+        "trustMode",
+        "trustOrigin",
+        "trustLedgerId",
+        "platformsVerified",
+        "platformsMissing",
+        "reviewsApproved",
+        "reviewsPending"
+      ],
+      "properties": {
+        "required": { "type": "boolean" },
+        "provided": { "type": "boolean" },
+        "digestBound": { "type": "boolean" },
+        "localStructuralCheckPassed": { "type": "boolean" },
+        "releaseTrustVerified": { "type": "boolean" },
+        "trustMode": {
+          "type": "string",
+          "enum": ["not-required", "missing", "local-structural-only", "trusted-ledger-verified", "rejected"]
+        },
+        "trustOrigin": { "type": ["string", "null"] },
+        "trustLedgerId": { "type": ["string", "null"] },
+        "platformsVerified": { "type": "array", "items": { "type": "string" } },
+        "platformsMissing": { "type": "array", "items": { "type": "string" } },
+        "reviewsApproved": { "type": "array", "items": { "type": "string" } },
+        "reviewsPending": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ruleId", "severity", "stage", "path", "jsonPointer", "platform", "unit", "measured", "limit", "message"],
+        "properties": {
+          "ruleId": { "type": "string", "minLength": 2 },
+          "severity": { "type": "string", "enum": ["error", "missing_evidence", "warning", "info"] },
+          "stage": { "type": "string", "minLength": 2 },
+          "path": { "type": ["string", "null"] },
+          "jsonPointer": { "type": ["string", "null"] },
+          "platform": { "type": ["string", "null"] },
+          "unit": { "type": ["string", "null"] },
+          "measured": {},
+          "limit": {},
+          "message": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}

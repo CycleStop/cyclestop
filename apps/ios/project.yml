@@ -1,0 +1,260 @@
+name: CycleStop
+options:
+  bundleIdPrefix: cn.cyclestop
+  deploymentTarget:
+    iOS: "17.0"
+  xcodeVersion: "16.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+  defaultConfig: Debug
+
+configs:
+  Debug: debug
+  Release: release
+
+packages:
+  CycleStopCore:
+    path: Packages/CycleStopCore
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    TARGETED_DEVICE_FAMILY: "2"
+    CODE_SIGNING_ALLOWED: NO
+    SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
+    ENABLE_DEBUG_DYLIB: NO
+    MARKETING_VERSION: "0.9.0"
+    CURRENT_PROJECT_VERSION: "900"
+    DEVELOPMENT_LANGUAGE: zh-Hans
+    LOCALIZATION_PREFERS_STRING_CATALOGS: NO
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: ""
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    CYCLESTOP_PACK_MODE: demo
+  configs:
+    Debug:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "DEBUG"
+      GCC_OPTIMIZATION_LEVEL: "0"
+    Release:
+      SWIFT_COMPILATION_MODE: wholemodule
+
+targets:
+  CycleStop:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: CycleStop
+        excludes:
+          - "Resources/**"
+      - path: Generated/UniFFI/Sources
+        optional: true
+      - path: CycleStop/Resources/Assets.xcassets
+        buildPhase: resources
+      - path: CycleStop/Resources/PrivacyInfo.xcprivacy
+        buildPhase: resources
+    dependencies:
+      - package: CycleStopCore
+      - framework: Frameworks/CycleKitMobileFFI.xcframework
+        embed: false
+        link: true
+      - sdk: CoreBluetooth.framework
+      - sdk: AuthenticationServices.framework
+      - sdk: WebKit.framework
+      - sdk: Security.framework
+    settings:
+      base:
+        PRODUCT_NAME: CycleStop
+        PRODUCT_BUNDLE_IDENTIFIER: cn.cyclestop.cyclekit
+        TARGETED_DEVICE_FAMILY: "2"
+        CODE_SIGNING_ALLOWED: NO
+        INFOPLIST_KEY_CFBundleDisplayName: CycleStop
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: CycleStop/Resources/Info.plist
+        SWIFT_EMIT_LOC_STRINGS: YES
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/Frameworks"
+        "OTHER_LDFLAGS[sdk=iphonesimulator*]":
+          - "$(inherited)"
+          - "-Wl,-stack_size,0x100000"
+      configs:
+        Debug:
+          OTHER_LDFLAGS:
+            - "$(inherited)"
+        Release:
+          OTHER_LDFLAGS:
+            - "$(inherited)"
+    info:
+      path: CycleStop/Resources/Info.plist
+      properties:
+        CFBundleDisplayName: CycleStop
+        CFBundleName: CycleStop
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        LSRequiresIPhoneOS: true
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIRequiresFullScreen: true
+        UIStatusBarHidden: false
+        UIViewControllerBasedStatusBarAppearance: true
+        ITSAppUsesNonExemptEncryption: false
+        UIBackgroundModes:
+          - bluetooth-central
+        NSBluetoothAlwaysUsageDescription: "CycleStop 需要使用蓝牙连接智能骑行台、心率带、功率计与踏频传感器，并在骑行过程中持续同步遥测与控制阻力。"
+        NSBluetoothPeripheralUsageDescription: "CycleStop 需要使用蓝牙连接智能骑行台与运动传感器。"
+        CFBundleURLTypes:
+          - CFBundleTypeRole: Editor
+            CFBundleURLName: cn.cyclestop.cyclekit.oauth
+            CFBundleURLSchemes:
+              - cn.cyclestop.cyclekit
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: false
+          NSAllowsLocalNetworking: true
+        CycleStopPackMode: "$(CYCLESTOP_PACK_MODE)"
+    postBuildScripts:
+      - name: "Stage Open Demo App Resources"
+        basedOnDependencyAnalysis: false
+        inputFiles:
+          - "$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)"
+        script: |
+          set -eu
+          MODE="${CYCLESTOP_PACK_MODE:-demo}"
+          SRC_RES="${SRCROOT}/CycleStop/Resources"
+          APP_RES="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}"
+          APP_PLIST="${TARGET_BUILD_DIR}/${INFOPLIST_PATH}"
+
+          rm -rf "${APP_RES}/cyclekit-3d" "${APP_RES}/open-packs" "${APP_RES}/licenses" "${APP_RES}/Fonts" "${APP_RES}/.sync-stamp.json"
+          find "${APP_RES}" -maxdepth 1 -type f \( -iname "*.ttf" -o -iname "*.otf" -o -iname "*.woff" -o -iname "*.woff2" \) -delete
+
+          /usr/bin/python3 - "${MODE}" "${SRC_RES}" <<'PY'
+          import hashlib, json, os, sys
+
+          mode, src_res = sys.argv[1], sys.argv[2]
+          stamp_path = os.path.join(src_res, ".sync-stamp.json")
+
+          def sha256_file(p):
+              h = hashlib.sha256()
+              with open(p, "rb") as f:
+                  for chunk in iter(lambda: f.read(65536), b""):
+                      h.update(chunk)
+              return h.hexdigest()
+
+          def dir_manifest_sha256(root):
+              rels = []
+              for dp, _, fns in os.walk(root):
+                  for fn in fns:
+                      full = os.path.join(dp, fn)
+                      rels.append(os.path.relpath(full, root).replace(os.sep, "/"))
+              rels.sort()
+              h = hashlib.sha256()
+              for rel in rels:
+                  full = os.path.join(root, rel)
+                  h.update(f"{rel}:{os.path.getsize(full)}:{sha256_file(full)}\n".encode("utf-8"))
+              return h.hexdigest(), rels
+
+          def fail(msg):
+              sys.stderr.write(f"error: [Stage Open Demo App Resources] {msg}\n")
+              sys.exit(1)
+
+          if not os.path.isfile(stamp_path):
+              fail("Fresh Resources/.sync-stamp.json from scripts/sync-ios-assets.mjs is required")
+          with open(stamp_path, "r", encoding="utf-8") as f:
+              stamp = json.load(f)
+          if stamp.get("packMode") != "demo":
+              fail(f"Expected packMode='demo', got {stamp.get('packMode')!r}")
+
+          open_dir = os.path.join(src_res, "open-packs")
+          p3d_dir = os.path.join(src_res, "cyclekit-3d")
+          lic_dir = os.path.join(src_res, "licenses")
+          idx_p = os.path.join(open_dir, "index.json")
+          not_p = os.path.join(open_dir, "THIRD_PARTY_NOTICES.generated.txt")
+          p3d_idx = os.path.join(p3d_dir, "index.html")
+          lic_files = [
+              os.path.join(lic_dir, "LICENSE"),
+              os.path.join(lic_dir, "NOTICE"),
+              os.path.join(lic_dir, "THIRD_PARTY_NOTICES.generated.txt"),
+          ]
+          for req in (idx_p, not_p, p3d_idx, *lic_files):
+              if not os.path.isfile(req):
+                  fail(f"Required public demo resource missing: {req}")
+
+          op_meta = stamp.get("openPacks") or {}
+          p3d_meta = stamp.get("cyclekit3d") or {}
+          lic_meta = stamp.get("licenses") or {}
+          if sha256_file(idx_p) != op_meta.get("indexSha256"):
+              fail("open-packs/index.json drifted from .sync-stamp.json")
+          if sha256_file(not_p) != op_meta.get("noticesSha256"):
+              fail("open-packs/THIRD_PARTY_NOTICES.generated.txt drifted from .sync-stamp.json")
+          lic_hash, _ = dir_manifest_sha256(lic_dir)
+          if lic_hash != lic_meta.get("manifestSha256"):
+              fail("licenses directory drifted from .sync-stamp.json")
+          if sha256_file(not_p) != sha256_file(os.path.join(lic_dir, "THIRD_PARTY_NOTICES.generated.txt")):
+              fail("open-packs/THIRD_PARTY_NOTICES.generated.txt must match licenses/THIRD_PARTY_NOTICES.generated.txt byte-for-byte")
+          op_hash, op_rels = dir_manifest_sha256(open_dir)
+          if op_hash != op_meta.get("manifestSha256"):
+              fail("open-packs directory drifted from .sync-stamp.json")
+          p3d_hash, p3d_rels = dir_manifest_sha256(p3d_dir)
+          if p3d_hash != p3d_meta.get("manifestSha256"):
+              fail("cyclekit-3d directory drifted from .sync-stamp.json")
+
+          forbidden_exts = {".ttf", ".otf", ".woff", ".woff2", ".mp4", ".mov", ".webm", ".m4v", ".hdr", ".ktx2"}
+          forbidden_p3d_exts = forbidden_exts | {".glb", ".jpg", ".jpeg", ".webp"}
+          for rel in op_rels:
+              if os.path.splitext(rel.lower())[1] in forbidden_exts:
+                  fail(f"Forbidden asset in open-packs: {rel}")
+          for rel in p3d_rels:
+              if os.path.splitext(rel.lower())[1] in forbidden_p3d_exts:
+                  fail(f"Forbidden asset in demo cyclekit-3d: {rel}")
+          PY
+
+          cp -R "${SRC_RES}/licenses" "${APP_RES}/licenses"
+          cp -R "${SRC_RES}/open-packs" "${APP_RES}/open-packs"
+          cp -R "${SRC_RES}/cyclekit-3d" "${APP_RES}/cyclekit-3d"
+          find "${APP_RES}" -type f \( -iname "*.ttf" -o -iname "*.otf" -o -iname "*.woff" -o -iname "*.woff2" -o -iname "*.mp4" -o -iname "*.mov" -o -iname "*.webm" -o -iname "*.m4v" -o -iname "*.hdr" \) -delete
+          /usr/libexec/PlistBuddy -c "Delete :UIAppFonts" "${APP_PLIST}" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Set :CycleStopPackMode demo" "${APP_PLIST}" 2>/dev/null || /usr/libexec/PlistBuddy -c "Add :CycleStopPackMode string demo" "${APP_PLIST}"
+
+  CycleStopTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: CycleStopTests
+    dependencies:
+      - target: CycleStop
+      - package: CycleStopCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cn.cyclestop.cyclekit.tests
+        CODE_SIGNING_ALLOWED: NO
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  CycleStop:
+    build:
+      targets:
+        CycleStop: all
+        CycleStopTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - CycleStopTests
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release

@@ -1,0 +1,76 @@
+{
+  "schemaVersion": "0.1.0",
+  "type": "scene",
+  "id": "cn.cyclestop.vector.invalid-oversized-vram",
+  "version": "1.0.0",
+  "engineApi": ">=1.0.0 <2.0.0",
+  "name": {
+    "zh-CN": "超大贴图与显存自报绕过拒绝样例",
+    "en": "Oversized Texture and VRAM Bypass Reject"
+  },
+  "entry": "scene.json",
+  "targetZone": "community",
+  "capabilities": [
+    "scene.render.v1"
+  ],
+  "license": "Apache-2.0",
+  "author": {
+    "name": "CycleStop Open Contributors",
+    "id": "cyclestop-open-contributors",
+    "role": "creator",
+    "homepage": "https://cyclestop.cn",
+    "repository": "https://github.com/CycleStop/cyclestop"
+  },
+  "contributors": [
+    {
+      "name": "Demo Contributor (Fictional)",
+      "id": "demo-contributor-fictional",
+      "role": "spec-author",
+      "homepage": "https://example.invalid/demo-contributor-fictional",
+      "contributionNote": "Fictional demo contributor entry for synthetic validation vectors."
+    }
+  ],
+  "homepage": "https://cyclestop.cn",
+  "repository": "https://github.com/CycleStop/cyclestop",
+  "contributionNote": "Original synthetic open-source reference vector under Apache-2.0.",
+  "files": [
+    {
+      "path": "assets/arch.glb",
+      "mediaType": "model/gltf-binary",
+      "bytes": 660,
+      "sha256": "e79f51a18d3a3d4a31f1f8613322b5990403c98833baa1b77f80a3f2960dab91",
+      "rights": "original"
+    },
+    {
+      "path": "assets/preview.png",
+      "mediaType": "image/png",
+      "bytes": 55744,
+      "sha256": "574e6336fe2aa2d1e50592abdc4b20de009425029ca7ffc9d03e0552f8310243",
+      "rights": "original"
+    },
+    {
+      "path": "assets/road.png",
+      "mediaType": "image/png",
+      "bytes": 55745,
+      "sha256": "d436631e03c0d3daed2e404566d14bb707a8895c1f978f82800a0a30ec5f00be",
+      "rights": "original"
+    },
+    {
+      "path": "scene.json",
+      "mediaType": "application/json",
+      "bytes": 3284,
+      "sha256": "3e31d37c25eb433e288eb1a8fc913a04955ab7c2be7f85925963a70587d3f7a9",
+      "rights": "original"
+    }
+  ],
+  "rights": [
+    {
+      "id": "original",
+      "source": "original",
+      "holder": "CycleStop Contributors",
+      "license": "Apache-2.0",
+      "redistributionScope": "open-source-tree",
+      "attributionText": "Copyright 2026 CycleStop Contributors (Apache-2.0)"
+    }
+  ]
+}

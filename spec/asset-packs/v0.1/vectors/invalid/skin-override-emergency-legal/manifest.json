@@ -1,0 +1,55 @@
+{
+  "schemaVersion": "0.1.0",
+  "type": "skin",
+  "id": "cn.cyclestop.vector.invalid-skin-safety",
+  "version": "1.0.0",
+  "engineApi": ">=1.0.0 <2.0.0",
+  "name": {
+    "zh-CN": "皮肤覆盖急卸与法律区拒绝样例",
+    "en": "Skin Emergency and Legal Override Reject"
+  },
+  "entry": "skin.json",
+  "targetZone": "community",
+  "capabilities": [
+    "skin.tokens.v1"
+  ],
+  "license": "Apache-2.0",
+  "author": {
+    "name": "CycleStop Open Contributors",
+    "id": "cyclestop-open-contributors",
+    "role": "creator",
+    "homepage": "https://cyclestop.cn",
+    "repository": "https://github.com/CycleStop/cyclestop"
+  },
+  "contributors": [
+    {
+      "name": "Demo Contributor (Fictional)",
+      "id": "demo-contributor-fictional",
+      "role": "spec-author",
+      "homepage": "https://example.invalid/demo-contributor-fictional",
+      "contributionNote": "Fictional demo contributor entry for synthetic validation vectors."
+    }
+  ],
+  "homepage": "https://cyclestop.cn",
+  "repository": "https://github.com/CycleStop/cyclestop",
+  "contributionNote": "Original synthetic open-source reference vector under Apache-2.0.",
+  "files": [
+    {
+      "path": "skin.json",
+      "mediaType": "application/json",
+      "bytes": 1494,
+      "sha256": "d84f4bd0e3a3f1a87c7d84025b191eb653b496450e2fee0ee63a014fab0d3f20",
+      "rights": "original"
+    }
+  ],
+  "rights": [
+    {
+      "id": "original",
+      "source": "original",
+      "holder": "CycleStop Contributors",
+      "license": "Apache-2.0",
+      "redistributionScope": "open-source-tree",
+      "attributionText": "Copyright 2026 CycleStop Contributors (Apache-2.0)"
+    }
+  ]
+}

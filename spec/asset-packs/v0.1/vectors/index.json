@@ -1,0 +1,322 @@
+{
+  "schemaVersion": "0.1.0",
+  "description": "Unified positive and negative test vectors for CycleStop Open Asset Pack Spec v0.1 (shared across CLI, desktop, and mobile).",
+  "caseCount": 28,
+  "cases": [
+    {
+      "id": "valid-scene-dir-community",
+      "path": "valid/scene-minimal",
+      "format": "directory",
+      "profile": "community",
+      "expectedExitCode": 0,
+      "expectedVerdict": "PASS",
+      "expectedRuleIds": []
+    },
+    {
+      "id": "valid-scene-zip-community",
+      "path": "valid/scene-minimal.zip",
+      "format": "zip",
+      "profile": "community",
+      "expectedExitCode": 0,
+      "expectedVerdict": "PASS",
+      "expectedRuleIds": []
+    },
+    {
+      "id": "valid-scene-official-missing-evidence",
+      "path": "valid/scene-minimal",
+      "format": "directory",
+      "profile": "official",
+      "expectedExitCode": 2,
+      "expectedVerdict": "MISSING_EVIDENCE",
+      "expectedRuleIds": [
+        "OFFICIAL_EVIDENCE_MISSING"
+      ]
+    },
+    {
+      "id": "valid-scene-official-local-only-no-trust-anchor",
+      "path": "valid/scene-minimal.zip",
+      "format": "zip",
+      "profile": "official",
+      "evidencePath": "evidence/scene-minimal.official-evidence.json",
+      "expectedExitCode": 2,
+      "expectedVerdict": "MISSING_EVIDENCE",
+      "expectedRuleIds": [
+        "OFFICIAL_TRUST_ANCHOR_MISSING"
+      ]
+    },
+    {
+      "id": "valid-scene-official-with-trusted-ledger",
+      "path": "valid/scene-minimal.zip",
+      "format": "zip",
+      "profile": "official",
+      "evidencePath": "evidence/scene-minimal.official-evidence.json",
+      "trustLedgerPath": "evidence/trusted-ledger.json",
+      "expectedExitCode": 0,
+      "expectedVerdict": "PASS",
+      "expectedRuleIds": []
+    },
+    {
+      "id": "valid-rider-dir-community",
+      "path": "valid/rider-minimal",
+      "format": "directory",
+      "profile": "community",
+      "expectedExitCode": 0,
+      "expectedVerdict": "PASS",
+      "expectedRuleIds": []
+    },
+    {
+      "id": "valid-rider-zip-official",
+      "path": "valid/rider-minimal.zip",
+      "format": "zip",
+      "profile": "official",
+      "evidencePath": "evidence/rider-minimal.official-evidence.json",
+      "trustLedgerPath": "evidence/trusted-ledger.json",
+      "expectedExitCode": 0,
+      "expectedVerdict": "PASS",
+      "expectedRuleIds": []
+    },
+    {
+      "id": "valid-skin-creative-community",
+      "path": "valid/skin-community-creative",
+      "format": "directory",
+      "profile": "community",
+      "expectedExitCode": 0,
+      "expectedVerdict": "PASS",
+      "expectedRuleIds": []
+    },
+    {
+      "id": "valid-hud-dir-community",
+      "path": "valid/hud-minimal",
+      "format": "directory",
+      "profile": "community",
+      "expectedExitCode": 0,
+      "expectedVerdict": "PASS",
+      "expectedRuleIds": []
+    },
+    {
+      "id": "valid-hud-zip-official",
+      "path": "valid/hud-minimal.zip",
+      "format": "zip",
+      "profile": "official",
+      "evidencePath": "evidence/hud-minimal.official-evidence.json",
+      "trustLedgerPath": "evidence/trusted-ledger.json",
+      "expectedExitCode": 0,
+      "expectedVerdict": "PASS",
+      "expectedRuleIds": []
+    },
+    {
+      "id": "invalid-official-digest-mismatch",
+      "path": "valid/scene-minimal",
+      "format": "directory",
+      "profile": "official",
+      "evidencePath": "evidence/mismatched-digest.official-evidence.json",
+      "trustLedgerPath": "evidence/trusted-ledger.json",
+      "expectedExitCode": 1,
+      "expectedVerdict": "REJECT",
+      "expectedRuleIds": [
+        "OFFICIAL_EVIDENCE_DIGEST_MISMATCH"
+      ]
+    },
+    {
+      "id": "missing-official-platform-android",
+      "path": "valid/scene-minimal",
+      "format": "directory",
+      "profile": "official",
+      "evidencePath": "evidence/missing-android.official-evidence.json",
+      "expectedExitCode": 2,
+      "expectedVerdict": "MISSING_EVIDENCE",
+      "expectedRuleIds": [
+        "OFFICIAL_DEVICE_PLATFORM_MISSING"
+      ]
+    },
+    {
+      "id": "invalid-official-software-renderer",
+      "path": "valid/scene-minimal",
+      "format": "directory",
+      "profile": "official",
+      "evidencePath": "evidence/software-renderer.official-evidence.json",
+      "trustLedgerPath": "evidence/trusted-ledger.json",
+      "expectedExitCode": 1,
+      "expectedVerdict": "REJECT",
+      "expectedRuleIds": [
+        "DEVICE_SOFTWARE_RENDERER_FORBIDDEN"
+      ]
+    },
+    {
+      "id": "invalid-path-traversal-zip",
+      "path": "invalid/path-traversal.zip",
+      "format": "zip",
+      "profile": "community",
+      "expectedExitCode": 1,
+      "expectedVerdict": "REJECT",
+      "expectedRuleIds": [
+        "PATH_TRAVERSAL_FORBIDDEN"
+      ]
+    },
+    {
+      "id": "invalid-symlink-zip",
+      "path": "invalid/symlink-entry.zip",
+      "format": "zip",
+      "profile": "community",
+      "expectedExitCode": 1,
+      "expectedVerdict": "REJECT",
+      "expectedRuleIds": [
+        "CONTAINER_SYMLINK_FORBIDDEN"
+      ]
+    },
+    {
+      "id": "invalid-nested-archive",
+      "path": "invalid/nested-archive",
+      "format": "directory",
+      "profile": "community",
+      "expectedExitCode": 1,
+      "expectedVerdict": "REJECT",
+      "expectedRuleIds": [
+        "CONTAINER_NESTED_ARCHIVE_FORBIDDEN"
+      ]
+    },
+    {
+      "id": "invalid-unknown-field",
+      "path": "invalid/unknown-field",
+      "format": "directory",
+      "profile": "community",
+      "expectedExitCode": 1,
+      "expectedVerdict": "REJECT",
+      "expectedRuleIds": [
+        "SCHEMA_UNKNOWN_FIELD"
+      ]
+    },
+    {
+      "id": "invalid-duplicate-key",
+      "path": "invalid/duplicate-key",
+      "format": "directory",
+      "profile": "community",
+      "expectedExitCode": 1,
+      "expectedVerdict": "REJECT",
+      "expectedRuleIds": [
+        "JSON_DUPLICATE_KEY"
+      ]
+    },
+    {
+      "id": "invalid-skin-base64-data-uri",
+      "path": "invalid/skin-base64-data-uri",
+      "format": "directory",
+      "profile": "community",
+      "expectedExitCode": 1,
+      "expectedVerdict": "REJECT",
+      "expectedRuleIds": [
+        "INERT_DATA_URI_OR_BASE64_FORBIDDEN"
+      ]
+    },
+    {
+      "id": "invalid-script-disguised-image",
+      "path": "invalid/script-disguised-as-image",
+      "format": "directory",
+      "profile": "community",
+      "expectedExitCode": 1,
+      "expectedVerdict": "REJECT",
+      "expectedRuleIds": [
+        "INERT_SCRIPT_OR_EXECUTABLE_DETECTED",
+        "BINARY_MAGIC_MISMATCH"
+      ]
+    },
+    {
+      "id": "invalid-oversized-texture-vram-bypass",
+      "path": "invalid/scene-oversized-texture-vram-bypass",
+      "format": "directory",
+      "profile": "community",
+      "expectedExitCode": 1,
+      "expectedVerdict": "REJECT",
+      "expectedRuleIds": [
+        "BUDGET_SCENE_TEXTURE_EDGE_EXCEEDED",
+        "BUDGET_SCENE_VRAM_EXCEEDED",
+        "BUDGET_SELF_REPORT_BYPASS_DETECTED"
+      ]
+    },
+    {
+      "id": "invalid-missing-rights-attribution",
+      "path": "invalid/missing-rights-and-attribution",
+      "format": "directory",
+      "profile": "community",
+      "expectedExitCode": 1,
+      "expectedVerdict": "REJECT",
+      "expectedRuleIds": [
+        "SCHEMA_REQUIRED_FIELD_MISSING",
+        "RIGHTS_UNRESOLVED_REFERENCE"
+      ]
+    },
+    {
+      "id": "invalid-hud-ble-write",
+      "path": "invalid/hud-ble-write",
+      "format": "directory",
+      "profile": "community",
+      "expectedExitCode": 1,
+      "expectedVerdict": "REJECT",
+      "expectedRuleIds": [
+        "CAPABILITY_FORBIDDEN_FOR_TYPE",
+        "HUD_WRITE_OR_BLE_FORBIDDEN"
+      ]
+    },
+    {
+      "id": "invalid-hud-cover-safety-bar",
+      "path": "invalid/hud-cover-safety-bar",
+      "format": "directory",
+      "profile": "community",
+      "expectedExitCode": 1,
+      "expectedVerdict": "REJECT",
+      "expectedRuleIds": [
+        "HUD_SAFETY_LAYER_TAMPER_FORBIDDEN",
+        "HUD_ZERO_BLUR_VIOLATED",
+        "BUDGET_HUD_REFRESH_HZ_EXCEEDED",
+        "HUD_ELAPSED_SEC_REQUIRED"
+      ]
+    },
+    {
+      "id": "invalid-skin-override-emergency-legal",
+      "path": "invalid/skin-override-emergency-legal",
+      "format": "directory",
+      "profile": "community",
+      "expectedExitCode": 1,
+      "expectedVerdict": "REJECT",
+      "expectedRuleIds": [
+        "SKIN_PROTECTED_SURFACE_OVERRIDE_FORBIDDEN",
+        "SKIN_TOUCH_TARGET_OR_SPACING_TOO_SMALL"
+      ]
+    },
+    {
+      "id": "invalid-scene-geo-redline",
+      "path": "invalid/scene-geo-redline",
+      "format": "directory",
+      "profile": "community",
+      "expectedExitCode": 1,
+      "expectedVerdict": "REJECT",
+      "expectedRuleIds": [
+        "GEO_REDLINE_CONTENT_FORBIDDEN",
+        "GEO_IMAGE_METADATA_FORBIDDEN"
+      ]
+    },
+    {
+      "id": "invalid-rider-cycle-no-lod",
+      "path": "invalid/rider-skeleton-cycle-no-lod",
+      "format": "directory",
+      "profile": "community",
+      "expectedExitCode": 1,
+      "expectedVerdict": "REJECT",
+      "expectedRuleIds": [
+        "RIDER_SKELETON_CYCLE_FORBIDDEN",
+        "RIDER_CONCURRENCY_LOD_OR_DOWNGRADE_REQUIRED"
+      ]
+    },
+    {
+      "id": "invalid-self-attested-official",
+      "path": "invalid/self-attested-official",
+      "format": "directory",
+      "profile": "official",
+      "expectedExitCode": 1,
+      "expectedVerdict": "REJECT",
+      "expectedRuleIds": [
+        "TRUST_SELF_ATTESTATION_FORBIDDEN"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "schemaVersion": "0.1.0",
+  "type": "hud",
+  "id": "cn.cyclestop.demo.hud.minimal",
+  "version": "0.1.0",
+  "engineApi": ">=1.0.0 <2.0.0",
+  "name": {
+    "zh-CN": "极简座舱仪表",
+    "en": "Minimal Cockpit HUD"
+  },
+  "description": {
+    "zh-CN": "纯声明式只读仪表，覆盖数字/环形/进度条/标签全部图元及功率、心率、踏频、坡度、进度、用时与速度。",
+    "en": "Pure declarative read-only HUD with number, ring, bar, and label primitives across all 7 whitelisted telemetry fields."
+  },
+  "entry": "hud.json",
+  "targetZone": "community",
+  "capabilities": [
+    "hud.read.v1"
+  ],
+  "files": [
+    {
+      "path": "hud.json",
+      "mediaType": "application/json",
+      "bytes": 3554,
+      "sha256": "8bbfacc5e758cbf45528be6f5f8e94d09ea654cf6e440a157ee3429f3e66249a",
+      "rights": "original"
+    }
+  ],
+  "author": {
+    "name": "CycleStop Contributors",
+    "id": "cyclestop-contributors",
+    "role": "maintainer",
+    "homepage": "https://cyclestop.cn",
+    "repository": "https://github.com/CycleStop/cyclestop"
+  },
+  "contributors": [],
+  "homepage": "https://cyclestop.cn",
+  "repository": "https://github.com/CycleStop/cyclestop",
+  "contributionNote": "CycleStop Contributors 原创极简零模糊座舱 HUD 示范包（Apache-2.0）。",
+  "license": "Apache-2.0",
+  "rights": [
+    {
+      "id": "original",
+      "source": "original",
+      "holder": "CycleStop Contributors",
+      "license": "Apache-2.0",
+      "redistributionScope": "open-source-tree",
+      "attributionText": "Copyright 2026 CycleStop Contributors (Apache-2.0)"
+    }
+  ]
+}

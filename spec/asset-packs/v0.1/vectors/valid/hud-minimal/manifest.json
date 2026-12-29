@@ -1,0 +1,55 @@
+{
+  "schemaVersion": "0.1.0",
+  "type": "hud",
+  "id": "cn.cyclestop.vector.hud-minimal",
+  "version": "1.0.0",
+  "engineApi": ">=1.0.0 <2.0.0",
+  "name": {
+    "zh-CN": "最小座舱仪表向量",
+    "en": "Minimal Cockpit HUD Vector"
+  },
+  "entry": "hud.json",
+  "targetZone": "official-candidate",
+  "capabilities": [
+    "hud.read.v1"
+  ],
+  "license": "Apache-2.0",
+  "author": {
+    "name": "CycleStop Open Contributors",
+    "id": "cyclestop-open-contributors",
+    "role": "creator",
+    "homepage": "https://cyclestop.cn",
+    "repository": "https://github.com/CycleStop/cyclestop"
+  },
+  "contributors": [
+    {
+      "name": "Demo Contributor (Fictional)",
+      "id": "demo-contributor-fictional",
+      "role": "spec-author",
+      "homepage": "https://example.invalid/demo-contributor-fictional",
+      "contributionNote": "Fictional demo contributor entry for synthetic validation vectors."
+    }
+  ],
+  "homepage": "https://cyclestop.cn",
+  "repository": "https://github.com/CycleStop/cyclestop",
+  "contributionNote": "Original synthetic open-source reference vector under Apache-2.0.",
+  "files": [
+    {
+      "path": "hud.json",
+      "mediaType": "application/json",
+      "bytes": 3008,
+      "sha256": "185bdf5010bc4dbb6e657f0188cecc6dc854fe86f65cab0c376d1fa68fd485d2",
+      "rights": "original"
+    }
+  ],
+  "rights": [
+    {
+      "id": "original",
+      "source": "original",
+      "holder": "CycleStop Contributors",
+      "license": "Apache-2.0",
+      "redistributionScope": "open-source-tree",
+      "attributionText": "Copyright 2026 CycleStop Contributors (Apache-2.0)"
+    }
+  ]
+}

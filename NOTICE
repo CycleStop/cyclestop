@@ -1,0 +1,53 @@
+CycleStop
+Copyright 2026 CycleStop Contributors
+
+This distribution includes CycleStop client and engine source code,
+the cross-platform virtual BLE peripheral simulator (`tools/rigsim`),
+open asset pack specifications and validation tooling, and designated
+open-source demonstration packs licensed under the Apache License,
+Version 2.0 (see `LICENSE`).
+
+Third-Party Components and Notices
+----------------------------------
+Third-party software libraries, build dependencies, and bundled runtime
+components remain governed by their own original licenses and copyright
+notices. Generated summary notices and attribution records are provided
+in `THIRD_PARTY_NOTICES.generated.txt`, alongside any standalone
+license or notice files retained with individual packages or
+directories (such as `tools/rigsim/LICENSE-MIT`,
+`tools/rigsim/LICENSE-APACHE`, and per-pack `rights[]` declarations in
+`manifest.json`). Readers should consult both the generated notice file
+and any retained standalone license files for complete third-party
+terms.
+
+Historical Dual-License Notice (`tools/rigsim`)
+-----------------------------------------------
+Portions of `tools/rigsim` were previously distributed under
+`MIT OR Apache-2.0`. While the workspace is now aligned under
+Apache-2.0, historical license rights and original notices remain
+preserved in `tools/rigsim/LICENSE-MIT` and `tools/rigsim/LICENSE-APACHE`
+and are not revoked.
+
+Contributor Acknowledgments (Project Commitment)
+------------------------------------------------
+Project contributors and community creators whose code, materials, or
+open asset packs are accepted into this repository or the Official
+Curated Zone are credited in `ACKNOWLEDGMENTS.md`, asset pack
+manifests, application UI credits, and release notes.
+
+Scope of Apache License 2.0 Section 4
+-------------------------------------
+1. Under Section 4(d) of the Apache License, Version 2.0, derivative
+   works and redistributions must retain the attribution notices
+   contained in this `NOTICE` file, and under Section 4(b) must carry
+   prominent notices stating any modifications made to licensed files.
+2. Obligations to retain third-party copyright notices, license texts,
+   or source-availability notices arise from those third-party
+   components' respective original licenses, not as additional
+   requirements added to the Apache License, Version 2.0.
+3. The contributor and creator acknowledgment practices described in
+   `ACKNOWLEDGMENTS.md`, `CONTRIBUTING.md`, and `ASSETS-LICENSE.md` are
+   CycleStop project governance commitments and do not expand or modify
+   Section 4 of the Apache License, Version 2.0.
+4. This `NOTICE` file is provided for informational purposes only and
+   does not modify the Apache License, Version 2.0.

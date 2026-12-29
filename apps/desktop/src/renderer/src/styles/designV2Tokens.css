@@ -1,0 +1,227 @@
+/* ==========================================================================
+   CycleStop Design v2 — Kinetic Editorial (Route A · Theme T1)
+   Authoritative Light & Dark semantic tokens (--cs-*) + Unified Z1–Z7 & HR0–HR5
+   Phase A1 foundation: custom properties & color-scheme only (zero global element selectors).
+   ========================================================================== */
+
+:root,
+[data-cs-theme="light"] {
+  color-scheme: light;
+
+  /* Surfaces */
+  --cs-bg: #F6F5F0;
+  --cs-topbar: #FBFBF8;
+  --cs-card: #FFFFFF;
+  --cs-card-glass: rgba(255, 255, 255, 0.92);
+  --cs-card-dashed: rgba(251, 250, 246, 0.9);
+  --cs-subtle: #EFECE4;
+  --cs-subtle-hover: #E6E2D8;
+  --cs-stage: #EBE8DF;
+  --cs-input-bg: #FFFFFF;
+
+  /* Lines & Borders */
+  --cs-border: #E5E2D9;
+  --cs-border-strong: #D5D0C3;
+  --cs-border-dashed: #CBC6B8;
+  --cs-divider: #ECE9E0;
+
+  /* Ink Hierarchy */
+  --cs-ink: #12151B;
+  --cs-ink-2: #5A6270;
+  --cs-ink-3: #7A8290;
+  --cs-ink-4: #9AA2AF;
+
+  /* Deep Charcoal Focus Anchor */
+  --cs-anchor: #14181F;
+  --cs-anchor-surface: #1E2430;
+  --cs-anchor-ink: #F6F5F0;
+  --cs-anchor-muted: #A9B2C2;
+  --cs-anchor-line: rgba(255, 255, 255, 0.12);
+  --cs-anchor-ghost: rgba(255, 255, 255, 0.1);
+  --cs-anchor-ghost-hover: rgba(255, 255, 255, 0.18);
+  --cs-anchor-ghost-border: rgba(255, 255, 255, 0.18);
+
+  /* Crimson Red Sun Accent */
+  --cs-red: #E03A2D;
+  --cs-red-hover: #C93024;
+  --cs-red-ink: #FFFFFF;
+  --cs-red-soft: rgba(224, 58, 45, 0.11);
+  --cs-red-border: rgba(224, 58, 45, 0.32);
+
+  /* Semantic Status Colors */
+  --cs-ok: #15803D;
+  --cs-ok-dot: #16A34A;
+  --cs-ok-soft: rgba(22, 163, 74, 0.12);
+  --cs-ok-bright: #6EE7B7;
+
+  --cs-warn: #C26B06;
+  --cs-warn-dot: #D97706;
+  --cs-warn-soft: rgba(217, 119, 6, 0.14);
+  --cs-warn-bright: #FCD34D;
+
+  --cs-info: #1D6FA8;
+  --cs-info-soft: rgba(43, 144, 217, 0.1);
+  --cs-info-border: #2B90D9;
+
+  --cs-off: #949CA8;
+  --cs-off-soft: #F0EDE5;
+
+  /* Hero Scrim */
+  --cs-hero-scrim: linear-gradient(
+    96deg,
+    rgba(246, 245, 240, 0.94) 0%,
+    rgba(246, 245, 240, 0.72) 38%,
+    rgba(246, 245, 240, 0.08) 64%,
+    transparent 100%
+  );
+
+  /* Shadows & Overlays */
+  --cs-shadow-sm: 0 2px 8px rgba(18, 21, 27, 0.05);
+  --cs-shadow-md: 0 10px 28px rgba(18, 21, 27, 0.08);
+  --cs-shadow-lg: 0 20px 48px rgba(18, 21, 27, 0.18);
+  --cs-shadow-anchor: 0 14px 32px rgba(18, 21, 27, 0.22);
+  --cs-shadow-red: 0 8px 22px rgba(224, 58, 45, 0.22);
+  --cs-badge-shadow-card: drop-shadow(0 2px 6px rgba(18, 20, 24, 0.26));
+  --cs-badge-shadow-medal: drop-shadow(0 10px 22px rgba(18, 20, 24, 0.22)) drop-shadow(0 2px 4px rgba(18, 20, 24, 0.14));
+  --cs-overlay: rgba(15, 18, 24, 0.56);
+  --cs-overlay-soft: rgba(15, 18, 24, 0.24);
+  --cs-overlay-drawer: rgba(15, 18, 24, 0.34);
+  --cs-intro-bg: radial-gradient(circle at 50% 38%, #1C2330 0%, #0E1219 65%, #090C11 100%);
+  --cs-intro-ring-bg: rgba(255, 255, 255, 0.04);
+  --cs-intro-ring-border: rgba(224, 58, 45, 0.45);
+  --cs-intro-ring-shadow: 0 0 42px rgba(224, 58, 45, 0.22);
+  --cs-intro-rail-fill: linear-gradient(90deg, #E03A2D 0%, #F06D2F 100%);
+  --cs-glass-tag: rgba(20, 24, 31, 0.8);
+  --cs-stamp-bg: rgba(255, 255, 255, 0.92);
+  --cs-stamp-ink: #12151B;
+
+  /* Unified 7-Zone Power Palette (Z1–Z7 · Authoritative Cross-Platform) */
+  --cs-zone-1: #8C98A4;
+  --cs-zone-2: #2B90D9;
+  --cs-zone-3: #22A86B;
+  --cs-zone-4: #E5B217;
+  --cs-zone-5: #F06D2F;
+  --cs-zone-6: #DC3545;
+  --cs-zone-7: #8A56C2;
+
+  /* Unified 6-Zone HR Palette (HR0–HR5) */
+  --cs-hr-0: #9AA5B1;
+  --cs-hr-1: #629CD1;
+  --cs-hr-2: #22A86B;
+  --cs-hr-3: #E5B217;
+  --cs-hr-4: #F06D2F;
+  --cs-hr-5: #E03A2D;
+
+  /* Cockpit Always-Dark Surface Tokens */
+  --cs-cockpit-bg: #0A0E14;
+  --cs-cockpit-sky: linear-gradient(180deg, #0D1520 0%, #162333 44%, #101A24 100%);
+  --cs-cockpit-glass: rgba(15, 21, 30, 0.78);
+  --cs-cockpit-glass-strong: rgba(13, 18, 26, 0.92);
+  --cs-cockpit-border: rgba(255, 255, 255, 0.12);
+  --cs-cockpit-ink: #F3F2ED;
+  --cs-cockpit-muted: #98A4B8;
+  --cs-cockpit-gold: #FFE39A;
+  --cs-cockpit-cyan: #65E9E1;
+  --cs-cockpit-green: #34D399;
+  --cs-cockpit-green-soft: rgba(52, 211, 153, 0.16);
+  --cs-cockpit-danger-soft: rgba(224, 58, 45, 0.24);
+  --cs-cockpit-shell: linear-gradient(155deg, #212A34 0%, #131922 28%, #0B0F15 78%, #161D27 100%);
+  --cs-cockpit-oled: linear-gradient(180deg, #0D151E 0%, #080E14 55%, #05090D 100%);
+
+  /* Typography */
+  --cs-font-body: "Noto Sans SC", system-ui, -apple-system, sans-serif;
+  --cs-font-sans: "CycleStop Shell Inter", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", sans-serif;
+  --cs-font-heading: "CycleStop Shell Serif", Georgia, "Songti SC", serif;
+  --cs-font-metric: "CycleStop Shell Inter", system-ui, -apple-system, sans-serif;
+  --cs-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Radii */
+  --cs-rad-xs: 6px;
+  --cs-rad-sm: 8px;
+  --cs-rad-md: 11px;
+  --cs-rad-lg: 14px;
+  --cs-rad-xl: 18px;
+  --cs-rad-pill: 999px;
+}
+
+[data-cs-theme="dark"] {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --cs-bg: #0F1218;
+  --cs-topbar: #131720;
+  --cs-card: #171C25;
+  --cs-card-glass: rgba(23, 28, 37, 0.88);
+  --cs-card-dashed: rgba(23, 28, 37, 0.82);
+  --cs-subtle: #1E2430;
+  --cs-subtle-hover: #262E3D;
+  --cs-stage: #12161E;
+  --cs-input-bg: #12161F;
+
+  /* Lines & Borders */
+  --cs-border: #262D3B;
+  --cs-border-strong: #353E50;
+  --cs-border-dashed: #3A4458;
+  --cs-divider: #222835;
+
+  /* Ink Hierarchy */
+  --cs-ink: #F3F2ED;
+  --cs-ink-2: #A3ACBC;
+  --cs-ink-3: #7E889B;
+  --cs-ink-4: #5C6577;
+
+  /* Deep Charcoal Focus Anchor */
+  --cs-anchor: #1E2532;
+  --cs-anchor-surface: #252E3E;
+  --cs-anchor-ink: #F3F2ED;
+  --cs-anchor-muted: #A3ACBC;
+  --cs-anchor-line: rgba(255, 255, 255, 0.1);
+  --cs-anchor-ghost: rgba(255, 255, 255, 0.08);
+  --cs-anchor-ghost-hover: rgba(255, 255, 255, 0.15);
+  --cs-anchor-ghost-border: rgba(255, 255, 255, 0.16);
+
+  /* Crimson Red Sun Accent */
+  --cs-red: #E84538;
+  --cs-red-hover: #F25548;
+  --cs-red-ink: #FFFFFF;
+  --cs-red-soft: rgba(232, 69, 56, 0.16);
+  --cs-red-border: rgba(232, 69, 56, 0.42);
+
+  /* Semantic Status Colors */
+  --cs-ok: #4ADE80;
+  --cs-ok-dot: #22C55E;
+  --cs-ok-soft: rgba(34, 197, 94, 0.16);
+
+  --cs-warn: #FBBF24;
+  --cs-warn-dot: #F59E0B;
+  --cs-warn-soft: rgba(245, 158, 11, 0.16);
+
+  --cs-info: #60A5FA;
+  --cs-info-soft: rgba(59, 130, 246, 0.16);
+  --cs-info-border: #3B82F6;
+
+  --cs-off: #7E889B;
+  --cs-off-soft: #232A38;
+
+  /* Hero Scrim */
+  --cs-hero-scrim: linear-gradient(
+    96deg,
+    rgba(15, 18, 24, 0.94) 0%,
+    rgba(15, 18, 24, 0.78) 40%,
+    rgba(15, 18, 24, 0.22) 68%,
+    rgba(15, 18, 24, 0.05) 100%
+  );
+
+  /* Shadows & Overlays */
+  --cs-shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.28);
+  --cs-shadow-md: 0 12px 32px rgba(0, 0, 0, 0.42);
+  --cs-shadow-lg: 0 24px 56px rgba(0, 0, 0, 0.62);
+  --cs-shadow-anchor: 0 16px 38px rgba(0, 0, 0, 0.5);
+  --cs-shadow-red: 0 8px 24px rgba(232, 69, 56, 0.34);
+  --cs-overlay: rgba(0, 0, 0, 0.72);
+  --cs-overlay-soft: rgba(0, 0, 0, 0.44);
+  --cs-overlay-drawer: rgba(0, 0, 0, 0.56);
+  --cs-glass-tag: rgba(15, 18, 24, 0.84);
+  --cs-stamp-bg: rgba(23, 28, 37, 0.92);
+  --cs-stamp-ink: #F3F2ED;
+}

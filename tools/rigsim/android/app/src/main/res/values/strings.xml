@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CycleStop RigSim</string>
+    <string name="notification_channel_name">BLE 外设广播服务</string>
+    <string name="notification_channel_desc">在后台与锁屏时维持蓝牙功率台与心率带广播及遥测推流</string>
+    <string name="notification_action_stop">停止广播</string>
+</resources>

@@ -1,0 +1,593 @@
+{
+  "schemaVersion": "0.1.0",
+  "units": {
+    "lengthUnit": "meter",
+    "upAxis": "Y",
+    "forwardAxis": "+Z"
+  },
+  "skeletonVersion": "rider-skel-v1",
+  "skeletonTier": "standard",
+  "restPose": "neutral-seated",
+  "bones": [
+    {
+      "id": "pelvis",
+      "parentIndex": -1,
+      "localPositionM": [
+        0.0,
+        0.96,
+        -0.18
+      ],
+      "localRotationQuat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "maxInfluenceWeight": 1.0
+    },
+    {
+      "id": "spine",
+      "parentIndex": 0,
+      "localPositionM": [
+        0.0,
+        0.24,
+        0.14
+      ],
+      "localRotationQuat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "maxInfluenceWeight": 1.0
+    },
+    {
+      "id": "head",
+      "parentIndex": 1,
+      "localPositionM": [
+        0.0,
+        0.28,
+        0.14
+      ],
+      "localRotationQuat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "maxInfluenceWeight": 1.0
+    },
+    {
+      "id": "leftArm",
+      "parentIndex": 1,
+      "localPositionM": [
+        -0.19,
+        0.18,
+        0.1
+      ],
+      "localRotationQuat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "maxInfluenceWeight": 1.0
+    },
+    {
+      "id": "leftHand",
+      "parentIndex": 3,
+      "localPositionM": [
+        -0.02,
+        -0.28,
+        0.3
+      ],
+      "localRotationQuat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "maxInfluenceWeight": 1.0
+    },
+    {
+      "id": "rightArm",
+      "parentIndex": 1,
+      "localPositionM": [
+        0.19,
+        0.18,
+        0.1
+      ],
+      "localRotationQuat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "maxInfluenceWeight": 1.0
+    },
+    {
+      "id": "rightHand",
+      "parentIndex": 5,
+      "localPositionM": [
+        0.02,
+        -0.28,
+        0.3
+      ],
+      "localRotationQuat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "maxInfluenceWeight": 1.0
+    },
+    {
+      "id": "leftLeg",
+      "parentIndex": 0,
+      "localPositionM": [
+        -0.11,
+        -0.04,
+        0.02
+      ],
+      "localRotationQuat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "maxInfluenceWeight": 1.0
+    },
+    {
+      "id": "leftKnee",
+      "parentIndex": 7,
+      "localPositionM": [
+        -0.01,
+        -0.34,
+        0.18
+      ],
+      "localRotationQuat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "maxInfluenceWeight": 1.0
+    },
+    {
+      "id": "leftFoot",
+      "parentIndex": 8,
+      "localPositionM": [
+        -0.02,
+        -0.44,
+        -0.04
+      ],
+      "localRotationQuat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "maxInfluenceWeight": 1.0
+    },
+    {
+      "id": "rightLeg",
+      "parentIndex": 0,
+      "localPositionM": [
+        0.11,
+        -0.04,
+        0.02
+      ],
+      "localRotationQuat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "maxInfluenceWeight": 1.0
+    },
+    {
+      "id": "rightKnee",
+      "parentIndex": 10,
+      "localPositionM": [
+        0.01,
+        -0.3,
+        0.16
+      ],
+      "localRotationQuat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "maxInfluenceWeight": 1.0
+    },
+    {
+      "id": "rightFoot",
+      "parentIndex": 11,
+      "localPositionM": [
+        0.02,
+        -0.4,
+        -0.08
+      ],
+      "localRotationQuat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "maxInfluenceWeight": 1.0
+    },
+    {
+      "id": "bikeRoot",
+      "parentIndex": 0,
+      "localPositionM": [
+        0.0,
+        -0.96,
+        0.18
+      ],
+      "localRotationQuat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "maxInfluenceWeight": 0.0
+    },
+    {
+      "id": "bikeLeanPivot",
+      "parentIndex": 13,
+      "localPositionM": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "localRotationQuat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "maxInfluenceWeight": 0.0
+    },
+    {
+      "id": "crankPivot",
+      "parentIndex": 14,
+      "localPositionM": [
+        0.0,
+        0.28,
+        0.0
+      ],
+      "localRotationQuat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "maxInfluenceWeight": 0.0
+    },
+    {
+      "id": "frontWheelPivot",
+      "parentIndex": 14,
+      "localPositionM": [
+        0.0,
+        0.34,
+        0.58
+      ],
+      "localRotationQuat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "maxInfluenceWeight": 0.0
+    },
+    {
+      "id": "rearWheelPivot",
+      "parentIndex": 14,
+      "localPositionM": [
+        0.0,
+        0.34,
+        -0.44
+      ],
+      "localRotationQuat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "maxInfluenceWeight": 0.0
+    },
+    {
+      "id": "cameraChaseMount",
+      "parentIndex": 0,
+      "localPositionM": [
+        0.0,
+        0.85,
+        -3.2
+      ],
+      "localRotationQuat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "maxInfluenceWeight": 0.0
+    },
+    {
+      "id": "cameraFirstPersonMount",
+      "parentIndex": 2,
+      "localPositionM": [
+        0.0,
+        0.08,
+        0.18
+      ],
+      "localRotationQuat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "maxInfluenceWeight": 0.0
+    }
+  ],
+  "bodyProfiles": [
+    {
+      "id": "neutral-compact",
+      "heightRangeM": [
+        1.52,
+        1.68
+      ],
+      "shoulderWidthRangeM": [
+        0.35,
+        0.43
+      ]
+    },
+    {
+      "id": "neutral-standard",
+      "heightRangeM": [
+        1.65,
+        1.84
+      ],
+      "shoulderWidthRangeM": [
+        0.39,
+        0.48
+      ]
+    },
+    {
+      "id": "neutral-tall",
+      "heightRangeM": [
+        1.8,
+        2.02
+      ],
+      "shoulderWidthRangeM": [
+        0.43,
+        0.54
+      ]
+    }
+  ],
+  "frameAnchors": {
+    "saddle": [
+      0.0,
+      0.96,
+      -0.18
+    ],
+    "stem": [
+      0.0,
+      0.92,
+      0.42
+    ],
+    "frontAxle": [
+      0.0,
+      0.34,
+      0.58
+    ],
+    "rearAxle": [
+      0.0,
+      0.34,
+      -0.44
+    ],
+    "crank": [
+      0.0,
+      0.28,
+      0.0
+    ],
+    "leftPedal": [
+      -0.14,
+      0.14,
+      0.08
+    ],
+    "rightPedal": [
+      0.14,
+      0.42,
+      -0.08
+    ],
+    "visualWheelRadiusM": 0.34,
+    "drivetrainOwnedByHost": true
+  },
+  "meshes": [
+    {
+      "id": "rider-body",
+      "meshPath": "assets/rider_body.glb",
+      "slot": "body",
+      "triangles": 100,
+      "drawCalls": 1
+    },
+    {
+      "id": "road-frame",
+      "meshPath": "assets/road_frame.glb",
+      "slot": "frame",
+      "triangles": 120,
+      "drawCalls": 1
+    },
+    {
+      "id": "road-wheelset",
+      "meshPath": "assets/wheelset.glb",
+      "slot": "wheelset",
+      "triangles": 432,
+      "drawCalls": 1
+    },
+    {
+      "id": "kit-jersey",
+      "meshPath": "assets/kit_jersey.glb",
+      "slot": "jersey",
+      "triangles": 40,
+      "drawCalls": 1
+    },
+    {
+      "id": "kit-shorts",
+      "meshPath": "assets/kit_shorts.glb",
+      "slot": "shorts",
+      "triangles": 36,
+      "drawCalls": 1
+    },
+    {
+      "id": "kit-helmet",
+      "meshPath": "assets/kit_helmet.glb",
+      "slot": "helmet",
+      "triangles": 36,
+      "drawCalls": 1
+    },
+    {
+      "id": "pacer-rabbit",
+      "meshPath": "assets/pacer_rabbit.glb",
+      "slot": "accessory",
+      "triangles": 212,
+      "drawCalls": 1
+    }
+  ],
+  "lods": [
+    {
+      "level": 1,
+      "meshPath": "assets/rider_lod1.glb",
+      "maxTriangles": 196,
+      "maxDrawCalls": 1,
+      "switchDistanceM": 16.0
+    },
+    {
+      "level": 2,
+      "meshPath": "assets/rider_lod2.glb",
+      "maxTriangles": 24,
+      "maxDrawCalls": 1,
+      "switchDistanceM": 40.0
+    }
+  ],
+  "materials": [
+    {
+      "id": "kit-jersey-mat",
+      "baseColorTexture": "assets/kit_neutral.png",
+      "tintable": true
+    },
+    {
+      "id": "kit-shorts-mat",
+      "tintable": true
+    },
+    {
+      "id": "kit-helmet-mat",
+      "tintable": true
+    },
+    {
+      "id": "frame-paint-mat",
+      "tintable": true
+    },
+    {
+      "id": "pacer-rabbit-mat",
+      "baseColorTexture": "assets/pacer_tint.png",
+      "tintable": true
+    }
+  ],
+  "slots": [
+    {
+      "slot": "body",
+      "anchor": "pelvis",
+      "compatibleBodyProfiles": [
+        "neutral-compact",
+        "neutral-standard",
+        "neutral-tall"
+      ],
+      "allowColorTint": false
+    },
+    {
+      "slot": "frame",
+      "anchor": "bikeLeanPivot",
+      "compatibleBodyProfiles": [
+        "neutral-compact",
+        "neutral-standard",
+        "neutral-tall"
+      ],
+      "allowColorTint": true
+    },
+    {
+      "slot": "wheelset",
+      "anchor": "frontWheelPivot",
+      "compatibleBodyProfiles": [
+        "neutral-compact",
+        "neutral-standard",
+        "neutral-tall"
+      ],
+      "allowColorTint": false
+    },
+    {
+      "slot": "jersey",
+      "anchor": "spine",
+      "compatibleBodyProfiles": [
+        "neutral-compact",
+        "neutral-standard",
+        "neutral-tall"
+      ],
+      "allowColorTint": true
+    },
+    {
+      "slot": "shorts",
+      "anchor": "pelvis",
+      "compatibleBodyProfiles": [
+        "neutral-compact",
+        "neutral-standard",
+        "neutral-tall"
+      ],
+      "allowColorTint": true
+    },
+    {
+      "slot": "helmet",
+      "anchor": "head",
+      "compatibleBodyProfiles": [
+        "neutral-compact",
+        "neutral-standard",
+        "neutral-tall"
+      ],
+      "allowColorTint": true
+    },
+    {
+      "slot": "accessory",
+      "anchor": "cameraChaseMount",
+      "compatibleBodyProfiles": [
+        "neutral-compact",
+        "neutral-standard",
+        "neutral-tall"
+      ],
+      "allowColorTint": true
+    }
+  ],
+  "concurrency": {
+    "sixRiderSupported": true,
+    "lodCount": 2,
+    "allowHostNonSelfDowngrade": true
+  },
+  "budget": {
+    "singleRiderDrawCalls": 7,
+    "boneCount": 20,
+    "maxTextureEdgePx": 512
+  },
+  "preview": {
+    "thumbnailPath": "assets/preview.png",
+    "cameraPositionM": [
+      1.85,
+      1.25,
+      2.25
+    ],
+    "cameraLookAtM": [
+      0.0,
+      0.92,
+      0.05
+    ]
+  }
+}

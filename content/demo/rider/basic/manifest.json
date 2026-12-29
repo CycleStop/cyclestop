@@ -1,0 +1,136 @@
+{
+  "schemaVersion": "0.1.0",
+  "type": "rider",
+  "id": "cn.cyclestop.demo.rider.basic",
+  "version": "0.1.0",
+  "engineApi": ">=1.0.0 <2.0.0",
+  "name": {
+    "zh-CN": "基础几何骑手",
+    "en": "Basic Geometric Rider"
+  },
+  "description": {
+    "zh-CN": "单骨架几何素模，含身体、公路车架两轮、可换色骑行服、踏频/倾斜/相机挂点、配速兔子与两级 LOD。",
+    "en": "Single-skeleton geometric rider mannequin with road frame, wheelset, tintable apparel, cadence/lean/camera mounts, pacer rabbit, and 2 LODs."
+  },
+  "entry": "rider.json",
+  "targetZone": "community",
+  "capabilities": [
+    "rider.render.v1",
+    "rider.avatar.v1"
+  ],
+  "files": [
+    {
+      "path": "assets/kit_helmet.glb",
+      "mediaType": "model/gltf-binary",
+      "bytes": 3772,
+      "sha256": "543c7a7c924cdd78ccae6056aa7b8438e807bda3b7e662e0c451c5050527a493",
+      "rights": "original"
+    },
+    {
+      "path": "assets/kit_jersey.glb",
+      "mediaType": "model/gltf-binary",
+      "bytes": 4156,
+      "sha256": "0615b52dcd0796ca668b150d99721b4ff018465ba40dafcc4d21fb377a329220",
+      "rights": "original"
+    },
+    {
+      "path": "assets/kit_neutral.png",
+      "mediaType": "image/png",
+      "bytes": 355,
+      "sha256": "6bc3f684e2db3ce955f6331c2084f8458042772e5e1529f511d540da82ab9b05",
+      "rights": "original"
+    },
+    {
+      "path": "assets/kit_shorts.glb",
+      "mediaType": "model/gltf-binary",
+      "bytes": 3816,
+      "sha256": "041198aa0c24db77c7661820dcb475fd1e689e474ce6f917fd158a5e4a63ef64",
+      "rights": "original"
+    },
+    {
+      "path": "assets/pacer_rabbit.glb",
+      "mediaType": "model/gltf-binary",
+      "bytes": 17508,
+      "sha256": "9dcec39df835f49d73e6a4d7937ea8d669492c1e3cf082d976a86b8e729f5019",
+      "rights": "original"
+    },
+    {
+      "path": "assets/pacer_tint.png",
+      "mediaType": "image/png",
+      "bytes": 355,
+      "sha256": "3fcc7f5f4456ba4ff6079e5b2bea918ac9778ee51a5394616cc4cf47016dc071",
+      "rights": "original"
+    },
+    {
+      "path": "assets/preview.png",
+      "mediaType": "image/png",
+      "bytes": 4464,
+      "sha256": "e2d993290b255ecda35551ba288300d8b6d378cdfde5d08c82c3c37b3eb9d58d",
+      "rights": "original"
+    },
+    {
+      "path": "assets/rider_body.glb",
+      "mediaType": "model/gltf-binary",
+      "bytes": 9356,
+      "sha256": "e7540e8e9ee6d2576e6591a9e6ac0ea4ad51f29c085c5b3fcbd2c79aa7f133c8",
+      "rights": "original"
+    },
+    {
+      "path": "assets/rider_lod1.glb",
+      "mediaType": "model/gltf-binary",
+      "bytes": 16256,
+      "sha256": "1e7f24f24f4830ad8d345a89b201b2980e2dea9e6e6bfdd62de305ca140bbba5",
+      "rights": "original"
+    },
+    {
+      "path": "assets/rider_lod2.glb",
+      "mediaType": "model/gltf-binary",
+      "bytes": 2828,
+      "sha256": "2ebac4639c3f8ed78e36fe377f9bd131e182e942308d1dd8f32792be28722e36",
+      "rights": "original"
+    },
+    {
+      "path": "assets/road_frame.glb",
+      "mediaType": "model/gltf-binary",
+      "bytes": 10352,
+      "sha256": "cc6f90c5f9c5d9a77cc4de5d7bb4cb7b117b3217aee11a908f410507006a622e",
+      "rights": "original"
+    },
+    {
+      "path": "assets/wheelset.glb",
+      "mediaType": "model/gltf-binary",
+      "bytes": 34708,
+      "sha256": "c84c83ff5b3a81603cadfbea7a138bc20236f0e5702f513388bad624036b3779",
+      "rights": "original"
+    },
+    {
+      "path": "rider.json",
+      "mediaType": "application/json",
+      "bytes": 10273,
+      "sha256": "3d944f86c986f366b41e463796e3a0a6e9412b0ba7b721639c276e58d63ca439",
+      "rights": "original"
+    }
+  ],
+  "author": {
+    "name": "CycleStop Contributors",
+    "id": "cyclestop-contributors",
+    "role": "maintainer",
+    "homepage": "https://cyclestop.cn",
+    "repository": "https://github.com/CycleStop/cyclestop"
+  },
+  "contributors": [],
+  "homepage": "https://cyclestop.cn",
+  "repository": "https://github.com/CycleStop/cyclestop",
+  "contributionNote": "CycleStop Contributors 原创程序化几何骑手与配速兔子示范资产包（Apache-2.0）。",
+  "license": "Apache-2.0",
+  "rights": [
+    {
+      "id": "original",
+      "source": "original",
+      "holder": "CycleStop Contributors",
+      "license": "Apache-2.0",
+      "redistributionScope": "open-source-tree",
+      "attributionText": "Copyright 2026 CycleStop Contributors (Apache-2.0)"
+    }
+  ]
+}

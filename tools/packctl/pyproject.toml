@@ -1,0 +1,19 @@
+[build-system]
+requires = []
+build-backend = "backend"
+backend-path = ["_build"]
+
+[project]
+name = "cyclestop-packctl"
+version = "0.1.0"
+description = "CycleStop Open Asset Pack v0.1 validator and preview contract CLI (pure Python 3.12 stdlib, zero external dependencies)"
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.12"
+authors = [
+  { name = "CycleStop Contributors", email = "support@cyclestop.cn" }
+]
+dependencies = []
+
+[project.scripts]
+packctl = "packctl.cli:main"

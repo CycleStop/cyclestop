@@ -1,0 +1,93 @@
+{
+  "schemaVersion": "0.1.0",
+  "designReference": {
+    "followsOfficialWorkbenchLightDark": true,
+    "followsOfficialCockpitDarkBase": true,
+    "followsOfficialZoneSemantics": true
+  },
+  "modes": {
+    "light": {
+      "window.background": "#EEF2F6",
+      "surface.primary": "#F8FAFC",
+      "surface.secondary": "#E2E8F0",
+      "surface.elevated": "#FFFFFF",
+      "text.primary": "#0F172A",
+      "text.secondary": "#334155",
+      "text.muted": "#475569",
+      "accent.primary": "#0369A1",
+      "accent.secondary": "#0E7490",
+      "border.subtle": "#CBD5E1",
+      "border.strong": "#64748B",
+      "status.ok": "#15803D",
+      "status.warn": "#B45309",
+      "status.error": "#B91C1C",
+      "status.info": "#0369A1",
+      "zone.z1": "#475569",
+      "zone.z2": "#0369A1",
+      "zone.z3": "#15803D",
+      "zone.z4": "#B45309",
+      "zone.z5": "#C2410C",
+      "zone.z6": "#B91C1C",
+      "chart.grid": "#CBD5E1",
+      "chart.power": "#0369A1",
+      "chart.heartRate": "#B91C1C",
+      "chart.cadence": "#0E7490",
+      "control.surface": "#E2E8F0",
+      "control.border": "#94A3B8"
+    },
+    "dark": {
+      "window.background": "#0B111B",
+      "surface.primary": "#111827",
+      "surface.secondary": "#1E293B",
+      "surface.elevated": "#273449",
+      "text.primary": "#F1F5F9",
+      "text.secondary": "#CBD5E1",
+      "text.muted": "#94A3B8",
+      "accent.primary": "#38BDF8",
+      "accent.secondary": "#22D3EE",
+      "border.subtle": "#334155",
+      "border.strong": "#64748B",
+      "status.ok": "#4ADE80",
+      "status.warn": "#FBBF24",
+      "status.error": "#F87171",
+      "status.info": "#38BDF8",
+      "zone.z1": "#94A3B8",
+      "zone.z2": "#38BDF8",
+      "zone.z3": "#4ADE80",
+      "zone.z4": "#FBBF24",
+      "zone.z5": "#FB923C",
+      "zone.z6": "#F87171",
+      "chart.grid": "#334155",
+      "chart.power": "#38BDF8",
+      "chart.heartRate": "#F87171",
+      "chart.cadence": "#22D3EE",
+      "control.surface": "#1E293B",
+      "control.border": "#475569"
+    }
+  },
+  "typography": {
+    "systemFontRole": "system-sans",
+    "bodyFontSizePx": 15,
+    "headingFontSizePx": 22,
+    "captionFontSizePx": 12,
+    "supportsTextScale": true
+  },
+  "metrics": {
+    "radiusSmPx": 6,
+    "radiusMdPx": 10,
+    "radiusLgPx": 16,
+    "spacingUnitPx": 8
+  },
+  "touchTargets": {
+    "desktopMinPx": 36,
+    "ipadosMinPt": 44,
+    "androidMinDp": 48,
+    "pauseEndSpacingDp": 16
+  },
+  "protectedSurfaces": {
+    "respectEmergencyUnloadZone": true,
+    "respectLegalAndConsentZones": true,
+    "respectBrandAndSystemAlerts": true,
+    "respectRidingHudIsolation": true
+  }
+}

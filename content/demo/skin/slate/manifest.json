@@ -1,0 +1,51 @@
+{
+  "schemaVersion": "0.1.0",
+  "type": "skin",
+  "id": "cn.cyclestop.demo.skin.slate",
+  "version": "0.1.0",
+  "engineApi": ">=1.0.0 <2.0.0",
+  "name": {
+    "zh-CN": "冷岩灰主题",
+    "en": "Cool Neutral Slate"
+  },
+  "description": {
+    "zh-CN": "冷中性明暗语义 Token 主题包，使用系统字体角色并满足湿手触控与 WCAG 对比度基线。",
+    "en": "Cool neutral light/dark semantic token skin using system font roles with WCAG contrast and wet-hand target compliance."
+  },
+  "entry": "skin.json",
+  "targetZone": "community",
+  "capabilities": [
+    "skin.tokens.v1"
+  ],
+  "files": [
+    {
+      "path": "skin.json",
+      "mediaType": "application/json",
+      "bytes": 2619,
+      "sha256": "81e11560d3eedfdec4757f321de4e06f1dc717c40704b7a4e1ebbf847617f8ff",
+      "rights": "original"
+    }
+  ],
+  "author": {
+    "name": "CycleStop Contributors",
+    "id": "cyclestop-contributors",
+    "role": "maintainer",
+    "homepage": "https://cyclestop.cn",
+    "repository": "https://github.com/CycleStop/cyclestop"
+  },
+  "contributors": [],
+  "homepage": "https://cyclestop.cn",
+  "repository": "https://github.com/CycleStop/cyclestop",
+  "contributionNote": "CycleStop Contributors 原创冷中性明暗语义皮肤示范包（纯声明式 Token，Apache-2.0）。",
+  "license": "Apache-2.0",
+  "rights": [
+    {
+      "id": "original",
+      "source": "original",
+      "holder": "CycleStop Contributors",
+      "license": "Apache-2.0",
+      "redistributionScope": "open-source-tree",
+      "attributionText": "Copyright 2026 CycleStop Contributors (Apache-2.0)"
+    }
+  ]
+}

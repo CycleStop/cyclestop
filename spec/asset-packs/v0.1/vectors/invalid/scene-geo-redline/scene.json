@@ -1,0 +1,158 @@
+{
+  "schemaVersion": "0.1.0",
+  "coordinateSystem": {
+    "mode": "local-relative",
+    "handedness": "right-handed",
+    "upAxis": "Y",
+    "originZeroed": true,
+    "distanceUnit": "mm",
+    "elevationUnit": "mm",
+    "headingUnit": "urad",
+    "gradeUnit": "bps"
+  },
+  "geoCompliance": {
+    "relativeCoordinatesOnly": true,
+    "containsNoBordersOrAdminDivisions": true,
+    "containsNoSensitiveLocations": true,
+    "containsNoUnredactedAerialImagery": true,
+    "fitPositionlessOutput": true
+  },
+  "world": {
+    "id": "synthetic-ridge-01",
+    "name": {
+      "zh-CN": "合成坡道示范",
+      "en": "National Border EPSG:4326 Unredacted Aerial"
+    },
+    "boundsMeters": {
+      "width": 1200.0,
+      "length": 2400.0,
+      "height": 220.0
+    },
+    "defaultWeatherId": "clear-morning",
+    "syntheticDemoOnly": true
+  },
+  "segments": [
+    {
+      "id": "short-climb-01",
+      "name": {
+        "zh-CN": "短坡测试赛段",
+        "en": "Short Climb Segment"
+      },
+      "topology": "one-way",
+      "startDistanceMm": 0,
+      "endDistanceMm": 200000,
+      "totalAscentMm": 6000,
+      "maxGradeBps": 400,
+      "interpolation": "linear",
+      "allowReverse": true,
+      "reverseGateOrder": [
+        "finish",
+        "mid",
+        "start"
+      ],
+      "sections": [
+        {
+          "id": "sec-1",
+          "startDistanceMm": 0,
+          "endDistanceMm": 100000,
+          "surface": "asphalt"
+        },
+        {
+          "id": "sec-2",
+          "startDistanceMm": 100000,
+          "endDistanceMm": 200000,
+          "surface": "asphalt"
+        }
+      ],
+      "samples": [
+        {
+          "distanceMm": 0,
+          "elevationMm": 0,
+          "headingUrad": 0,
+          "gradeBps": 0
+        },
+        {
+          "distanceMm": 100000,
+          "elevationMm": 2000,
+          "headingUrad": 0,
+          "gradeBps": 200
+        },
+        {
+          "distanceMm": 200000,
+          "elevationMm": 6000,
+          "headingUrad": 15000,
+          "gradeBps": 400
+        }
+      ]
+    }
+  ],
+  "weatherVariants": [
+    {
+      "id": "clear-morning",
+      "preset": "clear-day",
+      "modifiesPhysics": false,
+      "sunElevationDeg": 35.0,
+      "fogDensity": 0.002
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "start-gate",
+      "segmentId": "short-climb-01",
+      "distanceMm": 0,
+      "lateralOffsetMm": 0,
+      "kind": "start-arch"
+    }
+  ],
+  "materials": [
+    {
+      "id": "road-mat",
+      "baseColorTexture": "assets/road.png",
+      "roughnessFactor": 0.85,
+      "metallicFactor": 0.0
+    }
+  ],
+  "instances": [
+    {
+      "id": "arch-01",
+      "meshPath": "assets/arch.glb",
+      "materialId": "road-mat",
+      "positionM": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotationDeg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    }
+  ],
+  "budget": {
+    "budgetTier": "mobile-standard",
+    "maxTextureEdgePx": 64,
+    "mobileVisibleDrawCalls": 1,
+    "decodedVramMiB": 0.2,
+    "mobileVisibleTriangles": 12,
+    "obeysHostCanvasPixelBudget": true
+  },
+  "preview": {
+    "thumbnailPath": "assets/preview.png",
+    "cameraPositionM": [
+      0.0,
+      2.5,
+      -6.0
+    ],
+    "cameraLookAtM": [
+      0.0,
+      1.2,
+      8.0
+    ]
+  }
+}

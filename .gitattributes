@@ -1,0 +1,5 @@
+# Keep exact upstream license bytes and the generated inventory on every checkout.
+/LICENSE -text
+/NOTICE -text
+/THIRD_PARTY_NOTICES.generated.txt -text
+/sbom-public.cdx.json -text

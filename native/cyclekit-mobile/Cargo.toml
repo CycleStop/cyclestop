@@ -1,0 +1,32 @@
+[package]
+name = "cyclekit-mobile"
+description = "Mobile UniFFI runtime (Android/iOS) wrapping cyclekit-core with dedicated engine thread, synchronous ChannelBleControlExecutor, and Sans-I/O BLE orchestrator (zero Tokio, zero OS crates)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "cyclekit_mobile"
+crate-type = ["rlib", "cdylib", "staticlib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi_bindgen.rs"
+required-features = ["bindgen-cli"]
+
+[features]
+default = []
+# Keep `uniffi/cli` behind an explicit host-only feature so Android/iOS cdylib/staticlib
+# builds stay 100% free of CLI/OS crates and pass the zero-OS dependency gate.
+bindgen-cli = ["uniffi/cli"]
+
+# 严禁在本 crate 中引入 tokio / btleplug / napi / objc2 / windows / core-foundation-sys / windows-link 或任何 OS crate。
+[dependencies]
+cyclekit-core = { path = "../cyclekit-core" }
+rigsim-core = { path = "../../tools/rigsim/core", default-features = false }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+uniffi.workspace = true

@@ -1,0 +1,32 @@
+[package]
+name = "rigsim-core"
+description = "Pure-Rust Sans-I/O BLE trainer and heart-rate peripheral simulator core (zero OS / zero Tokio)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "rigsim_core"
+crate-type = ["rlib", "cdylib", "staticlib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi_bindgen.rs"
+required-features = ["bindgen-cli"]
+
+[features]
+default = ["uniffi"]
+uniffi = ["dep:uniffi", "dep:thiserror"]
+# Keep `uniffi/cli` behind an explicit host-only feature so mobile/desktop library
+# builds stay 100% free of CLI/OS crates.
+bindgen-cli = ["uniffi", "uniffi/cli"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror = { workspace = true, optional = true }
+uniffi = { workspace = true, optional = true }
+
+[dev-dependencies]
+cyclekit-core = { path = "../../../native/cyclekit-core" }

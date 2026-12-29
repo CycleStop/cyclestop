@@ -1,0 +1,40 @@
+{
+  "name": "cyclestop-cyclekit-desktop",
+  "version": "0.9.0",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "main": "out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "build:mobile-3d": "vite build --config vite.mobile3d.config.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --exclude '**/*.integration.test.ts'",
+    "test:integration": "vitest run src/main/utilityRuntime.integration.test.ts",
+    "package:native": "node ../../scripts/build-native.mjs --locked --no-default-features",
+    "package:unpacked": "npm run package:native && npm run build && electron-builder --config electron-builder.public.cjs --dir --publish never"
+  },
+  "dependencies": {
+    "ws": "8.22.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.13.3",
+    "@types/react": "19.2.17",
+    "@types/react-dom": "19.2.3",
+    "@types/three": "0.187.0",
+    "@types/ws": "8.18.2",
+    "@vitejs/plugin-react": "5.2.0",
+    "electron": "43.1.1",
+    "electron-builder": "26.18.0",
+    "electron-vite": "5.0.0",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
+    "three": "0.187.0",
+    "typescript": "7.0.2",
+    "vite": "7.3.6",
+    "vitest": "4.1.10"
+  },
+  "description": "CycleStop CycleKit 开源桌面端（默认离线示范模式与进程内 RigSim 虚拟设备）",
+  "author": "CycleStop"
+}

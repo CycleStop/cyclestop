@@ -1,0 +1,261 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cyclestop.cn/schemas/asset-packs/v0.1/rider.schema.json",
+  "title": "CycleStop Rider & Gear Pack Descriptor v0.1",
+  "description": "Pure declarative rider avatar, skeleton, bicycle frame anchors, gear slots, and multi-rider LOD concurrency specification.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "units",
+    "skeletonVersion",
+    "skeletonTier",
+    "restPose",
+    "bones",
+    "bodyProfiles",
+    "frameAnchors",
+    "meshes",
+    "lods",
+    "slots",
+    "concurrency",
+    "budget",
+    "preview"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^0\\.1\\.[0-9]+$"
+    },
+    "units": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lengthUnit", "upAxis", "forwardAxis"],
+      "properties": {
+        "lengthUnit": { "type": "string", "const": "meter" },
+        "upAxis": { "type": "string", "const": "Y" },
+        "forwardAxis": { "type": "string", "const": "+Z" }
+      }
+    },
+    "skeletonVersion": {
+      "type": "string",
+      "pattern": "^rider-skel-v[0-9]+$"
+    },
+    "skeletonTier": {
+      "type": "string",
+      "enum": ["standard", "high"],
+      "description": "Bone ceiling tier: standard <= 80 bones, high <= 120 bones."
+    },
+    "restPose": {
+      "type": "string",
+      "enum": ["neutral-seated", "t-pose", "a-pose"]
+    },
+    "bones": {
+      "type": "array",
+      "minItems": 11,
+      "maxItems": 120,
+      "items": { "$ref": "#/$defs/bone" }
+    },
+    "bodyProfiles": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": { "$ref": "#/$defs/bodyProfile" }
+    },
+    "frameAnchors": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "saddle",
+        "stem",
+        "frontAxle",
+        "rearAxle",
+        "crank",
+        "leftPedal",
+        "rightPedal",
+        "visualWheelRadiusM",
+        "drivetrainOwnedByHost"
+      ],
+      "properties": {
+        "saddle": { "$ref": "#/$defs/vec3" },
+        "stem": { "$ref": "#/$defs/vec3" },
+        "frontAxle": { "$ref": "#/$defs/vec3" },
+        "rearAxle": { "$ref": "#/$defs/vec3" },
+        "crank": { "$ref": "#/$defs/vec3" },
+        "leftPedal": { "$ref": "#/$defs/vec3" },
+        "rightPedal": { "$ref": "#/$defs/vec3" },
+        "visualWheelRadiusM": { "type": "number", "minimum": 0.25, "maximum": 0.42 },
+        "drivetrainOwnedByHost": { "type": "boolean", "const": true }
+      }
+    },
+    "meshes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": { "$ref": "#/$defs/meshAsset" }
+    },
+    "lods": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 4,
+      "items": { "$ref": "#/$defs/lodAsset" }
+    },
+    "materials": {
+      "type": "array",
+      "maxItems": 32,
+      "items": { "$ref": "#/$defs/material" }
+    },
+    "slots": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": { "$ref": "#/$defs/gearSlot" }
+    },
+    "concurrency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sixRiderSupported", "lodCount", "allowHostNonSelfDowngrade"],
+      "properties": {
+        "sixRiderSupported": { "type": "boolean", "const": true },
+        "lodCount": { "type": "integer", "minimum": 0, "maximum": 4 },
+        "allowHostNonSelfDowngrade": { "type": "boolean" }
+      }
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["singleRiderDrawCalls", "boneCount", "maxTextureEdgePx"],
+      "properties": {
+        "singleRiderDrawCalls": { "type": "integer", "minimum": 1, "maximum": 20 },
+        "boneCount": { "type": "integer", "minimum": 11, "maximum": 120 },
+        "maxTextureEdgePx": { "type": "integer", "minimum": 1, "maximum": 2048 }
+      }
+    },
+    "preview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["thumbnailPath", "cameraPositionM", "cameraLookAtM"],
+      "properties": {
+        "thumbnailPath": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*\\.(png|jpg|jpeg|webp)$"
+        },
+        "cameraPositionM": { "$ref": "#/$defs/vec3" },
+        "cameraLookAtM": { "$ref": "#/$defs/vec3" }
+      }
+    }
+  },
+  "$defs": {
+    "vec3": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": { "type": "number", "minimum": -10, "maximum": 10 }
+    },
+    "quat": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": { "type": "number", "minimum": -1.001, "maximum": 1.001 }
+    },
+    "bone": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "parentIndex", "localPositionM", "localRotationQuat"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$" },
+        "parentIndex": { "type": "integer", "minimum": -1, "maximum": 119 },
+        "localPositionM": { "$ref": "#/$defs/vec3" },
+        "localRotationQuat": { "$ref": "#/$defs/quat" },
+        "maxInfluenceWeight": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "bodyProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "heightRangeM", "shoulderWidthRangeM"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+        "heightRangeM": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "type": "number", "minimum": 1.2, "maximum": 2.3 }
+        },
+        "shoulderWidthRangeM": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "type": "number", "minimum": 0.25, "maximum": 0.7 }
+        }
+      }
+    },
+    "meshAsset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "meshPath", "slot", "triangles", "drawCalls"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+        "meshPath": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*\\.glb$"
+        },
+        "slot": {
+          "type": "string",
+          "enum": ["body", "frame", "wheelset", "jersey", "shorts", "helmet", "eyewear", "shoes", "accessory"]
+        },
+        "triangles": { "type": "integer", "minimum": 1, "maximum": 120000 },
+        "drawCalls": { "type": "integer", "minimum": 1, "maximum": 20 }
+      }
+    },
+    "lodAsset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level", "meshPath", "maxTriangles", "maxDrawCalls", "switchDistanceM"],
+      "properties": {
+        "level": { "type": "integer", "minimum": 1, "maximum": 4 },
+        "meshPath": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*\\.glb$"
+        },
+        "maxTriangles": { "type": "integer", "minimum": 1, "maximum": 60000 },
+        "maxDrawCalls": { "type": "integer", "minimum": 1, "maximum": 12 },
+        "switchDistanceM": { "type": "number", "exclusiveMinimum": 0, "maximum": 200 }
+      }
+    },
+    "material": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+        "baseColorTexture": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*\\.(png|jpg|jpeg|webp|ktx2)$"
+        },
+        "tintable": { "type": "boolean" }
+      }
+    },
+    "gearSlot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["slot", "anchor", "compatibleBodyProfiles"],
+      "properties": {
+        "slot": {
+          "type": "string",
+          "enum": ["body", "frame", "wheelset", "jersey", "shorts", "helmet", "eyewear", "shoes", "accessory"]
+        },
+        "anchor": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "compatibleBodyProfiles": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1, "maxLength": 64 }
+        },
+        "mutuallyExclusiveWith": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 64 }
+        },
+        "allowColorTint": { "type": "boolean" }
+      }
+    }
+  }
+}

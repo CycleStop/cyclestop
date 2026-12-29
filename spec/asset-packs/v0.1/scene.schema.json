@@ -1,0 +1,370 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cyclestop.cn/schemas/asset-packs/v0.1/scene.schema.json",
+  "title": "CycleStop Scene & Segment Pack Descriptor v0.1",
+  "description": "Pure declarative scene and route segment specification. Enforces local right-handed Y-up relative coordinates, integer route samples, geographic compliance declarations, and anti-OOM mobile rendering budgets.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "coordinateSystem",
+    "geoCompliance",
+    "world",
+    "segments",
+    "weatherVariants",
+    "budget",
+    "preview"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^0\\.1\\.[0-9]+$"
+    },
+    "coordinateSystem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "handedness", "upAxis", "originZeroed", "distanceUnit", "elevationUnit", "headingUnit", "gradeUnit"],
+      "properties": {
+        "mode": {
+          "type": "string",
+          "const": "local-relative"
+        },
+        "handedness": {
+          "type": "string",
+          "const": "right-handed"
+        },
+        "upAxis": {
+          "type": "string",
+          "const": "Y"
+        },
+        "originZeroed": {
+          "type": "boolean",
+          "const": true
+        },
+        "distanceUnit": {
+          "type": "string",
+          "const": "mm"
+        },
+        "elevationUnit": {
+          "type": "string",
+          "const": "mm"
+        },
+        "headingUnit": {
+          "type": "string",
+          "const": "urad"
+        },
+        "gradeUnit": {
+          "type": "string",
+          "const": "bps"
+        }
+      }
+    },
+    "geoCompliance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "relativeCoordinatesOnly",
+        "containsNoBordersOrAdminDivisions",
+        "containsNoSensitiveLocations",
+        "containsNoUnredactedAerialImagery",
+        "fitPositionlessOutput"
+      ],
+      "properties": {
+        "relativeCoordinatesOnly": { "type": "boolean", "const": true },
+        "containsNoBordersOrAdminDivisions": { "type": "boolean", "const": true },
+        "containsNoSensitiveLocations": { "type": "boolean", "const": true },
+        "containsNoUnredactedAerialImagery": { "type": "boolean", "const": true },
+        "fitPositionlessOutput": { "type": "boolean", "const": true }
+      }
+    },
+    "world": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "boundsMeters", "defaultWeatherId"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9][a-z0-9._-]*$"
+        },
+        "name": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "zh-CN": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "\\S" },
+            "en": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "\\S" }
+          }
+        },
+        "boundsMeters": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["width", "length", "height"],
+          "properties": {
+            "width": { "type": "number", "exclusiveMinimum": 0, "maximum": 100000 },
+            "length": { "type": "number", "exclusiveMinimum": 0, "maximum": 100000 },
+            "height": { "type": "number", "exclusiveMinimum": 0, "maximum": 10000 }
+          }
+        },
+        "defaultWeatherId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "syntheticDemoOnly": {
+          "type": "boolean"
+        }
+      }
+    },
+    "segments": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": {
+        "$ref": "#/$defs/segment"
+      }
+    },
+    "weatherVariants": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 12,
+      "items": {
+        "$ref": "#/$defs/weatherVariant"
+      }
+    },
+    "landmarks": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "$ref": "#/$defs/landmark"
+      }
+    },
+    "materials": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "$ref": "#/$defs/material"
+      }
+    },
+    "instances": {
+      "type": "array",
+      "maxItems": 512,
+      "items": {
+        "$ref": "#/$defs/meshInstance"
+      }
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "budgetTier",
+        "maxTextureEdgePx",
+        "mobileVisibleDrawCalls",
+        "decodedVramMiB",
+        "mobileVisibleTriangles",
+        "obeysHostCanvasPixelBudget"
+      ],
+      "properties": {
+        "budgetTier": {
+          "type": "string",
+          "enum": ["mobile-standard", "mobile-high"]
+        },
+        "maxTextureEdgePx": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2048
+        },
+        "mobileVisibleDrawCalls": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 200
+        },
+        "decodedVramMiB": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 128
+        },
+        "mobileVisibleTriangles": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 250000
+        },
+        "obeysHostCanvasPixelBudget": {
+          "type": "boolean",
+          "const": true
+        }
+      }
+    },
+    "preview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["thumbnailPath", "cameraPositionM", "cameraLookAtM"],
+      "properties": {
+        "thumbnailPath": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "pattern": "^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*\\.(png|jpg|jpeg|webp)$"
+        },
+        "cameraPositionM": { "$ref": "#/$defs/vec3" },
+        "cameraLookAtM": { "$ref": "#/$defs/vec3" }
+      }
+    }
+  },
+  "$defs": {
+    "vec3": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "number",
+        "minimum": -100000,
+        "maximum": 100000
+      }
+    },
+    "routeSample": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["distanceMm", "elevationMm", "headingUrad", "gradeBps"],
+      "properties": {
+        "distanceMm": { "type": "integer", "minimum": 0, "maximum": 500000000 },
+        "elevationMm": { "type": "integer", "minimum": -5000000, "maximum": 10000000 },
+        "headingUrad": { "type": "integer", "minimum": -6283186, "maximum": 6283186 },
+        "gradeBps": { "type": "integer", "minimum": -3500, "maximum": 3500 }
+      }
+    },
+    "segmentSection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "startDistanceMm", "endDistanceMm", "surface"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+        "startDistanceMm": { "type": "integer", "minimum": 0 },
+        "endDistanceMm": { "type": "integer", "minimum": 1 },
+        "surface": { "type": "string", "enum": ["asphalt", "concrete", "cobble", "gravel", "wood"] }
+      }
+    },
+    "segment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "topology",
+        "startDistanceMm",
+        "endDistanceMm",
+        "totalAscentMm",
+        "maxGradeBps",
+        "interpolation",
+        "allowReverse",
+        "sections",
+        "samples"
+      ],
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+        "name": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "zh-CN": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "\\S" },
+            "en": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "\\S" }
+          }
+        },
+        "topology": { "type": "string", "enum": ["one-way", "loop"] },
+        "startDistanceMm": { "type": "integer", "const": 0 },
+        "endDistanceMm": { "type": "integer", "minimum": 10000, "maximum": 500000000 },
+        "totalAscentMm": { "type": "integer", "minimum": 0, "maximum": 20000000 },
+        "maxGradeBps": { "type": "integer", "minimum": -3500, "maximum": 3500 },
+        "interpolation": { "type": "string", "enum": ["linear", "hermite-clamped"] },
+        "loopClosureToleranceMm": { "type": "integer", "minimum": 0, "maximum": 5000 },
+        "allowReverse": { "type": "boolean" },
+        "reverseGateOrder": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 64 }
+        },
+        "sections": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "items": { "$ref": "#/$defs/segmentSection" }
+        },
+        "samples": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 20000,
+          "items": { "$ref": "#/$defs/routeSample" }
+        }
+      }
+    },
+    "weatherVariant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "preset", "modifiesPhysics"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+        "preset": {
+          "type": "string",
+          "enum": ["clear-day", "golden-hour", "overcast", "dusk", "night-clear", "light-rain", "mist"]
+        },
+        "modifiesPhysics": {
+          "type": "boolean",
+          "const": false
+        },
+        "sunElevationDeg": { "type": "number", "minimum": -10, "maximum": 90 },
+        "fogDensity": { "type": "number", "minimum": 0, "maximum": 0.1 }
+      }
+    },
+    "landmark": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "segmentId", "distanceMm", "lateralOffsetMm", "kind"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+        "segmentId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "distanceMm": { "type": "integer", "minimum": 0 },
+        "lateralOffsetMm": { "type": "integer", "minimum": -500000, "maximum": 500000 },
+        "kind": { "type": "string", "enum": ["start-arch", "finish-arch", "sprint-banner", "climb-marker", "scenic-prop"] },
+        "meshPath": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*\\.glb$"
+        }
+      }
+    },
+    "material": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "baseColorTexture"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+        "baseColorTexture": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*\\.(png|jpg|jpeg|webp|ktx2)$"
+        },
+        "normalTexture": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*\\.(png|jpg|jpeg|webp|ktx2)$"
+        },
+        "roughnessFactor": { "type": "number", "minimum": 0, "maximum": 1 },
+        "metallicFactor": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "meshInstance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "meshPath", "positionM", "rotationDeg", "scale"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+        "meshPath": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*\\.glb$"
+        },
+        "materialId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "positionM": { "$ref": "#/$defs/vec3" },
+        "rotationDeg": { "$ref": "#/$defs/vec3" },
+        "scale": { "$ref": "#/$defs/vec3" }
+      }
+    }
+  }
+}

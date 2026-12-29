@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="cyclekit-data/auth/" />
+        <exclude domain="file" path="cyclekit-data/recordings/" />
+        <exclude domain="file" path="cyclekit-data/logs/" />
+        <exclude domain="file" path="recordings/" />
+        <exclude domain="file" path="logs/" />
+        <exclude domain="root" path="app_webview/" />
+        <exclude domain="sharedpref" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="cyclekit-data/auth/" />
+        <exclude domain="file" path="cyclekit-data/recordings/" />
+        <exclude domain="file" path="cyclekit-data/logs/" />
+        <exclude domain="file" path="recordings/" />
+        <exclude domain="file" path="logs/" />
+        <exclude domain="root" path="app_webview/" />
+        <exclude domain="sharedpref" path="." />
+    </device-transfer>
+</data-extraction-rules>

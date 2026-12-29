@@ -1,0 +1,15 @@
+.gradle/
+.kotlin/
+build/
+app/build/
+local.properties
+.idea/
+*.iml
+captures/
+*.hprof
+app/src/main/jniLibs/
+app/src/main/assets/cyclekit-3d/
+app/src/main/assets/cyclekit-catalog/
+app/src/main/assets/design-v2/
+
+/app/src/main/java/cn/cyclestop/cyclekit/mobile/uniffi/cyclekit_mobile.kt

@@ -1,0 +1,178 @@
+/* Declarative Cockpit HUD Pack Renderer:
+   - Strictly zero blur / zero backdrop-filter / zero shadow blur
+   - Forced tabular-nums & translucent dark scrim
+   - Input passthrough (pointer-events: none)
+   - Safe placement that never collides with top-right toolbar, 3-tier settings drawer, FPS pill, or host safety top layer */
+
+.cs-cockpit-hud-pack {
+  position: absolute;
+  z-index: 15;
+  left: 50%;
+  top: calc(var(--ride-edge, 16px) + 4px);
+  transform: translateX(-50%);
+  width: clamp(460px, min(52vw, calc(100% - 580px)), 660px);
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  box-sizing: border-box;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  user-select: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  filter: none;
+  box-shadow: none;
+  contain: layout style;
+}
+
+.activity-page:has(.segment-capsule) .cs-cockpit-hud-pack {
+  top: calc(var(--ride-edge, 16px) + 114px);
+}
+
+.cs-cockpit-hud-pack--compact {
+  position: relative;
+  left: auto;
+  top: auto;
+  transform: none;
+  width: 100%;
+  max-width: 680px;
+}
+
+.cs-hud-cell {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+
+.cs-hud-widget {
+  width: 100%;
+  min-width: 0;
+  padding: 5px 6px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.cs-hud-widget__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.cs-hud-widget__label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: rgba(226, 232, 240, 0.86);
+  white-space: nowrap;
+}
+
+.cs-hud-widget__status {
+  font-style: normal;
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(248, 113, 113, 0.25);
+  color: #FECACA;
+  white-space: nowrap;
+}
+
+.cs-hud-widget__reading {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.cs-hud-widget__value {
+  font-size: clamp(13px, 1.25vw, 17px);
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.cs-hud-widget--number.is-primary .cs-hud-widget__value {
+  font-size: clamp(22px, 2.3vw, 30px);
+  line-height: 1.02;
+}
+
+.cs-hud-widget__unit {
+  font-size: 9px;
+  color: rgba(203, 213, 225, 0.85);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.cs-hud-widget--ring {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.cs-hud-ring-svg {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+}
+
+.cs-hud-ring-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cs-hud-widget--bar {
+  gap: 4px;
+}
+
+.cs-hud-bar-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.cs-hud-bar-val {
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.cs-hud-bar-track {
+  height: 6px;
+  width: 100%;
+  border-radius: 999px;
+  overflow: hidden;
+  opacity: 0.9;
+}
+
+.cs-hud-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.cs-hud-widget--label {
+  justify-content: center;
+  align-items: center;
+}
+
+.cs-hud-label-text {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  text-align: center;
+}

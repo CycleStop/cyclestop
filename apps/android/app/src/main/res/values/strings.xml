@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CycleStop</string>
+    <string name="ride_notification_channel_name">骑行控阻与录制</string>
+    <string name="ride_notification_channel_desc">保持蓝牙骑行台连接、实时控阻与本地记录写入</string>
+    <string name="ride_notification_action_end_release">结束并卸阻</string>
+</resources>

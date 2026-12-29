@@ -1,0 +1,29 @@
+[package]
+name = "cyclekit-napi"
+description = "Thin N-API v9 binding crate loaded exclusively inside Electron UtilityProcess"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "cyclekit_napi"
+crate-type = ["cdylib"]
+
+[features]
+# Dev/CI enables `fake-adapter` by default during M0-M2; production release builds pass `--no-default-features`.
+default = ["fake-adapter"]
+fake-adapter = ["cyclekit-core/fake-adapter"]
+
+# 严禁在本 crate 编写业务状态机、协议编解码、物理积分或 FIT 逻辑；仅作极薄 N-API 胶水层。
+[dependencies]
+napi.workspace = true
+napi-derive.workspace = true
+cyclekit-ble = { path = "../cyclekit-ble" }
+cyclekit-core = { path = "../cyclekit-core" }
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+
+[build-dependencies]
+napi-build.workspace = true

@@ -1,0 +1,7 @@
+[bindings.kotlin]
+package_name = "cn.cyclestop.cyclekit.mobile.uniffi"
+cdylib_name = "cyclekit_mobile"
+
+[bindings.swift]
+module_name = "CycleKitMobile"
+ffi_module_name = "CycleKitMobileFFI"

@@ -1,0 +1,101 @@
+{
+  "schemaVersion": "0.1.0",
+  "type": "scene",
+  "id": "cn.cyclestop.demo.scene.hairpins",
+  "version": "0.1.0",
+  "engineApi": ">=1.0.0 <2.0.0",
+  "name": {
+    "zh-CN": "合成 · 高山九道弯",
+    "en": "Synthetic Alpine Hairpins"
+  },
+  "description": {
+    "zh-CN": "用于验证连续九个 180° 发卡弯的合成爬坡。",
+    "en": "Deterministic 4.5 km alpine climb with nine 180-degree hairpins at 7.8% grade."
+  },
+  "entry": "scene.json",
+  "targetZone": "community",
+  "capabilities": [
+    "scene.render.v1",
+    "scene.route.v1"
+  ],
+  "files": [
+    {
+      "path": "assets/alpine_road.glb",
+      "mediaType": "model/gltf-binary",
+      "bytes": 3804,
+      "sha256": "e1fb5421cb9b71f6192c8c5818363fc8fb8d0a233f873b2eeed9789105b39dcd",
+      "rights": "original"
+    },
+    {
+      "path": "assets/alpine_road_albedo.png",
+      "mediaType": "image/png",
+      "bytes": 55987,
+      "sha256": "ecf94cc32ac44f1c5c197ab40058fb1f4acf6ed73ed76ada02317be2153a1286",
+      "rights": "original"
+    },
+    {
+      "path": "assets/alpine_sky.png",
+      "mediaType": "image/png",
+      "bytes": 796,
+      "sha256": "4653c222709d19e378f2ff3c469cc04a51ee18a9c9f1c7f11ec76bf969c95d59",
+      "rights": "original"
+    },
+    {
+      "path": "assets/alpine_spruce.glb",
+      "mediaType": "model/gltf-binary",
+      "bytes": 6140,
+      "sha256": "4c3ddda5f0b8ae594678f8158799495c60eabf2787e44bafaa7ac0fa7a5e39a5",
+      "rights": "original"
+    },
+    {
+      "path": "assets/granite_crag.glb",
+      "mediaType": "model/gltf-binary",
+      "bytes": 2592,
+      "sha256": "76c7e2a0397c7badc213cae6f8ada341b30ec20ccb32ef17c2b70d7b7985dfa7",
+      "rights": "original"
+    },
+    {
+      "path": "assets/hairpin_marker.glb",
+      "mediaType": "model/gltf-binary",
+      "bytes": 3768,
+      "sha256": "7c34b35dd7155d53ebae1067c4a049f04d76de185ce399534f6f956848ad8d3c",
+      "rights": "original"
+    },
+    {
+      "path": "assets/preview.png",
+      "mediaType": "image/png",
+      "bytes": 4268,
+      "sha256": "db308eb32125a9de0545dbe984296461193309aec241f5bff3b5684584b298d0",
+      "rights": "original"
+    },
+    {
+      "path": "scene.json",
+      "mediaType": "application/json",
+      "bytes": 145455,
+      "sha256": "e12a04f2f797b957eaba591a82fa2506f14fbccb22bd88dc942b374ca92ecd9b",
+      "rights": "original"
+    }
+  ],
+  "author": {
+    "name": "CycleStop Contributors",
+    "id": "cyclestop-contributors",
+    "role": "maintainer",
+    "homepage": "https://cyclestop.cn",
+    "repository": "https://github.com/CycleStop/cyclestop"
+  },
+  "contributors": [],
+  "homepage": "https://cyclestop.cn",
+  "repository": "https://github.com/CycleStop/cyclestop",
+  "contributionNote": "CycleStop Contributors 原创纯数学合成路线与程序化场景资产包（相对坐标、无真实地理锚点，Apache-2.0）。",
+  "license": "Apache-2.0",
+  "rights": [
+    {
+      "id": "original",
+      "source": "original",
+      "holder": "CycleStop Contributors",
+      "license": "Apache-2.0",
+      "redistributionScope": "open-source-tree",
+      "attributionText": "Copyright 2026 CycleStop Contributors (Apache-2.0)"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+[package]
+name = "rigsim-cli"
+description = "Cross-platform headless CLI, stdin controller, and lightweight HTTP/WebSocket automation server for CycleStop RigSim"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rigsim-core = { path = "../core" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

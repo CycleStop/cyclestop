@@ -1,0 +1,32 @@
+{
+  "apps/desktop/src/main/CommunityOAuthConfig.ts": [
+    "sha256:34cc6f4365617c9a5e76cadf0eaa8452e79845cc30804661014676c3e74703e4",
+    "sha256:3362cd17cc887e60cdeb21d086d9431011ae21a1cf7679065cf76a9763bde16d",
+    "sha256:75c8e26a6a15d523fcf1553e982ca34e0eeb104ddc47f90d5807d7a984ea8207",
+    "sha256:94553ace4e490e04df65d1988a5c042e04c1cfc3d8e8a02ec7cabfa15a76e7d1",
+    "sha256:ac85f91cc6960f559efce8c306050451b62348d9f958cfa77e05d918d1624609"
+  ],
+  "apps/ios/Packages/CycleStopCore/Sources/CycleStopCore/CommunityOAuthConfig.swift": [
+    "sha256:70b539d1f2094062b2f7cfdd505212686949cc738afcc960d071cbb4472bae29",
+    "sha256:c331f38d8e0805c46bb185093e2590d479598f56ab1f12ce35e79d9c59790968",
+    "sha256:31cd78d2421a3a81770b4a5a691f2dd522613de2d748a5b79c7425e138ae31f6",
+    "sha256:dfcf8e3fb268d6766c1e5c43fa53233b4ce3cdedaf7c787fc30aa5e59d092f81",
+    "sha256:bf9272ed13846f86269e1ba25d5c74a365a4824112f4a42acbc41139d59bea47"
+  ],
+  "apps/android/app/src/main/java/cn/cyclestop/cyclekit/auth/CommunityOAuthConfig.kt": [
+    "sha256:87c467abf0fb7303cf62e25c6266efb239b358bd3d829c9d42e7c6292790d125",
+    "sha256:f87924130ed8ed7d211d022269a85a03527351252d75a21c80e545991e3f82d8",
+    "sha256:5b6d67c623e77f3bcbc007632c9d42c66dc0245381d422138341de44554a5f66",
+    "sha256:f25cb22b7f5cf97c47853e8b1d1c0de5e80452d6ecdbd73f80aa2c179305c9bd",
+    "sha256:9e6c619d62edd4fc79ca7705f90cc8e0630fe7f99224341a5e918bd4a3dc9ca9"
+  ],
+  "apps/desktop/src/main/WorkoutWire.ts": [
+    "sha256:cb1365d93ec1c0adc50f41c81809c0a46fb5f68ed93f7ebb1add122dbac5ba12"
+  ],
+  "apps/ios/Packages/CycleStopCore/Sources/CycleStopCore/WorkoutWire.swift": [
+    "sha256:13c220ee5d89492238744e57ebf1118d71a4e46cc7b1adf3f54ca4fc522986ab"
+  ],
+  "apps/android/app/src/main/java/cn/cyclestop/cyclekit/catalog/WorkoutWire.kt": [
+    "sha256:a072acf6897de415c5bcb4d72fa4c0c43621eb4d4ed3db4ced1c1f4a6ca7863e"
+  ]
+}

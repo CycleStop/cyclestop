@@ -1,0 +1,76 @@
+{
+  "schemaVersion": "0.1.0",
+  "type": "rider",
+  "id": "cn.cyclestop.vector.invalid-rider-cycle",
+  "version": "1.0.0",
+  "engineApi": ">=1.0.0 <2.0.0",
+  "name": {
+    "zh-CN": "骨架环与缺LOD拒绝样例",
+    "en": "Rider Skeleton Cycle and Missing LOD Reject"
+  },
+  "entry": "rider.json",
+  "targetZone": "community",
+  "capabilities": [
+    "rider.render.v1"
+  ],
+  "license": "Apache-2.0",
+  "author": {
+    "name": "CycleStop Open Contributors",
+    "id": "cyclestop-open-contributors",
+    "role": "creator",
+    "homepage": "https://cyclestop.cn",
+    "repository": "https://github.com/CycleStop/cyclestop"
+  },
+  "contributors": [
+    {
+      "name": "Demo Contributor (Fictional)",
+      "id": "demo-contributor-fictional",
+      "role": "spec-author",
+      "homepage": "https://example.invalid/demo-contributor-fictional",
+      "contributionNote": "Fictional demo contributor entry for synthetic validation vectors."
+    }
+  ],
+  "homepage": "https://cyclestop.cn",
+  "repository": "https://github.com/CycleStop/cyclestop",
+  "contributionNote": "Original synthetic open-source reference vector under Apache-2.0.",
+  "files": [
+    {
+      "path": "assets/kit.png",
+      "mediaType": "image/png",
+      "bytes": 137,
+      "sha256": "08dc3cf6de44b0c7cb58b870ba94337545f7a8e65da7635a6cbbdf031ae6492b",
+      "rights": "original"
+    },
+    {
+      "path": "assets/preview.png",
+      "mediaType": "image/png",
+      "bytes": 137,
+      "sha256": "08dc3cf6de44b0c7cb58b870ba94337545f7a8e65da7635a6cbbdf031ae6492b",
+      "rights": "original"
+    },
+    {
+      "path": "assets/rider_lod0.glb",
+      "mediaType": "model/gltf-binary",
+      "bytes": 1152,
+      "sha256": "362105227e4c774f99e9d0cf9b24ae5b7cc48cb7d2d252cee19370e30baaa70d",
+      "rights": "original"
+    },
+    {
+      "path": "rider.json",
+      "mediaType": "application/json",
+      "bytes": 4795,
+      "sha256": "dc6dca79bbaa3f92d86de7af78ec37f4e05f4e1293bc2acb2421b00304f61914",
+      "rights": "original"
+    }
+  ],
+  "rights": [
+    {
+      "id": "original",
+      "source": "original",
+      "holder": "CycleStop Contributors",
+      "license": "Apache-2.0",
+      "redistributionScope": "open-source-tree",
+      "attributionText": "Copyright 2026 CycleStop Contributors (Apache-2.0)"
+    }
+  ]
+}
