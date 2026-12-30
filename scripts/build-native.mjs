@@ -201,7 +201,7 @@ function resolveCargoEnv() {
   return { env, targetDir }
 }
 
-function resolveTargetSpec(explicitTarget) {
+export function resolveTargetSpec(explicitTarget, platform = process.platform, arch = process.arch) {
   if (explicitTarget) {
     const spec = TARGET_SPECS[explicitTarget]
     if (!spec) {
@@ -211,7 +211,7 @@ function resolveTargetSpec(explicitTarget) {
     }
     return spec
   }
-  const hostKey = `${process.platform}:${process.arch}`
+  const hostKey = `${platform}:${arch}`
   const triple = HOST_TO_TRIPLE[hostKey]
   if (!triple) {
     throw new Error(`Unsupported host platform/arch: ${hostKey}`)

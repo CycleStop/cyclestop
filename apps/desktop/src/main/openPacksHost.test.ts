@@ -22,7 +22,8 @@ const DEMO_ROOT = resolve(REPO_ROOT, 'content/demo')
 const OFFICIAL_SEGMENTS_DIR = resolve(REPO_ROOT, 'apps/desktop/resources/segments')
 
 function prepareDemoPacksInto(outDir: string, rootDir = DEMO_ROOT) {
-  execFileSync('python3.12', [PREPARE_SCRIPT, '--out', outDir, '--root', rootDir], {
+  const python = process.env.CYCLESTOP_PYTHON || (process.platform === 'win32' ? 'python' : 'python3.12')
+  execFileSync(python, [PREPARE_SCRIPT, '--out', outDir, '--root', rootDir], {
     cwd: REPO_ROOT,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe']

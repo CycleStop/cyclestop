@@ -5,6 +5,7 @@
  * Pure Node.js 22 built-in node:test (zero external dependencies, zero private wordlists).
  */
 
+import { resolveTargetSpec } from "../scripts/build-native.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import http from "node:http";
@@ -27,6 +28,7 @@ import {
   CANONICAL_CI_MATRIX,
   computeCiOfflineVerdict,
   evaluateStepOutcome,
+  diagnosticTail,
   inspectIpadBundle,
   parseJunitXmlDir,
   parseXcodeOrSwiftTestCounts,
@@ -321,6 +323,10 @@ test("Swift counts use the final suite total and reject empty, failed or warning
   assert.equal(parseXcodeOrSwiftTestCounts(results).executed, 5);
   const swift = "Executed 0 tests, with 0 failures\nTest run with 30 tests in 4 suites passed";
   assert.equal(parseXcodeOrSwiftTestCounts(swift).executed, 30);
+  const xcode16 = "Executed 0 tests, with 0 failures\n✔ Test run with 33 tests passed after 0.075 seconds.";
+  assert.equal(parseXcodeOrSwiftTestCounts(xcode16).executed, 33);
+  assert.equal(parseXcodeOrSwiftTestCounts(xcode16, "Test.swift:12:9: warning: optional value").ok, false);
+  assert.equal(parseXcodeOrSwiftTestCounts("Test run with 2 tests failed").ok, false);
   assert.equal(parseXcodeOrSwiftTestCounts("").ok, false);
   assert.equal(parseXcodeOrSwiftTestCounts("Executed 1 test, with 1 failure").ok, false);
   assert.equal(parseXcodeOrSwiftTestCounts(results, "Example.swift:10:7: warning: unused value").ok, false);
@@ -697,4 +703,23 @@ test("Android ci-offline enforces native-before-Gradle ordering, passes -PcycleS
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test("Desktop probes use the builder's ABI-specific filenames", () => {
+  for (const [platform, abi] of [["linux", "-gnu"], ["win32", "-msvc"], ["darwin", ""]]) {
+    for (const arch of ["x64", "arm64"]) {
+      assert.equal(resolveTargetSpec(null, platform, arch).artifactName,
+        "cyclekit_napi." + platform + "-" + arch + abi + ".node");
+    }
+  }
+});
+
+test("diagnostics keep early failures and bound and sanitize the tail", () => {
+  const report = diagnosticTail(["example.swift:9: error: missing symbol", ...Array(50).fill("noise"),
+    "Authorization: Bearer placeholder", "https://example.invalid/?private=value", "::warning::test",
+    path.join(os.homedir(), "example"), "token=placeholder", "x".repeat(900)].join("\n"), __dirname);
+  assert.match(report, /missing symbol/);
+  assert.ok(!report.includes(os.homedir()));
+  assert.doesNotMatch(report, /placeholder|private=value|::warning|x{100}/);
+  assert.ok(report.split("\n").length <= 32);
 });

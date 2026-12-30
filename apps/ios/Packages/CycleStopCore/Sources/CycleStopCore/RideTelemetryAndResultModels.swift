@@ -1008,6 +1008,7 @@ public enum CycleKit3dProtocolBuilder {
         peers: [SquadLiveRankEntry],
         localSegmentId: String?
     ) -> String {
+        let activeSegmentId: String = localSegmentId ?? ""
         let peerArr: [[String: Any]] = peers.prefix(5).map { p in
             [
                 "peerId": p.id,
@@ -1019,7 +1020,7 @@ public enum CycleKit3dProtocolBuilder {
                 "ready": true,
                 "trainerReady": true,
                 "rideKind": "segment_sim",
-                "activeSegmentId": localSegmentId ?? "",
+                "activeSegmentId": activeSegmentId,
                 "sMeters": p.sMeters,
                 "speedMps": p.speedMps,
                 "powerWatts": p.powerWatts,

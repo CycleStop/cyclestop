@@ -38,7 +38,8 @@ async function buildDemoController(frozen = false): Promise<{
 }> {
   const work = mkdtempSync(join(tmpdir(), 'cs-ui-open-packs-'))
   const outDir = join(work, 'open-packs')
-  execFileSync('python3.12', [PREPARE_SCRIPT, '--out', outDir, '--root', DEMO_ROOT], {
+  const python = process.env.CYCLESTOP_PYTHON || (process.platform === 'win32' ? 'python' : 'python3.12')
+  execFileSync(python, [PREPARE_SCRIPT, '--out', outDir, '--root', DEMO_ROOT], {
     cwd: REPO_ROOT,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe']

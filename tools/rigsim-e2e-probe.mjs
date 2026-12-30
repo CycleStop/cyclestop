@@ -25,6 +25,7 @@
  *      `RIGSIM_DEVICE_ID_FORBIDDEN_ON_BLE` with 0 OS BLE calls) and 0 outbound network attempts.
  */
 
+import { resolveTargetSpec } from "../scripts/build-native.mjs";
 import dgram from "node:dgram";
 import dns from "node:dns";
 import fs from "node:fs";
@@ -459,17 +460,10 @@ function discoverNativeAddon(repoRoot, overridePath) {
     if (!fs.existsSync(abs)) throw new Error(`Specified native addon not found: ${path.basename(abs)}`);
     return abs;
   }
-  const suffix = `.${process.platform}-${process.arch}.node`;
-  const dir = path.join(repoRoot, "dist", "native");
-  if (!fs.existsSync(dir)) {
-    throw new Error(`Native addon directory missing: dist/native. Run build-native.mjs first.`);
-  }
-  const files = fs.readdirSync(dir).filter((f) => f.endsWith(suffix)).sort();
-  const preferred = files.find((f) => f.startsWith("cyclekit_napi.")) || files.find((f) => f.includes("_napi."));
-  if (!preferred) {
-    throw new Error(`No N-API addon matching *${suffix} found in dist/native`);
-  }
-  return path.join(dir, preferred);
+  const file = resolveTargetSpec().artifactName;
+  const addon = path.join(repoRoot, "dist", "native", file);
+  if (!fs.existsSync(addon)) throw new Error("Missing native addon: " + file);
+  return addon;
 }
 
 function discoverRuntimeConfig(repoRoot) {

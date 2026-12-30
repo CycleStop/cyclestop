@@ -37,3 +37,19 @@ import Testing
         #expect((row["routeSMeters"] as? Double) == (id == nil ? nil : 0))
     }
 }
+
+@Test func squadPeerSegmentIsAlwaysAString() throws {
+    let rider = SquadLiveRankEntry(
+        id: "1", displayName: "Rider", slot: 1, isSelf: false, isPacer: false,
+        powerWatts: 180, wkg: 3, speedMps: 8, sMeters: 10, gapMeters: 1, colorHex: 0x123456
+    )
+    for segment: String? in [nil, "csp-synth-short-climb"] {
+        let json = CycleKit3dProtocolBuilder.buildSquadPeersJson(
+            selfSlot: 0, active: true, peers: [rider], localSegmentId: segment
+        )
+        let object = try #require(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
+        let peers = try #require(object["peers"] as? [[String: Any]])
+        #expect(peers.first?["activeSegmentId"] as? String == (segment ?? ""))
+        #expect(object["localSegmentId"] as? String == segment)
+    }
+}
