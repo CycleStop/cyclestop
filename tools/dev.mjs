@@ -631,7 +631,7 @@ export function androidBuildVerdict({ built, apkBytes, junit, apkCheck }) {
 export function parseXcodeOrSwiftTestCounts(stdout, stderr = "") {
   const combined = `${stdout}\n${stderr}`;
   const xctMatches = [...combined.matchAll(/Executed (\d+) tests?, with (\d+) failures?/g)];
-  const stMatches = [...combined.matchAll(/Test run with (\d+) tests? in \d+ suites? passed/g)];
+  const stMatches = [...combined.matchAll(/Test run with (\d+) tests?(?: in \d+ suites?)? passed/g)];
   // XCTest prints nested class, bundle and "All tests" summaries for the same run.
   const executed = Number(xctMatches.at(-1)?.[1] ?? 0) + Number(stMatches.at(-1)?.[1] ?? 0);
   const failures = xctMatches.reduce((n, match) => Math.max(n, Number(match[2])), 0);
@@ -799,9 +799,11 @@ function sanitizeArgForReport(arg, repoRoot) {
 // Include earlier compiler/test diagnostics when the tail only says "build failed".
 export function diagnosticTail(text, repoRoot) {
   const lines = stripVTControlCharacters(text || "").split(/[\r\n]+/).filter(Boolean);
-  const errors = lines.slice(0, -16).filter(line =>
+  const earlier = lines.slice(0, -16);
+  const warnings = earlier.filter(line => /\.swift:\d+(?::\d+)?:\s*warning:/i.test(line));
+  const errors = earlier.filter(line =>
     /error[: (]|warning:|failed|assertion|recorded an issue|exception|❌|✘/i.test(line));
-  return [...errors.slice(-16), ...lines.slice(-16)].map(line => {
+  return [...new Set([...warnings.slice(-4), ...errors.slice(-12)]), ...lines.slice(-16)].map(line => {
     if (/authorization|cookie|bearer\s|password|secret|(?:access|refresh|id|github)[_-]?token|private key|gh[pousr]_|github_pat_|api[_-]?key|\b(?:token|passwd|credential|signature|session_id)\b["\x27]?\s*[:=]/i.test(line))
       return "[sensitive line omitted]";
     return scrubHostPathsFromValue(line, repoRoot)

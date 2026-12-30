@@ -323,6 +323,10 @@ test("Swift counts use the final suite total and reject empty, failed or warning
   assert.equal(parseXcodeOrSwiftTestCounts(results).executed, 5);
   const swift = "Executed 0 tests, with 0 failures\nTest run with 30 tests in 4 suites passed";
   assert.equal(parseXcodeOrSwiftTestCounts(swift).executed, 30);
+  const xcode16 = "Executed 0 tests, with 0 failures\n✔ Test run with 33 tests passed after 0.075 seconds.";
+  assert.equal(parseXcodeOrSwiftTestCounts(xcode16).executed, 33);
+  assert.equal(parseXcodeOrSwiftTestCounts(xcode16, "Test.swift:12:9: warning: optional value").ok, false);
+  assert.equal(parseXcodeOrSwiftTestCounts("Test run with 2 tests failed").ok, false);
   assert.equal(parseXcodeOrSwiftTestCounts("").ok, false);
   assert.equal(parseXcodeOrSwiftTestCounts("Executed 1 test, with 1 failure").ok, false);
   assert.equal(parseXcodeOrSwiftTestCounts(results, "Example.swift:10:7: warning: unused value").ok, false);
