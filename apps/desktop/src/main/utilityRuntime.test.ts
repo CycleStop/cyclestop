@@ -469,6 +469,13 @@ describe('buildSanitizedWorkerEnv & UtilityRuntimeSupervisor isolation', () => {
     await supervisor.stop()
   })
 
+  it('resolves the target ABI of the native desktop addon', () => {
+    expect(platformAddonFilename('linux', 'x64')).toBe('cyclekit_napi.linux-x64-gnu.node')
+    expect(platformAddonFilename('win32', 'x64')).toBe('cyclekit_napi.win32-x64-msvc.node')
+    expect(platformAddonFilename('win32', 'arm64')).toBe('cyclekit_napi.win32-arm64-msvc.node')
+    expect(platformAddonFilename('darwin', 'arm64')).toBe('cyclekit_napi.darwin-arm64.node')
+  })
+
   it('P0-7: locks packaged worker env, ignores addon path overrides, and rejects fake adapter in packaged mode', async () => {
     const sanitized = buildSanitizedWorkerEnv(
       {

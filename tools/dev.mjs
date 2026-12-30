@@ -802,9 +802,11 @@ export function diagnosticTail(text, repoRoot) {
   const errors = lines.slice(0, -16).filter(line =>
     /error[: (]|warning:|failed|assertion|recorded an issue|exception|❌|✘/i.test(line));
   return [...errors.slice(-16), ...lines.slice(-16)].map(line => {
-    if (/authorization|cookie|bearer\s|password|secret|(?:access|refresh|id|github)[_-]?token|private key|gh[pousr]_|github_pat_|x-api-key/i.test(line))
+    if (/authorization|cookie|bearer\s|password|secret|(?:access|refresh|id|github)[_-]?token|private key|gh[pousr]_|github_pat_|api[_-]?key|\b(?:token|passwd|credential|signature|session_id)\b["\x27]?\s*[:=]/i.test(line))
       return "[sensitive line omitted]";
     return scrubHostPathsFromValue(line, repoRoot)
+      .replace(/(?:\/private)?\/var\/folders\/[^/]+\/[^/]+\//g, "<TEMP>/")
+      .replace(/[a-z]:[\\/]Users[\\/][^\\/]+[\\/]/gi, "<HOME>/")
       .replace(/https?:\/\/\S+/gi, "<URL>")
       .replace(/[\w.+-]+@[\w.-]+\.[a-z]+/gi, "<email>")
       .replace(/[A-Za-z0-9_+\/=-]{48,}/g, "<opaque>")
@@ -815,7 +817,7 @@ export function diagnosticTail(text, repoRoot) {
 function logStep(s, repoRoot) {
   console.log('[' + s.status + '] ' + s.id + ' (exit=' + s.exitCode + ', ' + s.durationMs + 'ms)');
   if (s.status !== "FAIL") return;
-  const summary = s.id + " failed (process exit " + s.rawExitCode + ", probe failed " + Boolean(s.probeFailed) + ")";
+  const summary = s.id + " failed (process exit " + (s.rawExitCode ?? s.exitCode) + ", probe failed " + Boolean(s.probeFailed) + ")";
   console.error(summary);
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- " + summary + "\n");
   for (const [key, value] of Object.entries({ probe: s.probe?.reason, stderr: s.stderrTail, stdout: s.stdoutTail })) {

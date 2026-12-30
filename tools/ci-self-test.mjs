@@ -713,7 +713,7 @@ test("Desktop probes use the builder's ABI-specific filenames", () => {
 test("diagnostics keep early failures and bound and sanitize the tail", () => {
   const report = diagnosticTail(["example.swift:9: error: missing symbol", ...Array(50).fill("noise"),
     "Authorization: Bearer placeholder", "https://example.invalid/?private=value", "::warning::test",
-    path.join(os.homedir(), "example"), "x".repeat(900)].join("\n"), __dirname);
+    path.join(os.homedir(), "example"), "token=placeholder", "x".repeat(900)].join("\n"), __dirname);
   assert.match(report, /missing symbol/);
   assert.ok(!report.includes(os.homedir()));
   assert.doesNotMatch(report, /placeholder|private=value|::warning|x{100}/);
