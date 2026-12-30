@@ -5,6 +5,7 @@
  * Pure Node.js 22 built-in node:test (zero external dependencies, zero private wordlists).
  */
 
+import { resolveTargetSpec } from "../scripts/build-native.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import http from "node:http";
@@ -27,6 +28,7 @@ import {
   CANONICAL_CI_MATRIX,
   computeCiOfflineVerdict,
   evaluateStepOutcome,
+  diagnosticTail,
   inspectIpadBundle,
   parseJunitXmlDir,
   parseXcodeOrSwiftTestCounts,
@@ -697,4 +699,23 @@ test("Android ci-offline enforces native-before-Gradle ordering, passes -PcycleS
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test("Desktop probes use the builder's ABI-specific filenames", () => {
+  for (const [platform, abi] of [["linux", "-gnu"], ["win32", "-msvc"], ["darwin", ""]]) {
+    for (const arch of ["x64", "arm64"]) {
+      assert.equal(resolveTargetSpec(null, platform, arch).artifactName,
+        "cyclekit_napi." + platform + "-" + arch + abi + ".node");
+    }
+  }
+});
+
+test("diagnostics keep early failures and bound and sanitize the tail", () => {
+  const report = diagnosticTail(["example.swift:9: error: missing symbol", ...Array(50).fill("noise"),
+    "Authorization: Bearer placeholder", "https://example.invalid/?private=value", "::warning::test",
+    path.join(os.homedir(), "example"), "x".repeat(900)].join("\n"), __dirname);
+  assert.match(report, /missing symbol/);
+  assert.ok(!report.includes(os.homedir()));
+  assert.doesNotMatch(report, /placeholder|private=value|::warning|x{100}/);
+  assert.ok(report.split("\n").length <= 32);
 });

@@ -14,7 +14,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CARGO_TERM_COLOR: always
+  CARGO_TERM_COLOR: never
+  PYTHONUTF8: "1"
   CARGO_BUILD_JOBS: "2"
   CYCLESTOP_PACK_MODE: demo
   CYCLESTOP_RUNTIME_MODE: offline
@@ -55,6 +56,11 @@ jobs:
 
       - name: Validate & preview all 5 demo packs + prepare_demo_packs (offline)
         run: node tools/dev.mjs ci-offline --target packs
+
+      - name: Summarize failed job
+        if: failure()
+        shell: bash
+        run: echo "Failed job $GITHUB_JOB on $RUNNER_OS. See the failed step and sanitized diagnostics above." >> "$GITHUB_STEP_SUMMARY"
 
   rust-and-rigsim-linux:
     name: Rust Core, Mobile & RigSim (Ubuntu)
@@ -103,6 +109,11 @@ jobs:
         run: |
           node tools/dev.mjs ci-offline --target rust
           node tools/dev.mjs ci-offline --target rigsim
+
+      - name: Summarize failed job
+        if: failure()
+        shell: bash
+        run: echo "Failed job $GITHUB_JOB on $RUNNER_OS. See the failed step and sanitized diagnostics above." >> "$GITHUB_STEP_SUMMARY"
 
   desktop-linux:
     name: Desktop, RigSim E2E+FIT & Mobile-3D (Ubuntu)
@@ -156,6 +167,11 @@ jobs:
           node tools/dev.mjs ci-offline --target desktop
           node tools/dev.mjs ci-offline --target rigsim-e2e
           node tools/dev.mjs ci-offline --target mobile-3d
+
+      - name: Summarize failed job
+        if: failure()
+        shell: bash
+        run: echo "Failed job $GITHUB_JOB on $RUNNER_OS. See the failed step and sanitized diagnostics above." >> "$GITHUB_STEP_SUMMARY"
 
   desktop-and-rigsim-windows:
     name: Desktop N-API, RigSim E2E+FIT & Workspace (Windows MSVC)
@@ -214,12 +230,18 @@ jobs:
           ALL_PROXY: http://127.0.0.1:9
         run: |
           $ErrorActionPreference = "Stop"
+          $env:CYCLESTOP_PYTHON = (Get-Command python.exe).Source
           node tools/dev.mjs ci-offline --target rigsim
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node tools/dev.mjs ci-offline --target desktop
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node tools/dev.mjs ci-offline --target rigsim-e2e
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Summarize failed job
+        if: failure()
+        shell: bash
+        run: echo "Failed job $GITHUB_JOB on $RUNNER_OS. See the failed step and sanitized diagnostics above." >> "$GITHUB_STEP_SUMMARY"
 
   macos-desktop-and-ipad:
     name: Desktop, RigSim E2E+FIT & Unsigned iPad Simulator (macOS)
@@ -243,6 +265,8 @@ jobs:
 
       - name: Activate pinned Rust toolchain, iOS targets & XcodeGen
         run: |
+          xcodebuild -version
+          swift --version
           if ! command -v xcodegen >/dev/null 2>&1; then
             brew install xcodegen
           fi
@@ -273,6 +297,11 @@ jobs:
           node tools/dev.mjs ci-offline --target rigsim-e2e
           node tools/dev.mjs ci-offline --target mobile-3d
           node tools/dev.mjs ci-offline --target ipad
+
+      - name: Summarize failed job
+        if: failure()
+        shell: bash
+        run: echo "Failed job $GITHUB_JOB on $RUNNER_OS. See the failed step and sanitized diagnostics above." >> "$GITHUB_STEP_SUMMARY"
 
   android-debug-and-tests:
     name: Android Debug Build & Unit Tests (Ubuntu)
@@ -305,7 +334,11 @@ jobs:
           CARGO_HOME: ${{ runner.temp }}/cargo-home
         run: |
           RUST_CHANNEL="$(sed -n 's/^channel *= *"\([^"]*\)"/\1/p' native/rust-toolchain.toml | head -n 1)"
-          rustup toolchain install "$RUST_CHANNEL" --profile minimal --target aarch64-linux-android --target x86_64-linux-android
+          export RUSTUP_TOOLCHAIN="$RUST_CHANNEL"
+          rustup toolchain install "$RUST_CHANNEL" --profile minimal
+          rustup target add --toolchain "$RUST_CHANNEL" aarch64-linux-android x86_64-linux-android
+          rustup show active-toolchain
+          rustup target list --installed
           echo "RUSTUP_TOOLCHAIN=$RUST_CHANNEL" >> "$GITHUB_ENV"
           export PATH="${{ runner.temp }}/cargo-home/bin:${PATH}"
           echo "${{ runner.temp }}/cargo-home/bin" >> "$GITHUB_PATH"
@@ -339,3 +372,8 @@ jobs:
           HTTPS_PROXY: http://127.0.0.1:9
           ALL_PROXY: http://127.0.0.1:9
         run: node tools/dev.mjs ci-offline --target android
+
+      - name: Summarize failed job
+        if: failure()
+        shell: bash
+        run: echo "Failed job $GITHUB_JOB on $RUNNER_OS. See the failed step and sanitized diagnostics above." >> "$GITHUB_STEP_SUMMARY"

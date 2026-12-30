@@ -14,6 +14,8 @@
  *     platform under `--target all` REJECTS acceptance with a non-zero exit code.
  */
 
+import { resolveTargetSpec } from "../scripts/build-native.mjs";
+import { stripVTControlCharacters } from "node:util";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -794,6 +796,33 @@ function sanitizeArgForReport(arg, repoRoot) {
   return scrubHostPathsFromValue(s, repoRoot);
 }
 
+// Include earlier compiler/test diagnostics when the tail only says "build failed".
+export function diagnosticTail(text, repoRoot) {
+  const lines = stripVTControlCharacters(text || "").split(/[\r\n]+/).filter(Boolean);
+  const errors = lines.slice(0, -16).filter(line =>
+    /error[: (]|warning:|failed|assertion|recorded an issue|exception|❌|✘/i.test(line));
+  return [...errors.slice(-16), ...lines.slice(-16)].map(line => {
+    if (/authorization|cookie|bearer\s|password|secret|(?:access|refresh|id|github)[_-]?token|private key|gh[pousr]_|github_pat_|x-api-key/i.test(line))
+      return "[sensitive line omitted]";
+    return scrubHostPathsFromValue(line, repoRoot)
+      .replace(/https?:\/\/\S+/gi, "<URL>")
+      .replace(/[\w.+-]+@[\w.-]+\.[a-z]+/gi, "<email>")
+      .replace(/[A-Za-z0-9_+\/=-]{48,}/g, "<opaque>")
+      .replace(/::/g, ": :").replace(/##\[/g, "# #[").slice(0, 500);
+  }).join("\n");
+}
+
+function logStep(s, repoRoot) {
+  console.log('[' + s.status + '] ' + s.id + ' (exit=' + s.exitCode + ', ' + s.durationMs + 'ms)');
+  if (s.status !== "FAIL") return;
+  const summary = s.id + " failed (process exit " + s.rawExitCode + ", probe failed " + Boolean(s.probeFailed) + ")";
+  console.error(summary);
+  if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- " + summary + "\n");
+  for (const [key, value] of Object.entries({ probe: s.probe?.reason, stderr: s.stderrTail, stdout: s.stdoutTail })) {
+    if (value) for (const line of diagnosticTail(value, repoRoot).split("\n")) console.error("  " + key + " | " + line);
+  }
+}
+
 function runStep({ id, cmd, args, cwd, repoRoot, env, probeFn }) {
   const started = Date.now();
   const res = spawnCrossPlatform(cmd, args, {
@@ -819,8 +848,8 @@ function runStep({ id, cmd, args, cwd, repoRoot, env, probeFn }) {
     command: [path.basename(cmd), ...args.map((a) => sanitizeArgForReport(a, repoRoot))],
     cwd: relCwd,
     probe,
-    stdoutTail: stdout.split(/\r?\n/).slice(-12).join("\n"),
-    stderrTail: stderr.split(/\r?\n/).slice(-12).join("\n"),
+    stdoutTail: diagnosticTail(stdout, repoRoot),
+    stderrTail: diagnosticTail(stderr, repoRoot),
   };
 }
 
@@ -1446,7 +1475,7 @@ async function cmdFetchDeps(repoRoot, { target, json }) {
     console.log(JSON.stringify(summary, null, 2));
   } else {
     for (const s of steps) {
-      console.log(`[${s.status}] ${s.id} (exit=${s.exitCode}, ${s.durationMs}ms)`);
+      logStep(s, repoRoot);
     }
   }
   return verdict === "PASS" ? 0 : 1;
@@ -1972,14 +2001,11 @@ function cmdCiOffline(repoRoot, { target, reportPath, addonPath = null }) {
           env,
           probeFn: ({ exitCode }) => {
             const nativeDir = path.join(repoRoot, "dist", "native");
-            const suffix = `.${process.platform}-${process.arch}.node`;
-            const addonFile = fs.existsSync(nativeDir)
-              ? fs.readdirSync(nativeDir).find((f) => f.endsWith(suffix))
-              : null;
-            const ok = exitCode === 0 && Boolean(addonFile);
+            const addonFile = resolveTargetSpec().artifactName;
+            const ok = exitCode === 0 && fs.existsSync(path.join(nativeDir, addonFile));
             return {
               ok,
-              reason: ok ? undefined : `Expected built native addon *${suffix} in dist/native`,
+              reason: ok ? undefined : "Expected native build and smoke check for " + addonFile,
               addonFile: addonFile || null,
             };
           },
@@ -2208,8 +2234,8 @@ function cmdCiOffline(repoRoot, { target, reportPath, addonPath = null }) {
           ],
           cwd: ".",
           probe: nativeProbe,
-          stdoutTail: nativeStdout.split(/\r?\n/).slice(-12).join("\n"),
-          stderrTail: nativeStderr.split(/\r?\n/).slice(-12).join("\n"),
+          stdoutTail: diagnosticTail(nativeStdout, repoRoot),
+          stderrTail: diagnosticTail(nativeStderr, repoRoot),
         };
         steps.push(nativeStep);
 
@@ -2418,7 +2444,7 @@ function cmdCiOffline(repoRoot, { target, reportPath, addonPath = null }) {
     fs.writeFileSync(path.resolve(reportPath), JSON.stringify(report, null, 2) + "\n", "utf-8");
   }
   for (const s of steps) {
-    console.log(`[${s.status}] ${s.id} (exit=${s.exitCode}, ${s.durationMs}ms)`);
+    logStep(s, repoRoot);
   }
   console.log(
     `verdict=${summaryVerdict.verdict} passed=${summaryVerdict.passedSteps} failed=${summaryVerdict.failedSteps} skipped=${summaryVerdict.skippedSteps}`

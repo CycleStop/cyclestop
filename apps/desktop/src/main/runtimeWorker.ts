@@ -137,10 +137,8 @@ export function platformAddonFilename(
   platform: string = process.platform,
   arch: string = process.arch
 ): string {
-  if (platform === 'win32' && arch === 'x64') {
-    return 'cyclekit_napi.win32-x64-msvc.node'
-  }
-  return `cyclekit_napi.${platform}-${arch}.node`
+  const abi = platform === 'win32' ? '-msvc' : platform === 'linux' ? '-gnu' : ''
+  return `cyclekit_napi.${platform}-${arch}${abi}.node`
 }
 
 export function resolveNativeAddonPath(options?: {
