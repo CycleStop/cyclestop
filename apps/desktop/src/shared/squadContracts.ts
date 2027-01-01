@@ -51,6 +51,7 @@ export const SQUAD_ROOM_CODE_PATTERN = /^[0-9]{6}$/
 export const SQUAD_ROUTE_ID_PATTERN = /^[a-z0-9-]{1,256}$/
 export const SQUAD_HASH_PATTERN = /^sha256:[a-f0-9]{64}$/
 export const SQUAD_TARGET_ID_PATTERN = /^[A-Za-z0-9_.:-]{1,128}$/
+export const SQUAD_ATMOSPHERE_ID_PATTERN = /^[a-z0-9_-]{1,64}$/
 export const SQUAD_PACER_MIN_WKG = 1.5
 export const SQUAD_PACER_MAX_WKG = 6.0
 
@@ -121,6 +122,7 @@ export type SquadInspectResult = {
   roomPhase: SquadRoomPhase
   hostDisplayName: string
   pacerCount: number
+  sceneAtmosphereId?: string | null
 }
 
 export type SquadJoinedState = {
@@ -135,6 +137,7 @@ export type SquadJoinedState = {
   roomPhase: SquadRoomPhase
   hostUserId: string
   goAtServerMs: number | null
+  sceneAtmosphereId?: string | null
   pacers: SquadPacerWire[]
   members: SquadMemberWire[]
 }
@@ -145,6 +148,7 @@ export type SquadTickPayload = {
   roomPhase: SquadRoomPhase
   hostUserId: string
   goAtServerMs: number | null
+  sceneAtmosphereId?: string | null
   pacers: SquadPacerWire[]
   members: SquadMemberWire[]
 }
@@ -255,6 +259,7 @@ export type SquadViewSnapshot = {
   roomPhase: SquadRoomPhase | null
   hostUserId: string | null
   goAtServerMs: number | null
+  sceneAtmosphereId?: string | null
   pacers: SquadPacerWire[]
   members: SquadMemberWire[]
   lastServerTsMs: number | null
@@ -270,6 +275,11 @@ export type SquadCreateRequest = {
   contentHash: string
   trainerReady?: boolean
   rideKind?: SquadRideKind
+  sceneAtmosphereId?: string | null
+}
+
+export type SquadSetAtmosphereRequest = {
+  sceneAtmosphereId: string | null
 }
 
 export type SquadJoinRequest = {

@@ -52,6 +52,10 @@ import cn.cyclestop.cyclekit.auth.CycleKitAuthConstants
 import cn.cyclestop.cyclekit.auth.SingleFlightTokenRefresher
 import cn.cyclestop.cyclekit.auth.TokenRedactor
 import cn.cyclestop.cyclekit.ride.RideUiSnapshot
+import cn.cyclestop.cyclekit.ui.CycleStopVersionFormat
+import cn.cyclestop.cyclekit.ui.formatCycleStopVersion
+import cn.cyclestop.cyclekit.ui.formatDiagnosticsAppVersion
+import cn.cyclestop.cyclekit.ui.normalizeCycleStopBuildNumber
 import cn.cyclestop.cyclekit.ui.theme.CycleStopRadii
 import cn.cyclestop.cyclekit.ui.theme.CycleStopTheme
 import cn.cyclestop.cyclekit.ui.theme.GraphicsSettingsResolver
@@ -98,11 +102,16 @@ object FeedbackDiagnosticsBuilder {
     fun buildStateSnapshot(
         rideState: RideUiSnapshot,
         appVersion: String = BuildConfig.VERSION_NAME,
+        buildNumber: Any? = BuildConfig.VERSION_CODE,
         deviceSummary: String = "${Build.MANUFACTURER} ${Build.MODEL} (API ${Build.VERSION.SDK_INT})",
         recentRenderSummaries: List<String> = emptyList(),
     ): JSONObject = JSONObject().apply {
+        val validBuild = normalizeCycleStopBuildNumber(buildNumber)
         put("platform", "android-tablet")
         put("appVersion", appVersion.take(64))
+        if (validBuild != null) {
+            put("buildNumber", validBuild)
+        }
         put("deviceSummary", TokenRedactor.redactLogText(deviceSummary).take(256))
         put("rideBound", rideState.bound)
         put("nativeRustActive", rideState.nativeRustActive)
@@ -154,11 +163,14 @@ object FeedbackDiagnosticsBuilder {
         includeDiagnostics: Boolean,
         stateSnapshot: JSONObject,
         appVersion: String = BuildConfig.VERSION_NAME,
+        buildNumber: Any? = BuildConfig.VERSION_CODE,
         osRelease: String = "Android ${Build.VERSION.RELEASE}",
         deviceSummary: String = "${Build.MANUFACTURER} ${Build.MODEL}",
     ): String {
         val cleanSummary = TokenRedactor.redactLogText(summary.trim()).take(MAX_SUMMARY_LENGTH)
         val cleanDesc = TokenRedactor.redactLogText(description.trim()).take(MAX_DESCRIPTION_LENGTH)
+        val validBuild = normalizeCycleStopBuildNumber(buildNumber)
+        val formattedClientVersion = formatDiagnosticsAppVersion(appVersion, validBuild)
         val root = JSONObject().apply {
             put("source", FEEDBACK_SOURCE)
             put("category", category.wireValue)
@@ -169,7 +181,10 @@ object FeedbackDiagnosticsBuilder {
             put(
                 "clientContext",
                 JSONObject().apply {
-                    put("appVersion", appVersion.take(64))
+                    put("appVersion", formattedClientVersion.take(64))
+                    if (validBuild != null) {
+                        put("buildNumber", validBuild)
+                    }
                     put("platform", "android")
                     put("arch", "arm64-v8a")
                     put("osRelease", osRelease.take(64))
@@ -416,6 +431,29 @@ fun FeedbackSheet(
                             )
                         }
                     }
+
+                    val envPreviewText = remember {
+                        "Android · ${
+                            formatCycleStopVersion(
+                                version = BuildConfig.VERSION_NAME,
+                                build = BuildConfig.VERSION_CODE,
+                                format = CycleStopVersionFormat.COMPACT,
+                                platform = "Android",
+                            )
+                        }"
+                    }
+                    Text(
+                        text = envPreviewText,
+                        color = cs.ink3,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        style = androidx.compose.ui.text.TextStyle(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            fontFeatureSettings = "tnum",
+                        ),
+                    )
 
                     val banner = statusBanner
                     if (banner != null) {

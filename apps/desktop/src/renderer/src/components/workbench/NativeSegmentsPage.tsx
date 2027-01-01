@@ -7,6 +7,12 @@ import {
 } from '../../../../shared/openPacks'
 import { climbCategoryLabels, type CatalogSegment, type ClimbCategory } from '../../../../shared/segmentContracts'
 import {
+  getWorldAtmosphereSpec,
+  resolveWorldAtmospherePreset,
+  type SceneAtmospherePreferences
+} from '../../../../shared/sceneWeather'
+import { useSceneAtmospherePreferences } from '../../atmospherePreferences'
+import {
   getSceneArt,
   resolveSceneVisualId,
   type SceneBadgeId
@@ -16,6 +22,7 @@ import {
   PackSourceBadge
 } from '../openPacks/PackAttributionBlock'
 import type { OpenPacksHostController } from '../../openPacks/useOpenPacksHost'
+import { AtmosphereIcon, SceneAtmospherePicker } from './SceneAtmospherePicker'
 import { SceneBadge } from './SceneBadge'
 import {
   MiniElevationSvg,
@@ -124,7 +131,7 @@ export function resolveSegmentBestTime(
  */
 export const SEGMENT_WORLD_SPECS: readonly WorldSpecEntry[] = [
   {
-    worldKey: 'csp-synth-short-climb',
+    worldKey: 'longjing',
     sceneId: 'longjing',
     matchSegment: seg => resolveSceneVisualId(seg.worldBinding?.worldId ?? seg.id) === 'longjing',
     fullName: SCENE_METADATA.longjing.fullName,
@@ -140,7 +147,7 @@ export const SEGMENT_WORLD_SPECS: readonly WorldSpecEntry[] = [
     fallbackCategory: 'CAT_4'
   },
   {
-    worldKey: 'csp-synth-short-climb',
+    worldKey: 'dalusi',
     sceneId: 'dalusi',
     matchSegment: seg => resolveSceneVisualId(seg.worldBinding?.worldId ?? seg.id) === 'dalusi',
     fullName: SCENE_METADATA.dalusi.fullName,
@@ -156,7 +163,7 @@ export const SEGMENT_WORLD_SPECS: readonly WorldSpecEntry[] = [
     fallbackCategory: 'CAT_2'
   },
   {
-    worldKey: 'csp-synth-short-climb',
+    worldKey: 'qiandaohu',
     sceneId: 'qiandaohu',
     matchSegment: seg => resolveSceneVisualId(seg.worldBinding?.worldId ?? seg.id) === 'qiandaohu',
     fullName: SCENE_METADATA.qiandaohu.fullName,
@@ -172,7 +179,7 @@ export const SEGMENT_WORLD_SPECS: readonly WorldSpecEntry[] = [
     fallbackCategory: 'ROLLING'
   },
   {
-    worldKey: 'csp-synth-alpine-hairpins',
+    worldKey: 'tianhuangping',
     sceneId: 'tianhuangping',
     matchSegment: seg => resolveSceneVisualId(seg.worldBinding?.worldId ?? seg.id) === 'tianhuangping',
     fullName: SCENE_METADATA.tianhuangping.fullName,
@@ -188,7 +195,7 @@ export const SEGMENT_WORLD_SPECS: readonly WorldSpecEntry[] = [
     fallbackCategory: 'CAT_1'
   },
   {
-    worldKey: 'csp-synth-alpine-hairpins',
+    worldKey: 'laoshan',
     sceneId: 'laoshan',
     matchSegment: seg => resolveSceneVisualId(seg.worldBinding?.worldId ?? seg.id) === 'laoshan',
     fullName: SCENE_METADATA.laoshan.fullName,
@@ -204,7 +211,7 @@ export const SEGMENT_WORLD_SPECS: readonly WorldSpecEntry[] = [
     fallbackCategory: 'CAT_3'
   },
   {
-    worldKey: 'csp-synth-short-climb',
+    worldKey: 'jietaisi',
     sceneId: 'jietaisi',
     matchSegment: seg => resolveSceneVisualId(seg.worldBinding?.worldId ?? seg.id) === 'jietaisi',
     fullName: SCENE_METADATA.jietaisi.fullName,
@@ -220,7 +227,7 @@ export const SEGMENT_WORLD_SPECS: readonly WorldSpecEntry[] = [
     fallbackCategory: 'CAT_3'
   },
   {
-    worldKey: 'csp-synth-alpine-hairpins',
+    worldKey: 'miaofengshan',
     sceneId: 'miaofengshan',
     matchSegment: seg => resolveSceneVisualId(seg.worldBinding?.worldId ?? seg.id) === 'miaofengshan',
     fullName: SCENE_METADATA.miaofengshan.fullName,
@@ -236,7 +243,7 @@ export const SEGMENT_WORLD_SPECS: readonly WorldSpecEntry[] = [
     fallbackCategory: 'CAT_1'
   },
   {
-    worldKey: 'csp-synth-short-climb',
+    worldKey: 'sayram-lake',
     sceneId: 'sayram',
     matchSegment: seg => {
       const wid = (seg.worldBinding?.worldId ?? seg.id).toLowerCase()
@@ -255,7 +262,7 @@ export const SEGMENT_WORLD_SPECS: readonly WorldSpecEntry[] = [
     fallbackCategory: 'ROLLING'
   },
   {
-    worldKey: 'csp-synth-alpine-hairpins',
+    worldKey: 'sayram-loop',
     sceneId: 'sayram',
     matchSegment: seg => {
       const wid = (seg.worldBinding?.worldId ?? seg.id).toLowerCase()
@@ -274,7 +281,7 @@ export const SEGMENT_WORLD_SPECS: readonly WorldSpecEntry[] = [
     fallbackCategory: 'ROLLING'
   },
   {
-    worldKey: 'csp-synth-alpine-hairpins',
+    worldKey: 'alpe-dhuez',
     sceneId: 'alpe-dhuez',
     matchSegment: seg => resolveSceneVisualId(seg.worldBinding?.worldId ?? seg.id) === 'alpe-dhuez',
     fullName: SCENE_METADATA['alpe-dhuez'].fullName,
@@ -290,7 +297,7 @@ export const SEGMENT_WORLD_SPECS: readonly WorldSpecEntry[] = [
     fallbackCategory: 'HC'
   },
   {
-    worldKey: 'csp-synth-short-climb',
+    worldKey: 'wuzhishan',
     sceneId: 'wuzhishan',
     matchSegment: seg => resolveSceneVisualId(seg.worldBinding?.worldId ?? seg.id) === 'wuzhishan',
     fullName: SCENE_METADATA.wuzhishan.fullName,
@@ -423,7 +430,7 @@ export function buildSegmentWorldGalleryItems(
       })
     const defaultSegment = matched[0] ?? null
     return {
-      worldKey: spec.worldKey,
+      worldKey: defaultSegment?.worldBinding?.worldId ?? spec.worldKey,
       sceneId: spec.sceneId,
       fullName: spec.fullName,
       region: defaultSegment?.region || spec.region,
@@ -472,6 +479,7 @@ export function buildSegmentWorldGalleryItems(
 
   const seenKeys = new Set(officialItems.map(item => item.worldKey))
   const openItems = openScenePacks
+    .filter(pack => pack.source !== 'demo' && !pack.segmentId?.startsWith('csp-synth-'))
     .map(pack => buildOpenSceneGalleryItem(pack, segments))
     .filter(item => !seenKeys.has(item.worldKey))
   return [...officialItems, ...openItems]
@@ -495,8 +503,14 @@ export type NativeSegmentsPageProps = {
   openPacks?: OpenPacksHostController
   launchModalOpen?: boolean
   medalsSheetOpen?: boolean
+  activityActive?: boolean
+  qualityPreset?: 'low' | 'standard' | 'high'
+  isConstrainedGraphicsRuntime?: boolean
+  atmospherePreferences?: Readonly<SceneAtmospherePreferences> | null
+  onPersistAtmospherePreferences?(next: SceneAtmospherePreferences): void
   onOpenMedalsSheet(): void
-  onSelectScene(sceneId: SceneBadgeId, initialSegmentId?: string): void
+  onSelectScene(sceneId: SceneBadgeId, initialSegmentId?: string, initialAtmosphereId?: string | null): void
+  onRoamSegment?(segment: CatalogSegment, atmosphereId?: string | null): void
   initialBrowseMode?: SegmentsBrowseMode
   initialDetailWorldKey?: string | null
 }
@@ -508,11 +522,21 @@ export function NativeSegmentsPage({
   openPacks,
   launchModalOpen = false,
   medalsSheetOpen = false,
+  activityActive = false,
+  qualityPreset = 'high',
+  isConstrainedGraphicsRuntime = false,
+  atmospherePreferences,
+  onPersistAtmospherePreferences,
   onOpenMedalsSheet,
   onSelectScene,
+  onRoamSegment,
   initialBrowseMode = 'spatial',
   initialDetailWorldKey = null
 }: NativeSegmentsPageProps) {
+  const { preferences: atmoPrefs, setWorldAtmosphere } = useSceneAtmospherePreferences(
+    atmospherePreferences,
+    onPersistAtmospherePreferences
+  )
   const [browseMode, setBrowseMode] = useState<SegmentsBrowseMode>(initialBrowseMode)
   const [terrainFilter, setTerrainFilter] = useState<SegmentsTerrainFilter>('all')
   const [searchQuery, setSearchQuery] = useState('')
@@ -525,7 +549,10 @@ export function NativeSegmentsPage({
   const [isDragging, setIsDragging] = useState(false)
   const [flipFlight, setFlipFlight] = useState<MonotonicFlipState | null>(null)
 
-  const wheelLockRef = useRef(false)
+  const wheelAccumRef = useRef(0)
+  const wheelLastSnapRef = useRef(0)
+  const wheelResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const suppressCardClickRef = useRef(false)
   const flipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const cardRefs = useRef<Map<string, HTMLButtonElement>>(new Map())
   const l2AnchorRef = useRef<HTMLDivElement | null>(null)
@@ -542,6 +569,7 @@ export function NativeSegmentsPage({
 
   useEffect(() => () => {
     if (flipTimerRef.current) clearTimeout(flipTimerRef.current)
+    if (wheelResetTimerRef.current) clearTimeout(wheelResetTimerRef.current)
   }, [])
 
   const openScenePacks = openPacks?.loaded.scenes.list()
@@ -615,6 +643,26 @@ export function NativeSegmentsPage({
     )
   }, [detailWorld, selectedSubSegmentId])
 
+  const detailAtmosphereLookup = detailSegment?.worldBinding?.worldId ?? detailWorld?.worldKey ?? detailWorld?.sceneId ?? null
+  const detailAtmosphereSpec = useMemo(
+    () => getWorldAtmosphereSpec(detailAtmosphereLookup),
+    [detailAtmosphereLookup]
+  )
+  const detailAtmospherePreset = useMemo(
+    () => resolveWorldAtmospherePreset(detailAtmosphereLookup, null, atmoPrefs),
+    [detailAtmosphereLookup, atmoPrefs]
+  )
+
+  const activeWorldLookup = activeWorld?.defaultSegment?.worldBinding?.worldId ?? activeWorld?.worldKey ?? activeWorld?.sceneId ?? null
+  const activeWorldAtmosphereSpec = useMemo(
+    () => getWorldAtmosphereSpec(activeWorldLookup),
+    [activeWorldLookup]
+  )
+  const activeWorldAtmospherePreset = useMemo(
+    () => resolveWorldAtmospherePreset(activeWorldLookup, null, atmoPrefs),
+    [activeWorldLookup, atmoPrefs]
+  )
+
   const earnedCount = useMemo(
     () => SCENE_ORDER.filter(id => earnedScenes.has(id)).length,
     [earnedScenes]
@@ -630,19 +678,24 @@ export function NativeSegmentsPage({
   }, [])
 
   // Strictly monotonic 0px-dip FLIP transition from L1 card directly to L2 top-left anchor slot
-  const enterWorldDetail = useCallback((world: SegmentWorldGalleryItem, sourceEl?: HTMLElement | null) => {
-    if (world.openPack && openPacks && !openPacks.frozen) {
-      syncedSceneKeyRef.current = `${world.openPack.source}:${world.openPack.manifest.id}@${world.openPack.manifest.version}:${world.openPack.digest}`
-      void openPacks.selectPack('scene', world.openPack.key)
-    }
-    if (flipTimerRef.current) {
-      clearTimeout(flipTimerRef.current)
-      flipTimerRef.current = null
-    }
-    const rect = sourceEl?.getBoundingClientRect() ?? cardRefs.current.get(world.worldKey)?.getBoundingClientRect() ?? null
-    setSelectedSubSegmentId(world.defaultSegment?.id ?? null)
-    setLiveScrub(null)
-    setDetailWorldKey(world.worldKey)
+  const enterWorldDetail = useCallback(
+    (world: SegmentWorldGalleryItem, sourceEl?: HTMLElement | null, preselectAtmosphereId?: string | null) => {
+      if (preselectAtmosphereId) {
+        const lookup = world.defaultSegment?.worldBinding?.worldId ?? world.worldKey ?? world.sceneId
+        setWorldAtmosphere(lookup, preselectAtmosphereId)
+      }
+      if (world.openPack && openPacks && !openPacks.frozen) {
+        syncedSceneKeyRef.current = `${world.openPack.source}:${world.openPack.manifest.id}@${world.openPack.manifest.version}:${world.openPack.digest}`
+        void openPacks.selectPack('scene', world.openPack.key)
+      }
+      if (flipTimerRef.current) {
+        clearTimeout(flipTimerRef.current)
+        flipTimerRef.current = null
+      }
+      const rect = sourceEl?.getBoundingClientRect() ?? cardRefs.current.get(world.worldKey)?.getBoundingClientRect() ?? null
+      setSelectedSubSegmentId(world.defaultSegment?.id ?? null)
+      setLiveScrub(null)
+      setDetailWorldKey(world.worldKey)
 
     if (!rect || rect.width <= 0 || rect.height <= 0) {
       setFlipFlight(null)
@@ -741,27 +794,39 @@ export function NativeSegmentsPage({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [detailWorldKey, browseMode, filteredWorlds.length, launchModalOpen, medalsSheetOpen, exitWorldDetail])
 
-  // Trackpad wheel deltaX momentum snap in L1 spatial gallery
+  // Trackpad & mouse wheel accumulated momentum snap in L1 spatial gallery (prevents macOS inertia multi-skip)
   const handleGalleryWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     if (filteredWorlds.length <= 1) return
-    const dominantX = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : 0
-    if (Math.abs(dominantX) < 22) return
-    if (wheelLockRef.current) return
-    wheelLockRef.current = true
-    if (dominantX > 0 && safeWorldIdx < filteredWorlds.length - 1) {
-      setActiveWorldIdx(safeWorldIdx + 1)
-    } else if (dominantX < 0 && safeWorldIdx > 0) {
-      setActiveWorldIdx(safeWorldIdx - 1)
-    }
-    setTimeout(() => {
-      wheelLockRef.current = false
-    }, 300)
+    const dominantX =
+      Math.abs(e.deltaX) >= Math.abs(e.deltaY)
+        ? e.deltaX
+        : e.shiftKey
+          ? e.deltaY
+          : 0
+    if (Math.abs(dominantX) < 1) return
+
+    if (wheelResetTimerRef.current) clearTimeout(wheelResetTimerRef.current)
+    wheelResetTimerRef.current = setTimeout(() => {
+      wheelAccumRef.current = 0
+    }, 160)
+
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
+    if (now - wheelLastSnapRef.current < 220) return
+
+    wheelAccumRef.current += dominantX
+    if (Math.abs(wheelAccumRef.current) < 48) return
+
+    const dir = wheelAccumRef.current > 0 ? 1 : -1
+    wheelAccumRef.current = 0
+    wheelLastSnapRef.current = now
+    selectWorldCard(safeWorldIdx + dir)
   }
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (filteredWorlds.length <= 1) return
     if (e.button !== 0 && e.pointerType === 'mouse') return
-    if ((e.target as HTMLElement | null)?.closest('button')) return
+    if ((e.target as HTMLElement | null)?.closest('.cs-seg-arrow')) return
+    suppressCardClickRef.current = false
     dragRef.current = {
       pointerId: e.pointerId,
       startX: e.clientX,
@@ -787,6 +852,7 @@ export function NativeSegmentsPage({
       }
       if (Math.abs(rawDx) > 8) {
         d.dragging = true
+        suppressCardClickRef.current = true
         setIsDragging(true)
         e.currentTarget.setPointerCapture?.(e.pointerId)
       } else {
@@ -798,7 +864,10 @@ export function NativeSegmentsPage({
     d.velocityX = d.velocityX * 0.4 + ((e.clientX - d.lastX) / dt) * 0.6
     d.lastX = e.clientX
     d.lastTime = now
-    setDragOffsetPx(rawDx)
+    const atLeftEdge = safeWorldIdx === 0 && rawDx > 0
+    const atRightEdge = safeWorldIdx >= filteredWorlds.length - 1 && rawDx < 0
+    const damped = atLeftEdge || atRightEdge ? rawDx * 0.28 : rawDx
+    setDragOffsetPx(Math.max(-360, Math.min(360, damped)))
   }
 
   const finishDrag = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -812,12 +881,15 @@ export function NativeSegmentsPage({
       // Ignore capture errors
     }
     setIsDragging(false)
-    if (safeWorldIdx < filteredWorlds.length - 1 && (dragOffsetPx < -60 || d.velocityX < -0.35)) {
-      setActiveWorldIdx(safeWorldIdx + 1)
-    } else if (safeWorldIdx > 0 && (dragOffsetPx > 60 || d.velocityX > 0.35)) {
-      setActiveWorldIdx(safeWorldIdx - 1)
+    if (safeWorldIdx < filteredWorlds.length - 1 && (dragOffsetPx < -56 || d.velocityX < -0.35)) {
+      selectWorldCard(safeWorldIdx + 1)
+    } else if (safeWorldIdx > 0 && (dragOffsetPx > 56 || d.velocityX > 0.35)) {
+      selectWorldCard(safeWorldIdx - 1)
     }
     setDragOffsetPx(0)
+    setTimeout(() => {
+      suppressCardClickRef.current = false
+    }, 0)
   }
 
   // Compute monotonic 0px-dip FLIP ghost transform
@@ -945,7 +1017,7 @@ export function NativeSegmentsPage({
 
       {/* Spatial Mode L2: 2-Column Detail Stage matching riding-hub-demo */}
       {detailWorld ? (
-        <div className="cs-seg-l2" data-testid="segments-layer2" data-world-key={detailWorld.worldKey}>
+        <div key="seg-l2" className="cs-seg-l2" data-testid="segments-layer2" data-world-key={detailWorld.worldKey}>
           <div className="cs-seg-l2__grid">
             {/* LEFT COLUMN: Poster with overlaid `← 赛段广场` & `< >` + Stacked `赛段抽卡槽` */}
             <aside className="cs-seg-l2__left-col">
@@ -953,8 +1025,22 @@ export function NativeSegmentsPage({
                 ref={l2AnchorRef}
                 className={flipFlight ? 'cs-seg-l2__poster is-hidden' : 'cs-seg-l2__poster'}
                 data-testid="seg-l2-anchor"
+                data-atmosphere-id={detailAtmospherePreset?.id ?? ''}
               >
-                <img src={resolveWorldCover(detailWorld)} alt={detailWorld.fullName} />
+                <img
+                  src={resolveWorldCover(detailWorld)}
+                  alt={detailWorld.fullName}
+                  className="cs-seg-l2__poster-img"
+                  style={detailAtmospherePreset?.moodFilterCss ? { filter: detailAtmospherePreset.moodFilterCss } : undefined}
+                />
+                {detailAtmospherePreset?.moodVeilCss && (
+                  <div
+                    className="cs-seg-l2__poster-mood-veil"
+                    style={{ background: detailAtmospherePreset.moodVeilCss }}
+                    aria-hidden="true"
+                    data-testid="seg-l2-mood-veil"
+                  />
+                )}
                 <div className="cs-seg-l2__poster-scrim" />
                 <div className="cs-seg-l2__poster-controls">
                   <button
@@ -967,6 +1053,15 @@ export function NativeSegmentsPage({
                     <span>赛段广场</span>
                   </button>
                   <div className="cs-seg-l2__poster-nav">
+                    {detailAtmospherePreset && detailAtmosphereSpec && detailAtmosphereSpec.presets.length >= 2 && (
+                      <span
+                        className={`cs-seg-l2__poster-atmo-badge is-tone-${detailAtmospherePreset.accentTone}`}
+                        data-testid="seg-l2-poster-atmosphere"
+                      >
+                        <AtmosphereIcon iconId={detailAtmospherePreset.iconId} size={12} />
+                        <span>{detailAtmospherePreset.label}</span>
+                      </span>
+                    )}
                     <button
                       type="button"
                       className="cs-seg-l2__poster-icon-btn"
@@ -989,11 +1084,28 @@ export function NativeSegmentsPage({
                 </div>
                 <div className="cs-seg-l2__poster-foot">
                   <strong>{detailWorld.fullName}</strong>
-                  <span>
-                    {detailWorld.region} · {detailWorld.biome} · {detailWorldIdx + 1}/{allWorlds.length}
+                  <span data-testid="seg-l2-poster-caption">
+                    {detailAtmospherePreset
+                      ? detailAtmospherePreset.caption
+                      : `${detailWorld.region} · ${detailWorld.biome} · ${detailWorldIdx + 1}/${allWorlds.length}`}
                   </span>
                 </div>
               </div>
+
+              {detailAtmosphereSpec && detailAtmosphereSpec.presets.length >= 2 && (
+                <div className="cs-seg-l2__atmosphere-box" data-testid="seg-l2-atmosphere-box">
+                  <SceneAtmospherePicker
+                    spec={detailAtmosphereSpec}
+                    selectedId={detailAtmospherePreset?.id}
+                    onSelect={preset => setWorldAtmosphere(detailAtmosphereLookup, preset.id)}
+                    variant="compact"
+                    qualityPreset={qualityPreset}
+                    isConstrainedRuntime={isConstrainedGraphicsRuntime}
+                    showMemoryHint
+                    testIdPrefix="seg-l2-atmosphere"
+                  />
+                </div>
+              )}
 
               <div className="cs-seg-l2__slot-header">
                 <strong>赛段抽卡槽</strong>
@@ -1045,6 +1157,14 @@ export function NativeSegmentsPage({
                     >
                       {climbCategoryLabels[detailSegment?.metrics.climbCategory ?? detailWorld.climbCategory]}
                     </span>
+                    {detailAtmosphereSpec && detailAtmosphereSpec.presets.length >= 2 && (
+                      <SceneAtmospherePicker
+                        spec={detailAtmosphereSpec}
+                        selectedId={detailAtmospherePreset?.id}
+                        variant="readonlyBadge"
+                        testIdPrefix="seg-l2-header-atmosphere"
+                      />
+                    )}
                     <h2 className="cs-seg-l2__title">{detailSegment?.name ?? detailWorld.fullName}</h2>
                   </div>
                   <p className="cs-seg-l2__tagline">
@@ -1147,21 +1267,45 @@ export function NativeSegmentsPage({
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    className="wb-drawer__launch-btn cs-seg-l2__launch"
-                    onClick={() => {
-                      if (detailWorld.openPack && openPacks && !openPacks.frozen) {
-                        void openPacks.selectPack('scene', detailWorld.openPack.key)
-                      }
-                      onSelectScene(detailWorld.sceneId, detailSegment.id)
-                    }}
-                    data-testid="seg-l2-launch"
-                  >
-                    <IconPlay size={15} />
-                    <span>发车准备</span>
-                    <IconArrowRight size={14} />
-                  </button>
+                  <div className="cs-seg-l2__actions" data-testid="seg-l2-dual-actions">
+                    {onRoamSegment && (
+                      <button
+                        type="button"
+                        className="cs-seg-l2__roam-btn"
+                        disabled={activityActive}
+                        title={activityActive ? '骑行进行中暂不可漫游' : '免连接骑行台进入 3D 自由看景漫游'}
+                        onClick={() => {
+                          if (detailWorld.openPack && openPacks && !openPacks.frozen) {
+                            void openPacks.selectPack('scene', detailWorld.openPack.key)
+                          }
+                          onRoamSegment(detailSegment, detailAtmospherePreset?.id ?? null)
+                        }}
+                        data-testid="seg-l2-roam"
+                      >
+                        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <circle cx="8" cy="8" r="6" />
+                          <polygon points="10.8,5.2 9.1,9.1 5.2,10.8 6.9,6.9" />
+                        </svg>
+                        <span>3D 漫游</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      className="wb-drawer__launch-btn cs-seg-l2__launch"
+                      onClick={() => {
+                        if (detailWorld.openPack && openPacks && !openPacks.frozen) {
+                          void openPacks.selectPack('scene', detailWorld.openPack.key)
+                        }
+                        onSelectScene(detailWorld.sceneId, detailSegment.id, detailAtmospherePreset?.id ?? null)
+                      }}
+                      data-testid="seg-l2-launch"
+                    >
+                      <IconPlay size={15} />
+                      <span>发车准备</span>
+                      <IconArrowRight size={14} />
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -1175,7 +1319,7 @@ export function NativeSegmentsPage({
         </div>
       ) : browseMode === 'spatial' ? (
         /* Spatial Mode L1: 11-World Sharp Retina Gallery with 44px Badge, Mini Elevation SVG & Rich Focus Dock */
-        <div className="cs-seg-l1" data-testid="segments-layer1">
+        <div key="seg-l1" className="cs-seg-l1" data-testid="segments-layer1">
           <div
             className={isDragging ? 'cs-seg-gallery-stage is-dragging' : 'cs-seg-gallery-stage'}
             onWheel={handleGalleryWheel}
@@ -1200,8 +1344,8 @@ export function NativeSegmentsPage({
               <div
                 className="cs-seg-gallery-track"
                 style={{
-                  transform: `translate3d(${dragOffsetPx * 0.25}px, 0, 0)`,
-                  transition: isDragging ? 'none' : 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1)'
+                  transform: `translate3d(${dragOffsetPx * 0.72}px, 0, 0)`,
+                  transition: isDragging ? 'none' : 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1)'
                 }}
               >
                 {filteredWorlds.map((world, idx) => {
@@ -1211,6 +1355,11 @@ export function NativeSegmentsPage({
                   const isCenter = offset === 0
                   const earned = earnedScenes.has(world.sceneId)
                   const def = world.defaultSegment
+                  const depthClass = isCenter
+                    ? 'cs-seg-card is-center'
+                    : absOffset === 1
+                      ? 'cs-seg-card is-near'
+                      : 'cs-seg-card is-far'
                   return (
                     <button
                       key={world.worldKey}
@@ -1219,14 +1368,14 @@ export function NativeSegmentsPage({
                         else cardRefs.current.delete(world.worldKey)
                       }}
                       type="button"
-                      className={isCenter ? 'cs-seg-card is-center' : 'cs-seg-card'}
+                      className={depthClass}
                       style={{
-                        transform: `translate3d(${offset * 290}px, ${absOffset * 10}px, 0) scale(${isCenter ? 1 : absOffset === 1 ? 0.86 : 0.74})`,
-                        opacity: isCenter ? 1 : absOffset === 1 ? 0.72 : 0.32,
+                        transform: `translate3d(calc(${offset} * var(--seg-card-step, 290px)), ${absOffset * 10}px, 0) scale(${isCenter ? 1 : absOffset === 1 ? 0.86 : 0.74})`,
                         zIndex: 10 - absOffset,
                         borderColor: isCenter ? world.accentColor : undefined
                       }}
                       onClick={e => {
+                        if (suppressCardClickRef.current) return
                         if (isCenter) {
                           enterWorldDetail(world, e.currentTarget)
                         } else {
@@ -1244,16 +1393,34 @@ export function NativeSegmentsPage({
                       <div className="cs-seg-card__scrim" />
 
                       <div className="cs-seg-card__top">
-                        {world.openPack ? (
-                          <PackSourceBadge
-                            source={world.openPack.source}
-                            hostTrustedOfficial={world.openPack.hostTrustedOfficial}
-                          />
-                        ) : (
-                          <span className={world.isFree ? 'cs-seg-pill is-free' : 'cs-seg-pill'}>
-                            {world.isFree ? '永久免费' : climbCategoryLabels[world.climbCategory]}
-                          </span>
-                        )}
+                        <div className="cs-seg-card__top-pills">
+                          {world.openPack ? (
+                            <PackSourceBadge
+                              source={world.openPack.source}
+                              hostTrustedOfficial={world.openPack.hostTrustedOfficial}
+                            />
+                          ) : (
+                            <span className={world.isFree ? 'cs-seg-pill is-free' : 'cs-seg-pill'}>
+                              {world.isFree ? '永久免费' : climbCategoryLabels[world.climbCategory]}
+                            </span>
+                          )}
+                          {(() => {
+                            const wLookup = def?.worldBinding?.worldId ?? world.worldKey
+                            const wSpec = getWorldAtmosphereSpec(wLookup)
+                            if (!wSpec || wSpec.presets.length < 2) return null
+                            const highlightPreset =
+                              wSpec.presets.find(p => p.id === wSpec.highlightPresetId) ?? wSpec.presets[0]
+                            return (
+                              <span
+                                className="cs-seg-atmo-pill"
+                                data-testid={`seg-card-atmosphere-${world.worldKey}`}
+                              >
+                                <AtmosphereIcon iconId={highlightPreset.iconId} size={12} />
+                                <span>{wSpec.l1BadgeSummary}</span>
+                              </span>
+                            )
+                          })()}
+                        </div>
                         {!world.openPack && (
                           <span className="cs-seg-card__mini-badge" data-testid={`seg-card-badge-${world.worldKey}`}>
                             <SceneBadge sceneId={world.sceneId} size={44} variant="card" locked={!earned} />
@@ -1327,9 +1494,35 @@ export function NativeSegmentsPage({
                       {activeWorld.region}
                     </span>
                   </div>
-                  <strong className="cs-seg-dock__title" data-testid="seg-dock-title">
-                    {activeWorld.fullName}
-                  </strong>
+                  <div className="cs-seg-dock__title-row">
+                    <strong className="cs-seg-dock__title" data-testid="seg-dock-title">
+                      {activeWorld.fullName}
+                    </strong>
+                    {activeWorldAtmosphereSpec && activeWorldAtmosphereSpec.presets.length >= 2 && activeWorldAtmospherePreset && (() => {
+                      const hasSaved = Boolean(atmoPrefs[activeWorldAtmosphereSpec.worldId])
+                      const targetPreset = hasSaved
+                        ? activeWorldAtmospherePreset
+                        : activeWorldAtmosphereSpec.presets.find(p => p.id === activeWorldAtmosphereSpec.highlightPresetId) ??
+                          activeWorldAtmospherePreset
+                      return (
+                        <button
+                          type="button"
+                          className={`cs-seg-dock__atmo-pill is-tone-${targetPreset.accentTone}`}
+                          onClick={() => enterWorldDetail(activeWorld, null, targetPreset.id)}
+                          data-testid="seg-dock-atmosphere-pill"
+                        >
+                          <AtmosphereIcon iconId={targetPreset.iconId} size={12} />
+                          <span>
+                            {hasSaved
+                              ? `上次记忆：${activeWorldAtmospherePreset.label} · ${activeWorldAtmosphereSpec.presets.length} 种可选`
+                              : activeWorldAtmosphereSpec.highlightPresetId
+                                ? `${targetPreset.label} · ${activeWorldAtmosphereSpec.presets.length} 种可选`
+                                : `${activeWorldAtmosphereSpec.presets.length} 种${activeWorldAtmosphereSpec.kind === 'season' ? '季节' : '天气'}可选`}
+                          </span>
+                        </button>
+                      )
+                    })()}
+                  </div>
                   <p className="cs-seg-dock__tagline">{activeWorld.description}</p>
                 </div>
               </div>
@@ -1386,7 +1579,7 @@ export function NativeSegmentsPage({
         </div>
       ) : (
         /* List Mode: Clean Multi-Column Grid with Favorite Star, Description, Mini Elevation SVG & Load */
-        <div className="wb-catalog cs-seg-list-wrap" data-testid="segments-list-view">
+        <div key="seg-list" className="wb-catalog cs-seg-list-wrap" data-testid="segments-list-view">
           <div className="wb-grid-3" data-testid="course-scene-grid">
             {filteredWorlds.map(world => {
               const earned = earnedScenes.has(world.sceneId)
@@ -1417,6 +1610,19 @@ export function NativeSegmentsPage({
                             ? '永久免费'
                             : `${Math.max(1, world.segments.length)} 条发车线`}
                       </span>
+                      {(() => {
+                        const wLookup = def?.worldBinding?.worldId ?? world.worldKey
+                        const wSpec = getWorldAtmosphereSpec(wLookup)
+                        if (!wSpec || wSpec.presets.length < 2) return null
+                        const highlightPreset =
+                          wSpec.presets.find(p => p.id === wSpec.highlightPresetId) ?? wSpec.presets[0]
+                        return (
+                          <span className="cs-seg-atmo-pill cs-seg-atmo-pill--list">
+                            <AtmosphereIcon iconId={highlightPreset.iconId} size={11} />
+                            <span>{wSpec.l1BadgeSummary}</span>
+                          </span>
+                        )
+                      })()}
                       {def && (
                         <div className="cs-seg-list-card__mini-elev">
                           <MiniElevationSvg segment={def} />

@@ -7,6 +7,10 @@ import UIKit
 /// `CSSegmentedControl`, and `CSButton`.
 struct SquadStagingSheet: View {
     @Binding var squadView: SquadViewSnapshot
+    @Binding var selectedWeatherId: String?
+    var atmospherePreferences: [String: String] = [:]
+    var onPersistAtmosphere: ((String, String) -> Void)? = nil
+    var isLowQuality: Bool = false
     let riderWeightKg: Double
     let trainerConnected: Bool
     let hrConnected: Bool
@@ -26,6 +30,18 @@ struct SquadStagingSheet: View {
 
     private var isHost: Bool {
         squadView.selfUserId == squadView.hostUserId
+    }
+
+    private var weatherSpec: WorldWeatherSpec? {
+        SceneWeatherCatalog.spec(forWorldId: squadView.routeId)
+    }
+
+    private var effectiveWeatherId: String? {
+        SceneWeatherCatalog.resolvedOption(
+            forWorldId: squadView.routeId,
+            selectedWeatherId: squadView.sceneAtmosphereId ?? selectedWeatherId,
+            preferences: atmospherePreferences
+        )?.id
     }
 
     var body: some View {
@@ -107,7 +123,7 @@ struct SquadStagingSheet: View {
                 }
                 .padding(.horizontal, 20)
 
-                // Footer Controls: Ride Kind + Hardware Readiness + Launch CTA
+                // Footer Controls: Ride Kind + Weather (multi-weather worlds) + Hardware Readiness + Launch CTA
                 Group {
                     if horizontalSizeClass == .compact {
                         VStack(spacing: 10) {
@@ -115,6 +131,9 @@ struct SquadStagingSheet: View {
                                 rideKindControl
                                 hardwareStatusButton
                                 Spacer(minLength: 0)
+                            }
+                            if let spec = weatherSpec {
+                                stagingWeatherControl(spec: spec)
                             }
                             HStack(spacing: 10) {
                                 leaveRoomButton
@@ -124,6 +143,9 @@ struct SquadStagingSheet: View {
                     } else {
                         HStack(spacing: 12) {
                             rideKindControl
+                            if let spec = weatherSpec {
+                                stagingWeatherControl(spec: spec)
+                            }
                             hardwareStatusButton
                             Spacer()
                             leaveRoomButton
@@ -134,6 +156,31 @@ struct SquadStagingSheet: View {
                 .padding(.horizontal, 20)
                 .padding(.bottom, 18)
             }
+        }
+        .onAppear {
+            if let spec = weatherSpec {
+                let resolved = SceneWeatherCatalog.resolvedOption(
+                    forWorldId: spec.worldId,
+                    selectedWeatherId: squadView.sceneAtmosphereId ?? selectedWeatherId,
+                    preferences: atmospherePreferences
+                )?.id ?? spec.defaultOptionId
+                selectedWeatherId = resolved
+                if squadView.sceneAtmosphereId == nil {
+                    squadView.sceneAtmosphereId = resolved
+                }
+            } else {
+                selectedWeatherId = nil
+                squadView.sceneAtmosphereId = nil
+            }
+        }
+        .onChange(of: squadView.routeId) { _, nextRouteId in
+            let resolved = SceneWeatherCatalog.resolvedOption(
+                forWorldId: nextRouteId,
+                selectedWeatherId: squadView.sceneAtmosphereId,
+                preferences: atmospherePreferences
+            )?.id
+            selectedWeatherId = resolved
+            squadView.sceneAtmosphereId = resolved
         }
         .alert("确认退出 6 席小队房？", isPresented: $showLeaveConfirm) {
             Button("取消", role: .cancel) {}
@@ -162,6 +209,29 @@ struct SquadStagingSheet: View {
             selection: $selectedRideKind,
             style: .workbenchBox
         )
+    }
+
+    @ViewBuilder
+    private func stagingWeatherControl(spec: WorldWeatherSpec) -> some View {
+        if isHost {
+            SceneAtmospherePicker(
+                spec: spec,
+                selectedId: effectiveWeatherId,
+                variant: .compact,
+                isLowQuality: isLowQuality
+            ) { opt in
+                selectedWeatherId = opt.id
+                squadView.sceneAtmosphereId = opt.id
+                onPersistAtmosphere?(spec.worldId, opt.id)
+            }
+        } else {
+            SceneAtmospherePicker(
+                spec: spec,
+                selectedId: effectiveWeatherId,
+                variant: .readonlyBadge,
+                readOnlySuffix: "房主设定"
+            )
+        }
     }
 
     private var hardwareStatusButton: some View {

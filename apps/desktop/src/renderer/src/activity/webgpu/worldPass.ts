@@ -7,7 +7,8 @@ import { prepareWorldOptionalAssets } from '../sceneWorldHooks'
 import { startGpuScene } from '../threeSceneEngine'
 import type { CameraMode } from '../cameraModes'
 import type { SurfaceMaps } from '../sceneSurfaces'
-import type { SceneRoute } from '../routeModel'
+import { mountStudio, studioLoader, winterSun, type StudioContext, type StudioEffect } from './sceneStudio'
+import { sceneryRoute, type SceneRoute } from '../routeModel'
 import { workoutNextStage, type Motion } from '../visualMotionModel'
 import { hiddenRideLandmarks, preparePipelines } from './preparePipelines'
 import { resolveWorldSceneProfile } from '../worldSceneRegistry'
@@ -25,8 +26,12 @@ function createPass(canvas: HTMLCanvasElement, gpu: Device, opts: WebGpuRideOpti
   const { signal, status, mobile } = opts
   const { renderer, restricted, quality } = gpu
   const profile = resolveWorldSceneProfile(opts.route)
+  const enabled = opts.worldDetail ?? !mobile
+  const sunDirection = enabled && !restricted && quality === 'high'
+    ? winterSun(profile.scenery, opts.sayramSeason) : undefined
   const submitted = trackSubmittedFrames(canvas)
   let materials: ReturnType<typeof createWorldMaterials> | undefined
+  let studio: StudioEffect | undefined
   let sizing: ReturnType<typeof watchSize> | undefined
   let compilation: Promise<void> | undefined
   let release: (() => void) | undefined
@@ -34,7 +39,14 @@ function createPass(canvas: HTMLCanvasElement, gpu: Device, opts: WebGpuRideOpti
   let continuous = true
   let draws = 0, triangles = 0
 
-  async function prepare(scene: Scene, camera: PerspectiveCamera, maps: SurfaceMaps, rider: Object3D, glow: Glow) {
+  async function prepare(
+    scene: Scene,
+    camera: PerspectiveCamera,
+    maps: SurfaceMaps,
+    rider: Object3D,
+    glow: Glow,
+    terrain?: StudioContext['terrain']
+  ) {
     signal.throwIfAborted()
     status('正在准备天空、山体和道路…')
     const { hdriUrl = defaultHdriUrl } = opts
@@ -49,6 +61,24 @@ function createPass(canvas: HTMLCanvasElement, gpu: Device, opts: WebGpuRideOpti
         !opts.disableWaterReflection && !restricted, hdr, opts.windParticles !== false)
     } finally {
       hdr?.dispose()
+    }
+    signal.throwIfAborted()
+    const load = studioLoader(profile.scenery, quality, restricted, enabled, !!scene.userData.coastSummer)
+    if (load) {
+      studio = await mountStudio(load, {
+        sunDirection,
+        iceReflection: sunDirection ? materials.iceReflection() : undefined,
+        scene,
+        camera,
+        maps,
+        terrain,
+        signal,
+        region: profile.scenery,
+        route: sceneryRoute(opts.route),
+        wind: opts.windParticles !== false,
+        reflections: !opts.disableWaterReflection,
+        tablet: !!mobile
+      })
     }
     signal.throwIfAborted()
     // 里程裁剪初始会隐藏隧道、村落等地标，预热后还原。不得改变各资产内部的 LOD 可见性。
@@ -70,7 +100,7 @@ function createPass(canvas: HTMLCanvasElement, gpu: Device, opts: WebGpuRideOpti
   }
 
   return {
-    renderer, signal,
+    renderer, signal, sunDirection,
     effectiveEngine: gpu.effectiveEngine,
     capabilities: gpu.capabilities,
     gpuTier: gpu.gpuTier,
@@ -125,6 +155,7 @@ function createPass(canvas: HTMLCanvasElement, gpu: Device, opts: WebGpuRideOpti
       mode: CameraMode, progress: number, peers: number) {
       renderer.info.reset()
       const worldS = !route.closedLoop && route.world ? route.world.toWorld(motion.s) : motion.s
+      studio?.update?.(camera, now * .001, worldS)
       materials!.update(camera, now * .001, worldS)
       renderer.render(scene, camera)
       renderedFrames++
@@ -169,8 +200,15 @@ function createPass(canvas: HTMLCanvasElement, gpu: Device, opts: WebGpuRideOpti
       sizing?.dispose()
       await compilation?.catch(() => {})
       try {
-        materials?.dispose()
-        release?.()
+        try {
+          studio?.dispose?.()
+        } finally {
+          try {
+            materials?.dispose()
+          } finally {
+            release?.()
+          }
+        }
       } finally {
         await gpu.dispose()
       }
@@ -212,6 +250,8 @@ export async function runWorld(canvas: HTMLCanvasElement, opts: WebGpuRideOption
       signal.addEventListener('abort', () => resolve(), { once: true })
       stop = startGpuScene(canvas, {
         ...opts, quality: gpu.quality, workout: opts.workoutDefinition ?? null,
+        gatePlan: opts.gatePlan,
+        gateStep: opts.gateStep,
         exactDistance: false, isExactDistance: opts.exactDistance,
         maxShadowMapSize, hostAppearance: opts.riderAppearance,
         riderPack: opts.riderPack,

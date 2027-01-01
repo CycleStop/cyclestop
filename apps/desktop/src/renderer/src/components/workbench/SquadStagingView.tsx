@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ALPINE_LAKESIDE_ROUTE_IDENTITY,
   MAX_ROOM_MEMBERS,
@@ -153,6 +153,7 @@ export type SquadStagingViewProps = {
   onIntensityChange(next: number): void
   workoutMode: 'ERG' | 'FREE_RIDE'
   onWorkoutModeChange(next: 'ERG' | 'FREE_RIDE'): void
+  weatherSlot?: ReactNode
   onRequestLeave(): void
   onOpenDevicePopover(): void
 }
@@ -179,6 +180,7 @@ export function SquadStagingView({
   onIntensityChange,
   workoutMode,
   onWorkoutModeChange,
+  weatherSlot,
   onRequestLeave,
   onOpenDevicePopover
 }: SquadStagingViewProps) {
@@ -638,6 +640,7 @@ export function SquadStagingView({
 
         {/* My ride setup bar */}
         <div className="wb-staging__setup">
+          {weatherSlot}
           <div className="wb-staging__setup-row">
             <div>
               <div className="wb-param-title">我的本次骑法</div>

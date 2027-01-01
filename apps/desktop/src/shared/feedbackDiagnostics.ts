@@ -38,6 +38,7 @@ export const FEEDBACK_CLIENT_CONTEXT_LIMITS = {
 
 export type FeedbackClientContext = {
   appVersion?: string
+  buildNumber?: string
   platform?: string
   arch?: string
   osRelease?: string

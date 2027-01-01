@@ -2,7 +2,12 @@ import type { PerspectiveCamera, WebGPURenderer } from 'three/webgpu'
 import type { QualityPreset } from '../sceneLandscape'
 import { createDynamicResolutionController, viewportLimits } from './resolution'
 import {
-  applyRendererBackingSize, observeDevicePixelRatioChanges, observeElementWithDevicePixels, resolveCanvasBackingSize
+  applyRendererBackingSize,
+  createCoalescedResizeScheduler,
+  extractDevicePixelBox,
+  observeDevicePixelRatioChanges,
+  observeElementWithDevicePixels,
+  resolveCanvasBackingSize
 } from '../displayScale'
 
 type Sizing = {
@@ -44,6 +49,9 @@ export function watchSize(
       })
     : null
   let appliedDpr: number | undefined
+  let appliedWidth = 0
+  let appliedHeight = 0
+  let lastDevicePixelBox: ReturnType<typeof extractDevicePixelBox> = null
   let lastTargetWidth = Math.max(1, canvas.width || canvas.clientWidth || 1)
   let lastTargetHeight = Math.max(1, canvas.height || canvas.clientHeight || 1)
 
@@ -56,7 +64,7 @@ export function watchSize(
     return { dprCap, maxPixels }
   }
 
-  function resize() {
+  function applyResize() {
     if (opts.signal.aborted) return
     const { dprCap, maxPixels } = computeTargetCaps()
     const targetSize = resolveCanvasBackingSize({
@@ -64,7 +72,8 @@ export function watchSize(
       cssHeight: canvas.clientHeight,
       devicePixelRatio: window.devicePixelRatio,
       dprCap,
-      maxPixels
+      maxPixels,
+      devicePixelBox: lastDevicePixelBox
     })
     if (!targetSize) return
     lastTargetWidth = targetSize.pixelWidth
@@ -79,7 +88,8 @@ export function watchSize(
           cssHeight: canvas.clientHeight,
           devicePixelRatio: window.devicePixelRatio,
           dprCap: scaledDprCap,
-          maxPixels: scaledMaxPixels
+          maxPixels: scaledMaxPixels,
+          devicePixelBox: null
         }) ?? targetSize
       : targetSize
 
@@ -91,10 +101,23 @@ export function watchSize(
         pixelWidth = Math.min(Math.floor(hardCeiling), Math.max(1, Math.floor(size.cssWidth * effectiveDpr)))
         pixelHeight = Math.min(Math.floor(hardCeiling / pixelWidth), Math.max(1, Math.floor(size.cssHeight * effectiveDpr)))
       }
-      if (pixelWidth === canvas.width && pixelHeight === canvas.height && appliedDpr === effectiveDpr) return
-      camera.aspect = pixelWidth / pixelHeight
+      const nextAspect = pixelWidth / pixelHeight
+      if (
+        pixelWidth === canvas.width &&
+        pixelHeight === canvas.height &&
+        appliedWidth === pixelWidth &&
+        appliedHeight === pixelHeight &&
+        appliedDpr !== undefined &&
+        Math.abs(appliedDpr - effectiveDpr) < 1e-4 &&
+        Math.abs(camera.aspect - nextAspect) < 1e-4
+      ) {
+        return
+      }
+      camera.aspect = nextAspect
       camera.updateProjectionMatrix()
       renderer.setDrawingBufferSize((pixelWidth + 0.01) / effectiveDpr, (pixelHeight + 0.01) / effectiveDpr, effectiveDpr)
+      appliedWidth = pixelWidth
+      appliedHeight = pixelHeight
       appliedDpr = effectiveDpr
       Object.assign(canvas.dataset, {
         effectiveDpr: String(effectiveDpr),
@@ -102,26 +125,61 @@ export function watchSize(
         maxPixels: String(maxPixels),
         dynamicScaleActive: String(controller?.isDownscaled ?? false)
       })
-    } else if (size.pixelWidth !== canvas.width || size.pixelHeight !== canvas.height) {
+    } else {
+      const nextAspect = size.pixelWidth / size.pixelHeight
+      if (
+        size.pixelWidth === canvas.width &&
+        size.pixelHeight === canvas.height &&
+        appliedWidth === size.pixelWidth &&
+        appliedHeight === size.pixelHeight &&
+        appliedDpr !== undefined &&
+        Math.abs(appliedDpr - size.effectiveDpr) < 1e-4 &&
+        Math.abs(camera.aspect - nextAspect) < 1e-4
+      ) {
+        return
+      }
       applyRendererBackingSize(renderer, camera, size)
+      appliedWidth = size.pixelWidth
+      appliedHeight = size.pixelHeight
+      appliedDpr = size.effectiveDpr
       Object.assign(canvas.dataset, {
+        effectiveDpr: String(size.effectiveDpr),
+        maxDpr: String(dprCap),
+        maxPixels: String(maxPixels),
         dynamicScaleActive: 'false'
       })
     }
   }
-  resize()
-  const observer = new ResizeObserver(resize)
+  const scheduler = createCoalescedResizeScheduler(applyResize)
+  scheduler.runNow()
+  const observer = new ResizeObserver(entries => {
+    const entry = entries?.[0]
+    lastDevicePixelBox = entry ? extractDevicePixelBox(entry) : null
+    if (mobile) scheduler.runNow()
+    else scheduler.schedule()
+  })
   observeElementWithDevicePixels(observer, canvas)
-  const unbind = observeDevicePixelRatioChanges(resize)
+  const unbind = observeDevicePixelRatioChanges(() => {
+    lastDevicePixelBox = null
+    if (mobile) scheduler.runNow()
+    else scheduler.schedule()
+  })
+  const onAbort = () => scheduler.cancel()
+  opts.signal.addEventListener('abort', onAbort, { once: true })
   return {
-    dispose() { observer.disconnect(); unbind() },
+    dispose() {
+      opts.signal.removeEventListener('abort', onAbort)
+      scheduler.cancel()
+      observer.disconnect()
+      unbind()
+    },
     setTargetFps(fps: number) {
       controller?.setTargetFps(fps)
     },
     setDynamicResolution(enabled: boolean) {
       const wasDownscaled = controller?.isDownscaled ?? false
       controller?.setEnabled(enabled)
-      if (wasDownscaled && !enabled) resize()
+      if (wasDownscaled && !enabled) scheduler.runNow()
     },
     resetDynamicTimers() {
       controller?.resetTimers()
@@ -137,7 +195,7 @@ export function watchSize(
         : opts.quality === 'high' && stepIdx === 1
           ? 'standard'
           : 'low'
-      resize()
+      scheduler.runNow()
     },
     getMetrics(): ViewportBufferMetrics {
       return {

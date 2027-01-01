@@ -26,6 +26,14 @@ import {
   type LaoshanSummerMode,
   type LongjingSpringMode
 } from './activity/worldSceneRegistry'
+import {
+  getSceneChoiceSpec,
+  getWorldAtmosphereSpec,
+  resolveSceneChoiceWireParams,
+  type SayramSeason,
+  type SceneChoiceId
+} from '../../shared/sceneWeather'
+import { saveWorldAtmospherePreference } from './atmospherePreferences'
 import { MinimalBikeComputer } from './activity/MinimalBikeComputer'
 import type {
   GraphicsRuntimeSnapshot,
@@ -66,6 +74,7 @@ export type WorkoutSession = {
   pairedSceneSegment?: CatalogSegment | null
   laoshanSummer?: LaoshanSummerMode
   longjingSpring?: LongjingSpringMode
+  sayramSeason?: SayramSeason
 }
 
 export type ActivitySession =
@@ -78,6 +87,7 @@ export type ActivitySession =
       ftpSource?: FtpSource
       laoshanSummer?: LaoshanSummerMode
       longjingSpring?: LongjingSpringMode
+      sayramSeason?: SayramSeason
     }
 
 type ActivityPageProps = {
@@ -817,6 +827,28 @@ function Execution({ session, telemetryStore, peerStore, squadStartGate, onSquad
   const segmentLive = isSegment && !isPreStartGate ? snapshot.segment_session : null
   const pair = isSegment ? session.pairedSegment : null
   const activeSegment = isSegment ? pair && pair.id === segmentLive?.segment_id ? pair : session.segment : null
+  const [selectedWeather, setSelectedWeather] = useState<SceneChoiceId | null>(
+    () => session.sayramSeason ?? session.laoshanSummer ?? session.longjingSpring ?? null
+  )
+  const activeWeatherWorldId = isSegment
+    ? (activeSegment?.worldBinding?.worldId ?? activeSegment?.id ?? null)
+    : (session.sceneSegment?.worldBinding?.worldId ?? session.sceneSegment?.id ?? null)
+  const activeWeatherSpec = getSceneChoiceSpec(activeWeatherWorldId)
+  const activeAtmosphereSpec = getWorldAtmosphereSpec(activeWeatherWorldId)
+  useEffect(() => {
+    setSelectedWeather(
+      session.sayramSeason ?? session.laoshanSummer ?? session.longjingSpring ?? activeWeatherSpec?.defaultId ?? null
+    )
+  }, [session.sayramSeason, session.laoshanSummer, session.longjingSpring, activeWeatherSpec?.wireKey, activeWeatherSpec?.worldId])
+  const effectiveWeather: SceneChoiceId | null = activeWeatherSpec
+    ? (selectedWeather && activeWeatherSpec.options.some(opt => opt.id === selectedWeather)
+        ? selectedWeather
+        : activeWeatherSpec.defaultId)
+    : null
+  const activeWeatherWire = resolveSceneChoiceWireParams(activeWeatherWorldId, effectiveWeather)
+  const resolvedLaoshanSummer = activeWeatherWire.laoshanSummer ?? session.laoshanSummer
+  const resolvedLongjingSpring = activeWeatherWire.longjingSpring ?? session.longjingSpring
+  const resolvedSayramSeason = activeWeatherWire.sayramSeason ?? session.sayramSeason
   const inactiveSegment = isSegment && pair ? activeSegment === pair ? session.segment : pair : null
   const difficulty = segmentLive?.trainer_difficulty_percent ?? 100
   const riderMeters = isPreStartGate ? 0 : segmentLive?.route_s_meters
@@ -1217,8 +1249,9 @@ function Execution({ session, telemetryStore, peerStore, squadStartGate, onSquad
       ...(activeRiderPack ? { riderPack: activeRiderPack } : {}),
       segment: isSegment ? activeSegment : session.sceneSegment ?? null,
       pairedSegment: isSegment ? inactiveSegment : session.pairedSceneSegment ?? null,
-      laoshanSummer: session.laoshanSummer,
-      longjingSpring: session.longjingSpring,
+      laoshanSummer: resolvedLaoshanSummer,
+      longjingSpring: resolvedLongjingSpring,
+      sayramSeason: resolvedSayramSeason,
       onRuntimeGraphicsUpdate: handleRuntimeGraphicsUpdate,
       onRideRenderSummary: handleRideRenderSummary,
       onReady: onSceneReady,
@@ -1331,6 +1364,38 @@ function Execution({ session, telemetryStore, peerStore, squadStartGate, onSquad
               >{name}</button>)}
             </div>
           </fieldset>
+          {viewMode === '3d' && activeWeatherSpec && (
+            <fieldset className="ride-settings__quality" data-testid="ride-settings-weather-fieldset">
+              <legend>
+                <span>
+                  {activeAtmosphereSpec?.dimensionTitle ??
+                    (activeWeatherSpec.wireKey === 'sayramSeason' ? '场景季节' : '场景天气')}
+                </span>
+              </legend>
+              <div className="ride-settings__preset-grid">
+                {activeWeatherSpec.options.map(opt => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={effectiveWeather === opt.id}
+                    onClick={() => {
+                      setSelectedWeather(opt.id)
+                      const next = saveWorldAtmospherePreference(
+                        activeWeatherWorldId,
+                        opt.id,
+                        preferences?.sceneAtmospherePreferences,
+                        updated => persist({ sceneAtmospherePreferences: updated })
+                      )
+                      void next
+                    }}
+                    data-testid={`ride-settings-weather-opt-${opt.id}`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          )}
           <div className="ride-settings__fps-row">
             <span>帧率显示</span>
             <button

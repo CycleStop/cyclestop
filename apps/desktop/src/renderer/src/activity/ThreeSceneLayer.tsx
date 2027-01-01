@@ -20,6 +20,7 @@ import {
 import { resolveRiderAppearancePreference } from '../../../shared/riderAppearance'
 import { riderPackSelectionKey, type RiderPackSelection } from './cyclist/proceduralRiderAssembler'
 import type { CanonicalSegmentDefinition } from '../../../shared/segmentContracts'
+import type { SayramSeason } from '../../../shared/sceneWeather'
 import { createFramePacer } from '../../../mobile-3d/framePacer'
 import type { ActivityTelemetryStore } from './telemetryStore'
 import type { SquadPeer, SquadPeerStore } from './squadPeerStore'
@@ -96,6 +97,7 @@ export type ThreeSceneLayerProps = {
   laoshanCoastRestore?: boolean
   laoshanSummer?: LaoshanSummerMode | false
   longjingSpring?: LongjingSpringMode | false
+  sayramSeason?: SayramSeason
   longjingSpringDetail?: boolean
   onFallbackTo2D(reason: string): void
   onStats?(stats: SceneStats): void
@@ -409,7 +411,9 @@ export const ThreeSceneLayer = memo(function ThreeSceneLayer(props: ThreeSceneLa
           featureLevel: restricted ? 'compatibility' : 'auto',
           coastRestore: latest.current.laoshanCoastRestore,
           laoshanSummer: latest.current.laoshanSummer,
+          sayramSeason: latest.current.sayramSeason,
           spring: resolveLongjingSpringMode(initialRoute, latest.current.longjingSpring),
+          worldDetail: !props.graphics || ridePlan.basePreset === 'high',
           springDetail: resolveDesktopLongjingSpringDetail({
             hasGraphics: Boolean(props.graphics),
             basePreset: ridePlan.basePreset,
@@ -520,7 +524,10 @@ export const ThreeSceneLayer = memo(function ThreeSceneLayer(props: ThreeSceneLa
     requestedEngine,
     resolvedAutoPreset,
     fallbackRestriction,
-    routeSupportsGpu
+    routeSupportsGpu,
+    props.laoshanSummer,
+    props.longjingSpring,
+    props.sayramSeason
   ])
 
   const canvasKey = JSON.stringify([
@@ -529,7 +536,10 @@ export const ThreeSceneLayer = memo(function ThreeSceneLayer(props: ThreeSceneLa
     sceneKey,
     hdriUrl,
     appearanceKey,
-    riderPackKey
+    riderPackKey,
+    props.laoshanSummer ?? null,
+    props.longjingSpring ?? null,
+    props.sayramSeason ?? null
   ])
 
   // WebGPU 和 WebGL2 不能复用已绑定上下文的画布。骑行相位保留在组件里。

@@ -110,10 +110,63 @@ private struct CockpitCoexistenceFramesKey: PreferenceKey {
 private final class RideTransitionTracker {
     var trackedStepIndex: Int = 0
     var trackedSectorIndex: Int? = nil
+    var gateSessionEpoch: String = UUID().uuidString
+    private var gatePlanSeq: Int = 0
+    private var gateStepSeq: Int = 0
+    private var lastGateRouteKey: String? = nil
+    private var lastGateEffort: Int = 0
+    private var lastGateStepIndex: Int? = nil
+    private var lastGateStepRunning: Bool? = nil
+    private var lastGateStepSentMs: Int64 = 0
 
     func reset() {
         trackedStepIndex = 0
         trackedSectorIndex = nil
+        gateSessionEpoch = UUID().uuidString
+        gatePlanSeq = 0
+        gateStepSeq = 0
+        lastGateRouteKey = nil
+        lastGateEffort = 0
+        lastGateStepIndex = nil
+        lastGateStepRunning = nil
+        lastGateStepSentMs = 0
+    }
+
+    func nextGatePlanSeq() -> Int {
+        gatePlanSeq += 1
+        return gatePlanSeq
+    }
+
+    func shouldSendGatePlan(routeKey: String, effort: Int) -> Bool {
+        if lastGateRouteKey == routeKey && lastGateEffort == effort {
+            return false
+        }
+        lastGateRouteKey = routeKey
+        lastGateEffort = effort
+        return true
+    }
+
+    func shouldSendGateStep(
+        stepIndex: Int,
+        running: Bool,
+        nowMs: Int64
+    ) -> (seq: Int, transitionId: String?, cause: CycleKit3dGateTransitionCause?)? {
+        let stepChanged = lastGateStepIndex != nil && lastGateStepIndex != stepIndex
+        let runningChanged = lastGateStepRunning != nil && lastGateStepRunning != running
+        let dueByCadence = lastGateStepSentMs == 0 || (nowMs - lastGateStepSentMs) >= 180
+        guard stepChanged || runningChanged || dueByCadence else { return nil }
+
+        let prevIndex = lastGateStepIndex
+        lastGateStepIndex = stepIndex
+        lastGateStepRunning = running
+        lastGateStepSentMs = nowMs
+        gateStepSeq += 1
+
+        if stepChanged, let prev = prevIndex {
+            let cause: CycleKit3dGateTransitionCause = stepIndex == prev + 1 ? .advance : .skip
+            return (gateStepSeq, "\(gateSessionEpoch):\(stepIndex):\(gateStepSeq)", cause)
+        }
+        return (gateStepSeq, nil, nil)
     }
 }
 
@@ -162,6 +215,7 @@ struct RideCockpitScreen: View {
     @State private var viewMode: CockpitViewMode
     @State private var qualityTier: Int = RideCockpitQualityPolicy.defaultQualityTier()
     @State private var cameraModeIndex: Int = 0
+    @State private var activeSceneWeatherId: String?
     @State private var isFreeRide: Bool
     @State private var intensityPercent: Int
     @State private var difficultyPercent: Int
@@ -244,6 +298,12 @@ struct RideCockpitScreen: View {
         self.onFinishRide = onFinishRide
 
         let normMode = config.initialControlMode.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        _activeSceneWeatherId = State(
+            initialValue: SceneWeatherCatalog.resolvedWeatherId(
+                forWorldId: config.worldId,
+                selectedWeatherId: config.sceneWeatherId
+            )
+        )
         _isFreeRide = State(initialValue: normMode == "free_ride")
         _intensityPercent = State(initialValue: LaunchPreparationMath.clampIntensityPercent(config.intensityPercent))
         _difficultyPercent = State(initialValue: max(30, min(100, config.trainerDifficultyPercent)))
@@ -392,6 +452,13 @@ struct RideCockpitScreen: View {
                                 showHudToast("已保存「\(nextPreset.labelZh)」，下次骑行生效")
                             }
                         },
+                        weatherSpec: effectiveMode == .standard ? SceneWeatherCatalog.spec(forWorldId: config.worldId) : nil,
+                        selectedWeatherId: activeSceneWeatherId,
+                        onSelectWeather: { nextWeatherId in
+                            activeSceneWeatherId = nextWeatherId
+                            preferences.setAtmosphereId(nextWeatherId, forWorldId: config.worldId)
+                            viewportController.setSceneWeather(nextWeatherId)
+                        },
                         onToggleShowFps: { enabled in
                             var updated = preferences.graphics
                             updated.showFps = enabled
@@ -473,7 +540,7 @@ struct RideCockpitScreen: View {
                         graphics: preferences.graphics,
                         viewportSize: geo.size,
                         displayScale: scale,
-                        sceneWeatherId: config.sceneWeatherId
+                        sceneWeatherId: activeSceneWeatherId
                     )
                 } else {
                     viewportController.setHudBottomInsetFraction(cameraBottomInset)
@@ -558,8 +625,62 @@ struct RideCockpitScreen: View {
 
     private func wireTelemetryHubCallbacks() {
         let useRouteS = config.isSegmentSim
+        if useRouteS, let route = config.route {
+            let plan = CycleKit3dGateProtocolBuilder.buildGatePlan(
+                sessionEpoch: transitionTracker.gateSessionEpoch,
+                seq: transitionTracker.nextGatePlanSeq(),
+                route: route,
+                leg: 0,
+                effort: 1
+            )
+            viewportController.sendGatePlan(plan)
+        }
         telemetryHub.onFastPose = { delta in
             viewportController.sendPose(delta, useRouteS: useRouteS)
+            if useRouteS, let route = config.route {
+                let activeEffort = max(1, delta.lapIndex)
+                let routeKey = delta.activeRouteId ?? route.segmentId
+                if transitionTracker.shouldSendGatePlan(routeKey: routeKey, effort: activeEffort) {
+                    let plan = CycleKit3dGateProtocolBuilder.buildGatePlan(
+                        sessionEpoch: transitionTracker.gateSessionEpoch,
+                        seq: transitionTracker.nextGatePlanSeq(),
+                        route: route,
+                        leg: 0,
+                        effort: activeEffort
+                    )
+                    viewportController.sendGatePlan(plan)
+                }
+            }
+            if !workoutSteps.isEmpty {
+                let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+                let stepIdx = resolveActiveStepIndex(for: delta)
+                let running = !isPaused && delta.activityState.lowercased() == "running"
+                if let event = transitionTracker.shouldSendGateStep(
+                    stepIndex: stepIdx,
+                    running: running,
+                    nowMs: nowMs
+                ) {
+                    let step = workoutSteps[min(stepIdx, workoutSteps.count - 1)]
+                    let remainingS = delta.stepRemainingS ?? max(0.0, Double(step.durationSeconds) - (delta.stepElapsedS ?? 0.0))
+                    if let msg = CycleKit3dGateProtocolBuilder.buildGateStep(
+                        sessionEpoch: transitionTracker.gateSessionEpoch,
+                        seq: event.seq,
+                        poseSeq: max(1, delta.seq),
+                        workoutId: config.workout?.id ?? "workout",
+                        steps: workoutSteps,
+                        stepIndex: stepIdx,
+                        remainingS: remainingS,
+                        running: running,
+                        intensityPercent: intensityPercent,
+                        ageMs: 0,
+                        transitionId: event.transitionId,
+                        transitionRideM: event.transitionId != nil ? max(0, delta.distanceM) : nil,
+                        cause: event.cause
+                    ) {
+                        viewportController.sendGateStep(msg)
+                    }
+                }
+            }
         }
         telemetryHub.onRideTransitionSample = { previous, next in
             handleRideBoundaryTransitions(previous: previous, next: next)
@@ -943,6 +1064,9 @@ private struct CockpitSettingsDrawerBridge: View {
     let riderWeightKg: Double
     let drawerWidth: CGFloat
     let maxHeight: CGFloat
+    let weatherSpec: WorldWeatherSpec?
+    let selectedWeatherId: String?
+    let onSelectWeather: ((String) -> Void)?
     let onSelectPreset: (GraphicsPreset) -> Void
     let onToggleShowFps: (Bool) -> Void
     let onEmergencyRelease: () async -> Bool
@@ -967,6 +1091,9 @@ private struct CockpitSettingsDrawerBridge: View {
             rendererName: viewportController.rendererName,
             drawerWidth: drawerWidth,
             maxHeight: maxHeight,
+            weatherSpec: weatherSpec,
+            selectedWeatherId: selectedWeatherId,
+            onSelectWeather: onSelectWeather,
             onSelectPreset: onSelectPreset,
             onToggleShowFps: onToggleShowFps,
             onEmergencyRelease: onEmergencyRelease,
@@ -1032,6 +1159,9 @@ private struct CockpitLiveHudContainer: View {
     let onCycleCamera: () -> Void
     let onToggleSettingsDrawer: () -> Void
     let onSelectPreset: (GraphicsPreset) -> Void
+    let weatherSpec: WorldWeatherSpec?
+    let selectedWeatherId: String?
+    let onSelectWeather: ((String) -> Void)?
     let onToggleShowFps: (Bool) -> Void
     let onEmergencyRelease: () async -> Bool
     let onFocusEndButton: () -> Void
@@ -1687,6 +1817,9 @@ private struct CockpitLiveHudContainer: View {
             riderWeightKg: config.riderWeightKg,
             drawerWidth: CGFloat(layout.width),
             maxHeight: CGFloat(layout.maxHeight),
+            weatherSpec: weatherSpec,
+            selectedWeatherId: selectedWeatherId,
+            onSelectWeather: onSelectWeather,
             onSelectPreset: onSelectPreset,
             onToggleShowFps: onToggleShowFps,
             onEmergencyRelease: onEmergencyRelease,

@@ -130,8 +130,14 @@ import cn.cyclestop.cyclekit.ui.theme.tabularStyle
 import cn.cyclestop.cyclekit.viewport.DisplayRefreshAndThermalController
 import cn.cyclestop.cyclekit.viewport.CycleKit3dQualityTier
 import cn.cyclestop.cyclekit.viewport.CycleKit3dViewportStats
+import cn.cyclestop.cyclekit.viewport.CycleKit3dGatePlanMessage
+import cn.cyclestop.cyclekit.viewport.CycleKit3dGateProtocolBuilder
+import cn.cyclestop.cyclekit.viewport.CycleKit3dGateStepMessage
 import cn.cyclestop.cyclekit.viewport.CycleKit3dViewportSurface
+import cn.cyclestop.cyclekit.ui.components.AtmosphereVectorIcon
+import cn.cyclestop.cyclekit.viewport.SceneWeatherCatalog
 import cn.cyclestop.cyclekit.viewport.ThermalGuardState
+import cn.cyclestop.cyclekit.viewport.WorldWeatherSpec
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -711,6 +717,7 @@ fun RideCockpitScreen(
     onUpdateGraphics: (GraphicsPreferences) -> Unit = {},
     onRuntimeSnapshotChanged: (GraphicsRuntimeSnapshot) -> Unit = {},
     onRecordRenderSummary: (String) -> Unit = {},
+    onPersistAtmosphere: ((String, String) -> Unit)? = null,
     activeHudPack: HudPackEntry? = null,
     modifier: Modifier = Modifier
 ) {
@@ -855,6 +862,88 @@ fun RideCockpitScreen(
         }
     )
 
+    // Ephemeral session-only scene weather selection (initialised from launch config, never persisted)
+    val activeWeatherWorldId = config.worldId.ifBlank { config.segmentId.orEmpty() }
+    var activeSceneWeatherId by remember(activeWeatherWorldId, config.sceneWeatherId) {
+        mutableStateOf(
+            SceneWeatherCatalog.resolveWeatherIdForWorld(activeWeatherWorldId, config.sceneWeatherId)
+        )
+    }
+
+    // Authoritative gatesV1 plan & step state for 3D Folded Peak four-gate family
+    val gateSessionEpoch = remember(config.worldId, config.route?.segmentId, config.workout?.id) {
+        java.util.UUID.randomUUID().toString()
+    }
+    var gatePlanSeq by remember(gateSessionEpoch) { mutableIntStateOf(0) }
+    val activeGatePlan: CycleKit3dGatePlanMessage? = remember(
+        gateSessionEpoch,
+        metrics.isSimMode,
+        config.route?.segmentId,
+        rideState.activeEffortNumber
+    ) {
+        val route = config.route
+        if (!metrics.isSimMode || route == null) {
+            null
+        } else {
+            gatePlanSeq += 1
+            CycleKit3dGateProtocolBuilder.buildGatePlan(
+                sessionEpoch = gateSessionEpoch,
+                seq = gatePlanSeq,
+                route = route,
+                leg = 0,
+                effort = rideState.activeEffortNumber.coerceAtLeast(1)
+            )
+        }
+    }
+    var gateStepSeq by remember(gateSessionEpoch) { mutableIntStateOf(0) }
+    var lastGateStepIdx by remember(gateSessionEpoch) { mutableStateOf<Int?>(null) }
+    val gateStepTickBucket = (rideState.seq / 4L) // ~5 Hz at 20 Hz telemetry
+    val activeGateStep: CycleKit3dGateStepMessage? = remember(
+        gateSessionEpoch,
+        config.workout?.id,
+        metrics.activeStepIndex,
+        uiState.isPaused,
+        rideState.activityState,
+        uiState.intensityPercent,
+        gateStepTickBucket
+    ) {
+        val workout = config.workout
+        val currentStep = metrics.currentStep
+        if (workout == null || workout.steps.isEmpty() || currentStep == null) {
+            null
+        } else {
+            val stepIdx = metrics.activeStepIndex.coerceIn(0, workout.steps.lastIndex)
+            val prevIdx = lastGateStepIdx
+            val stepChanged = prevIdx != null && prevIdx != stepIdx
+            lastGateStepIdx = stepIdx
+            gateStepSeq += 1
+            val running = !uiState.isPaused && rideState.activityState.equals("running", ignoreCase = true)
+            val remainingS = rideState.stepRemainingS
+                ?: (currentStep.durationSeconds - (rideState.stepElapsedS ?: 0.0)).coerceAtLeast(0.0)
+            val transitionId = if (stepChanged) "$gateSessionEpoch:$stepIdx:$gateStepSeq" else null
+            val cause = if (stepChanged) {
+                if (stepIdx == (prevIdx ?: -2) + 1) "advance" else "skip"
+            } else {
+                null
+            }
+            CycleKit3dGateProtocolBuilder.buildGateStep(
+                sessionEpoch = gateSessionEpoch,
+                seq = gateStepSeq,
+                poseSeq = rideState.seq.coerceAtLeast(1L),
+                workoutId = workout.id,
+                steps = workout.steps,
+                stepIndex = stepIdx,
+                remainingS = remainingS,
+                running = running,
+                intensityPercent = uiState.intensityPercent,
+                ageMs = 0,
+                transitionId = transitionId,
+                transitionRideM = if (stepChanged) rideState.distanceM.coerceAtLeast(0.0) else null,
+                cause = cause
+            )
+        }
+    }
+
     // Root container: 100% edge-to-edge full-bleed (NO safeDrawing on 3D surface — Redline 2)
     Box(
         modifier = modifier
@@ -895,7 +984,9 @@ fun RideCockpitScreen(
                 },
                 onRenderSummary = { summaryJson -> onRecordRenderSummary(summaryJson.toString()) },
                 flushSummaryTrigger = uiState.flushSummaryTrigger,
-                sceneWeatherId = config.sceneWeatherId,
+                sceneWeatherId = activeSceneWeatherId,
+                gatePlan = activeGatePlan,
+                gateStep = activeGateStep,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -1031,6 +1122,13 @@ fun RideCockpitScreen(
             }
 
             if (uiState.settingsOpen) {
+                val drawerWeatherSpec = remember(activeWeatherWorldId, metrics.effectiveMode) {
+                    if (metrics.effectiveMode == RideViewportMode.THREE_D) {
+                        SceneWeatherCatalog.specForWorld(activeWeatherWorldId)
+                    } else {
+                        null
+                    }
+                }
                 InRideSettingsDrawer(
                     graphics = graphics,
                     graphicsRuntime = effectiveLiveRuntime,
@@ -1042,6 +1140,14 @@ fun RideCockpitScreen(
                     rideState = rideState,
                     trainerConnected = metrics.trainerConnected,
                     hrConnected = metrics.hrConnected,
+                    weatherSpec = drawerWeatherSpec,
+                    selectedWeatherId = activeSceneWeatherId,
+                    onSelectWeather = { nextWeatherId ->
+                        activeSceneWeatherId = nextWeatherId
+                        if (!activeWeatherWorldId.isNullOrBlank()) {
+                            onPersistAtmosphere?.invoke(activeWeatherWorldId, nextWeatherId)
+                        }
+                    },
                     onSelectPreset = { preset ->
                         // P1-03: Persist next-ride preset intent without destroying/rebuilding live 3D WebView.
                         val next = GraphicsSettingsResolver.applyPresetSelection(
@@ -2902,6 +3008,9 @@ private fun InRideSettingsDrawer(
     rideState: RideUiSnapshot,
     trainerConnected: Boolean,
     hrConnected: Boolean,
+    weatherSpec: WorldWeatherSpec? = null,
+    selectedWeatherId: String? = null,
+    onSelectWeather: ((String) -> Unit)? = null,
     onSelectPreset: (GraphicsPreset) -> Unit,
     onToggleShowFps: (Boolean) -> Unit,
     onReleaseGraceful: () -> Unit,
@@ -2937,6 +3046,13 @@ private fun InRideSettingsDrawer(
                     graphics = graphics,
                     onSelectPreset = onSelectPreset
                 )
+                if (weatherSpec != null && onSelectWeather != null) {
+                    SettingsWeatherQuickSelector(
+                        spec = weatherSpec,
+                        selectedWeatherId = selectedWeatherId,
+                        onSelectWeather = onSelectWeather
+                    )
+                }
                 SettingsFpsToggleRow(
                     showFps = graphics.showFps,
                     onToggleShowFps = onToggleShowFps
@@ -3007,6 +3123,64 @@ private fun SettingsDrawerHeader(onClose: () -> Unit) {
                 tint = CycleStopCockpitColors.ink,
                 size = 14.dp
             )
+        }
+    }
+}
+
+@Composable
+private fun SettingsWeatherQuickSelector(
+    spec: WorldWeatherSpec,
+    selectedWeatherId: String?,
+    onSelectWeather: (String) -> Unit
+) {
+    if (spec.options.size < 2) return
+    val effectiveId = SceneWeatherCatalog.resolveWeatherIdForWorld(spec.worldId, selectedWeatherId)
+        ?: spec.defaultOptionId
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = spec.dimensionTitleZh,
+            color = CycleStopCockpitColors.muted,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            spec.options.forEach { opt ->
+                val selected = effectiveId == opt.id
+                Surface(
+                    color = if (selected) COCKPIT_GOLD_ACTIVE_BG else Color.White.copy(alpha = 0.05f),
+                    shape = RoundedCornerShape(CycleStopRadii.sm),
+                    border = if (selected) BorderStroke(1.dp, COCKPIT_GOLD_ACTIVE_BORDER) else null,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(CycleStopRadii.sm))
+                        .clickable {
+                            if (!selected) onSelectWeather(opt.id)
+                        }
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    ) {
+                        AtmosphereVectorIcon(
+                            iconId = opt.iconId,
+                            tint = if (selected) CycleStopCockpitColors.gold else CycleStopCockpitColors.muted,
+                            size = 14.dp,
+                        )
+                        Text(
+                            text = opt.labelZh,
+                            color = if (selected) CycleStopCockpitColors.gold else CycleStopCockpitColors.muted,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
         }
     }
 }

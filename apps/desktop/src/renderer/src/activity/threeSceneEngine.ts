@@ -21,7 +21,17 @@ import {
 import * as T from 'three'
 import { liveMetric, type ActivityTelemetryStore } from './telemetryStore'
 import { cyclekitRoute, type SceneRoute } from './routeModel'
-import { archMesh, lanePosition, move, segmentMarkers } from './segmentMarkers'
+import { lanePosition, move } from './segmentMarkers'
+import { createFoldedPeakGateLayer, resolveGateQualityTier } from './foldedPeakGates'
+import {
+  buildSegmentGatePlan,
+  nearestSegmentGateDistanceM,
+  resolveDesktopWorkoutGateStep,
+  WorkoutGateLockSolver,
+  type GatePlanMessage,
+  type GateStepMessage,
+  type WorkoutGateOutput
+} from './gateScheduler'
 import { advanceMotion, initialMotion, turnaroundPose, TURNAROUND_SECONDS, TURNAROUND_MARGIN_METERS, RIDER_LANE_METERS, type Motion, type NextStage } from './visualMotionModel'
 import { disposeObjects, loadCustomCyclistRig, loadCyclistGlb, loadHybridBikeCyclist, proceduralCyclist, type BikeFitProfile, type CyclistPoseOptions } from './cyclistRig'
 import type { RiderPackSelection } from './cyclist/proceduralRiderAssembler'
@@ -38,11 +48,13 @@ import { jietaisiSunDirection, scatterProps, landscape, qualityPresets, sunDirec
 import {
   applyRendererBackingSize,
   computeEffectiveDpr,
+  createCoalescedResizeScheduler,
   extractDevicePixelBox,
   observeDevicePixelRatioChanges,
   observeElementWithDevicePixels,
   resolveCanvasBackingSize,
-  resolveQualityPixelBudget
+  resolveQualityPixelBudget,
+  type CoalescedResizeScheduler
 } from './displayScale'
 import { resolveLaoshanSeasonConfig, resolveRoutePortalLoop, resolveWorldSceneProfile, type PortalLoopSpec } from './worldSceneRegistry'
 
@@ -74,6 +86,8 @@ export type SceneStats = {
 }
 type Options = {
   workout?: import('../../../shared/contracts').WorkoutDefinition | null
+  gatePlan?(): GatePlanMessage | null
+  gateStep?(): GateStepMessage | null
   distanceScenery?: boolean
   pairedRoute?: SceneRoute
   store: Pick<ActivityTelemetryStore,'readLatest'>
@@ -247,10 +261,16 @@ function startSharedScene(canvas: HTMLCanvasElement, opts: Options, gl: T.WebGLR
     candidate.world.direction !== primaryRoute.world.direction ? candidate : null
   const workoutScenery=Boolean((opts.workout || opts.distanceScenery) && !primaryRoute.closedLoop)
   let activeRoute=workoutScenery && pairedRoute && opts.motion.current.scenic?.reversed ? pairedRoute : primaryRoute
-  let id=0, dead=false, previous=0, start=0, frames=0, archKey='', cameraMode:CameraMode|null=null
+  let id=0, dead=false, previous=0, start=0, frames=0, cameraMode:CameraMode|null=null
+  let lastDesktopStepIndex: number | null = null
+  let desktopGateSeq = 0
+  let lastWorkoutGateOutput: WorkoutGateOutput | null = null
+  let gateLayer: ReturnType<typeof createFoldedPeakGateLayer> | undefined
+  const workoutGateSolver = new WorkoutGateLockSolver()
   const windows:number[]=[]
   let observer:ResizeObserver|undefined
   let stopDprObserver:(()=>void)|undefined
+  let resizeScheduler: CoalescedResizeScheduler | undefined
   const q=qualityPresets[opts.quality]
   const sunlight=new T.DirectionalLight(0xffe8be,2.70)
   let proceduralRigActive = false
@@ -266,7 +286,7 @@ function startSharedScene(canvas: HTMLCanvasElement, opts: Options, gl: T.WebGLR
   let cleanupVisibility: (() => void) | undefined
   function dispose() {
     if(dead)return
-    dead=true; proceduralRigActive=false; cancelAnimationFrame(id); observer?.disconnect(); stopDprObserver?.()
+    dead=true; proceduralRigActive=false; cancelAnimationFrame(id); resizeScheduler?.cancel(); observer?.disconnect(); stopDprObserver?.()
     cleanupVisibility?.()
     cleanupVisibility = undefined
     if (deferredPrecompileTimer !== null) {
@@ -282,6 +302,7 @@ function startSharedScene(canvas: HTMLCanvasElement, opts: Options, gl: T.WebGLR
     if (stopped) return
     stopped = true
     peers?.dispose()
+    gateLayer?.dispose()
     sunlight.shadow.dispose(); disposeLandscape?.();disposeObjects(scene,landscapeTextures);gl?.dispose()
     if(gl && opts.forceContextLossOnDispose){
       try {
@@ -354,7 +375,7 @@ function startSharedScene(canvas: HTMLCanvasElement, opts: Options, gl: T.WebGLR
     }
     const lighting=bay?lightBay(scene,renderer,sunlight,'sun'):jietaisi?lightJietaisi(scene,renderer,sunlight):null
     if(lighting)disposeLandscape=()=>{lighting.dispose();cleanup()}
-    const keyDir=lighting?.sun??(jietaisi?jietaisiSunDirection:sunDirection)
+    const keyDir=gpu?.sunDirection??lighting?.sun??(jietaisi?jietaisiSunDirection:sunDirection)
     let propsReady=false
     let updateTea: ((station:number, showPortalExit?: boolean)=>void) | undefined
     const propsLoadedAndScattered=loadNatureProps().then(props=>{
@@ -466,7 +487,7 @@ function startSharedScene(canvas: HTMLCanvasElement, opts: Options, gl: T.WebGLR
     void Promise.all([maps.ready,environmentReady,cyclistReady,propsLoadedAndScattered,pendingSceneAssets]).then(async ()=>{
       if(dead)return
       if (gpu) {
-        await gpu.prepare(scene, camera, maps, rider, portalGlow)
+        await gpu.prepare(scene, camera, maps, rider, portalGlow, terrain)
         if (dead) return
         framesUntilReady = 3
         gpuReady = true
@@ -495,13 +516,12 @@ function startSharedScene(canvas: HTMLCanvasElement, opts: Options, gl: T.WebGLR
     const cockpit=createCockpit(resolvedHostAppearance);camera.add(cockpit.root)
     const portalGlow=createPortalGlowOverlay();camera.add(portalGlow.mesh)
     scene.add(camera)
-    const arch=activeRoute.closedLoop ? archMesh(scene) : undefined
-    const markers=new T.Group();markers.name='Active segment markers'
-    if (laoshanSeason.coastRestore) markers.userData.coastRestore = true
-    scene.add(markers)
-    if(!activeRoute.closedLoop && !workoutScenery)segmentMarkers(markers,activeRoute)
+    const gateTier = resolveGateQualityTier(opts.quality, gpu?.effectiveEngine === 'webgpu_compat')
+    gateLayer = createFoldedPeakGateLayer(scene, gateTier)
+    if (laoshanSeason.coastRestore) gateLayer.root.userData.coastRestore = true
     let lastDevicePixelBox: ReturnType<typeof extractDevicePixelBox> = null
     let lastCssW = 0, lastCssH = 0
+    let appliedGlWidth = 0, appliedGlHeight = 0, appliedGlDpr = 0
     let targetBufferWidth = Math.max(1, canvas.width || canvas.clientWidth || 1)
     let targetBufferHeight = Math.max(1, canvas.height || canvas.clientHeight || 1)
     let glContinuous = true
@@ -511,10 +531,8 @@ function startSharedScene(canvas: HTMLCanvasElement, opts: Options, gl: T.WebGLR
           targetFps: opts.targetFps ?? 60
         })
       : null
-    const resize=(entries?: ResizeObserverEntry[])=>{
+    const resize=()=>{
       if(dead)return
-      const entry=entries?.[0]
-      if(entry) lastDevicePixelBox = extractDevicePixelBox(entry)
       const w=canvas.clientWidth,h=canvas.clientHeight
       if(!w||!h)return
       lastCssW = w
@@ -525,7 +543,7 @@ function startSharedScene(canvas: HTMLCanvasElement, opts: Options, gl: T.WebGLR
         devicePixelRatio: typeof devicePixelRatio === 'number' ? devicePixelRatio : 1,
         dprCap,
         maxPixels: pixelBudget,
-        devicePixelBox: entry ? lastDevicePixelBox : null
+        devicePixelBox: lastDevicePixelBox
       })
       if(!targetBacking)return
       targetBufferWidth = targetBacking.pixelWidth
@@ -541,7 +559,21 @@ function startSharedScene(canvas: HTMLCanvasElement, opts: Options, gl: T.WebGLR
             devicePixelBox: null
           }) ?? targetBacking
         : targetBacking
-      if (gl) applyRendererBackingSize(gl,camera,backing)
+      if (gl) {
+        const nextAspect = backing.pixelWidth / backing.pixelHeight
+        if (
+          backing.pixelWidth === appliedGlWidth &&
+          backing.pixelHeight === appliedGlHeight &&
+          Math.abs(backing.effectiveDpr - appliedGlDpr) < 1e-4 &&
+          Math.abs(camera.aspect - nextAspect) < 1e-4
+        ) {
+          return
+        }
+        applyRendererBackingSize(gl,camera,backing)
+        appliedGlWidth = backing.pixelWidth
+        appliedGlHeight = backing.pixelHeight
+        appliedGlDpr = backing.effectiveDpr
+      }
     }
     if (!gpu) {
       opts.onRuntimeControls?.({
@@ -556,7 +588,7 @@ function startSharedScene(canvas: HTMLCanvasElement, opts: Options, gl: T.WebGLR
         setDynamicResolution: enabled => {
           const wasDownscaled = glDynamic?.isDownscaled ?? false
           glDynamic?.setEnabled(enabled)
-          if (wasDownscaled && !enabled) resize()
+          if (wasDownscaled && !enabled) resizeScheduler ? resizeScheduler.runNow() : resize()
         }
       })
     }
@@ -574,8 +606,15 @@ function startSharedScene(canvas: HTMLCanvasElement, opts: Options, gl: T.WebGLR
     }
     if (gpu) gpu.watchSize(camera)
     else {
-      observer=new ResizeObserver(resize);observeElementWithDevicePixels(observer,canvas);resize()
-      stopDprObserver=observeDevicePixelRatioChanges(()=>{ lastDevicePixelBox=null; resize() })
+      resizeScheduler = createCoalescedResizeScheduler(resize)
+      resizeScheduler.runNow()
+      observer=new ResizeObserver(entries => {
+        const entry = entries?.[0]
+        lastDevicePixelBox = entry ? extractDevicePixelBox(entry) : null
+        resizeScheduler?.schedule()
+      })
+      observeElementWithDevicePixels(observer,canvas)
+      stopDprObserver=observeDevicePixelRatioChanges(()=>{ lastDevicePixelBox=null; resizeScheduler?.schedule() })
     }
     const desired=new T.Vector3(), look=new T.Vector3(), focus=new T.Vector3(), direction=new T.Vector3()
     const ext=context?.getExtension('WEBGL_debug_renderer_info')
@@ -645,8 +684,8 @@ function startSharedScene(canvas: HTMLCanvasElement, opts: Options, gl: T.WebGLR
           const sameRide=before.frame?.sessionId === frame?.sessionId
           activeRoute=nextRoute
           if(!activeRoute.closedLoop)updateMirrorDirection?.(activeRoute.world?.direction ?? 1)
-          disposeObjects(markers);markers.clear()
-          if(!activeRoute.closedLoop && !workoutScenery)segmentMarkers(markers,activeRoute)
+          workoutGateSolver.reset()
+          lastDesktopStepIndex = null
           opts.motion.current=sameRide
             ? { ...initialMotion(TURNAROUND_MARGIN_METERS), crank: before.crank, wheel: before.wheel, rpm: before.rpm, lean: before.lean }
             : initialMotion()
@@ -667,7 +706,7 @@ function startSharedScene(canvas: HTMLCanvasElement, opts: Options, gl: T.WebGLR
         const step=frame?.snapshot.activity?.step
         const before=opts.motion.current
         let motion=advanceMotion(before,frame,ms/1000,activeRoute,
-          activeRoute.closedLoop ? opts.nextStage(step?.index??-1) : undefined,opts.weightKg(),firstFrame || exactDistance)
+          opts.workout || activeRoute.closedLoop ? opts.nextStage(step?.index??-1) : undefined,opts.weightKg(),firstFrame || exactDistance)
         let scenicProgress: number | null = null
         const scenicOpposite = activeRoute === primaryRoute ? pairedRoute : !primaryRoute.closedLoop ? primaryRoute : null
         const scenicEnd = workoutScenery && !activeRoute.closedLoop ? scenicTurnEnd(activeRoute) : null
@@ -855,15 +894,95 @@ function startSharedScene(canvas: HTMLCanvasElement, opts: Options, gl: T.WebGLR
           shadowTarget.addScaledVector(lightUp,Math.floor(y/texel)*texel-y)
         }
         sunlight.position.copy(shadowTarget).addScaledVector(keyDir,jietaisi ? 42 : 28)
-        if(arch && motion.arch){
-          arch.root.visible=true;move(arch.root,activeRoute.sample(motion.arch.routeS))
-          const key=motion.arch.zone?.id.toString() ?? motion.arch.kind
-          if(archKey!==key){
-            archKey=key
-            arch.set(motion.arch.zone ? 'NEXT  Z'+key : key==='free' ? 'FREE RIDE' : 'FINISH',
-              motion.arch.zone?.color ?? (key==='free' ? '#aaf3f1' : '#ffffff'),key==='finish')
+        // Unified Folded Peak 4-gate layer (START / SPLIT / FINISH + WORKOUT light curtain across ALL worlds)
+        const activeGatePlan = opts.gatePlan?.() ?? null
+        const segmentGates =
+          !activeRoute.closedLoop && !workoutScenery
+            ? buildSegmentGatePlan(activeRoute, activeGatePlan)
+            : []
+        const hostGateStep = opts.gateStep?.() ?? null
+        let activeGateStep: GateStepMessage | null = hostGateStep
+        let stepSampleAgeSec = hostGateStep ? Math.max(0, hostGateStep.ageMs / 1000) : motion.frameAge
+        if (!activeGateStep && step) {
+          const activityState = frame?.snapshot.activity?.state
+          const isRunning = activityState === 'running'
+          const desktopPartial = opts.workout
+            ? resolveDesktopWorkoutGateStep(
+                opts.workout,
+                step.index,
+                step.duration_seconds,
+                step.remaining_seconds,
+                frame?.snapshot.activity?.intensity_percent ?? 100
+              )
+            : null
+          let transitionId: string | undefined
+          let cause: GateStepMessage['cause']
+          if (lastDesktopStepIndex !== null && step.index !== lastDesktopStepIndex) {
+            transitionId = `${currSessionId ?? 'desktop'}:${step.index}:${++desktopGateSeq}`
+            cause = step.index === lastDesktopStepIndex + 1 ? 'advance' : 'skip'
           }
-        } else if(arch)arch.root.visible=false
+          lastDesktopStepIndex = step.index
+          if (desktopPartial) {
+            activeGateStep = {
+              v: 1,
+              type: 'gateStep',
+              sessionEpoch: currSessionId ?? 'desktop',
+              seq: ++desktopGateSeq,
+              poseSeq: frame?.snapshot.runtime?.sequence ?? 0,
+              ageMs: Math.round(motion.frameAge * 1000),
+              workoutRevision: `${opts.workout!.id}:${opts.workout!.revision}`,
+              running: isRunning,
+              ...desktopPartial,
+              ...(transitionId ? { transitionId, transitionRideM: motion.virtualDistance ?? motion.s, cause } : {})
+            }
+          } else if (activeRoute.closedLoop) {
+            const fallbackNext = opts.nextStage(step.index)
+            if (fallbackNext !== undefined) {
+              activeGateStep = {
+                v: 1,
+                type: 'gateStep',
+                sessionEpoch: currSessionId ?? 'desktop',
+                seq: ++desktopGateSeq,
+                poseSeq: frame?.snapshot.runtime?.sequence ?? 0,
+                ageMs: Math.round(motion.frameAge * 1000),
+                workoutRevision: frame?.snapshot.activity?.workout_id ?? 'workout',
+                stepOrdinal: step.index,
+                occurrence: 0,
+                durationMs: Math.round(step.duration_seconds * 1000),
+                remainingMs: Math.round(Math.min(step.remaining_seconds, step.duration_seconds) * 1000),
+                running: isRunning,
+                nextKind: fallbackNext === null ? 'end' : fallbackNext.targetRatio === null ? 'free' : 'target',
+                phase: fallbackNext === null ? 'complete' : fallbackNext.targetRatio === null ? 'free' : 'work',
+                targetRatio: fallbackNext === null ? null : fallbackNext.targetRatio,
+                ...(transitionId ? { transitionId, transitionRideM: motion.virtualDistance ?? motion.s, cause } : {})
+              }
+            }
+          }
+        }
+        const workoutGate = activeGateStep
+          ? workoutGateSolver.update({
+              dt: ms / 1000,
+              nowSec: now / 1000,
+              speedMps: motion.v,
+              unwrappedRideM: motion.virtualDistance ?? motion.s,
+              riderS: motion.s,
+              routeLengthM: activeRoute.totalLengthMeters,
+              closedLoop: activeRoute.closedLoop,
+              paused: pausedNow || frame?.snapshot.activity?.state === 'paused',
+              step: activeGateStep,
+              sampleAgeSec: stepSampleAgeSec,
+              nearestSegmentGateDistM: nearestSegmentGateDistanceM(motion.s, segmentGates),
+              reducedMotionOrLow: gateTier === 'low' || gateTier === 'webgpu_compat'
+            })
+          : null
+        lastWorkoutGateOutput = workoutGate
+        gateLayer?.update({
+          route: activeRoute,
+          riderS: motion.s,
+          segmentGates,
+          workoutGate,
+          turnaroundMeters: segment?.turnaround_meters ?? null
+        })
         if(time && opts.windParticles !== false)time.value=now/1000
         const activePortal = resolveRoutePortalLoop(activeRoute)
         if (motion.scenic?.portalWarped) {
@@ -957,8 +1076,8 @@ function startSharedScene(canvas: HTMLCanvasElement, opts: Options, gl: T.WebGLR
             drawCalls: gl?.info.render.calls ?? peakDraws,
             triangles: gl?.info.render.triangles ?? peakTriangles,
             webgl,
-            archDistance: motion.arch?.distance??null,
-            archRemaining: motion.arch && step ? Math.max(0,step.remaining_seconds-motion.frameAge) : null,
+            archDistance: lastWorkoutGateOutput?.visible ? lastWorkoutGateOutput.distanceM : (motion.arch?.distance ?? null),
+            archRemaining: lastWorkoutGateOutput?.visible ? lastWorkoutGateOutput.remainingSec : (motion.arch && step ? Math.max(0,step.remaining_seconds-motion.frameAge) : null),
             effectiveEngine,
             gpuTier,
             targetBufferWidth: effectiveTargetWidth,

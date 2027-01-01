@@ -264,20 +264,15 @@ export async function loadSegmentCatalogWithOpenPacks(options: {
 
   const official = await (options.loadOfficial ?? SegmentCatalogService.load)(options.officialDirectory)
   const officialSegments = official.query()
-  const openPackAuthoritative = options.openPackAuthoritative ?? true
 
-  // Preserve all official world-bound segments (11 worlds / 21 bindings) untouched and non-overridable.
-  // When OpenPacksHostService is authoritative, legacy non-world-bound `csp-synth-*` copies in
-  // `resources/segments/` must NEVER override verified open-pack segments or resurrect deleted/corrupt ones.
-  const keptOfficial = officialSegments.filter(seg => {
-    if (!openPackAuthoritative) return true
-    if (seg.worldBinding) return true
-    return !seg.id.startsWith('csp-synth-')
-  })
+  // Official mode: keep ONLY the 21 official world-bound segments across 11 official worlds,
+  // excluding the two community demo synthetic climbs (`csp-synth-short-climb` / `csp-synth-alpine-hairpins`).
+  const keptOfficial = officialSegments.filter(seg => Boolean(seg.worldBinding) && !seg.id.startsWith('csp-synth-'))
 
   const officialIds = new Set(keptOfficial.map(s => s.id))
   const merged = [...keptOfficial]
   for (const seg of dedupVerifiedOpenPacks) {
+    if (seg.id.startsWith('csp-synth-')) continue
     if (!officialIds.has(seg.id)) {
       officialIds.add(seg.id)
       merged.push(seg)

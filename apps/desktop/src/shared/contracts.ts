@@ -423,6 +423,7 @@ export type Preferences = {
   dismissedUpdateVersion?: string | null
   riderAppearance?: RiderAppearancePreference
   openPackSelections?: OpenPackSelectionState
+  sceneAtmospherePreferences?: Record<string, string>
 }
 export type AthleteFields = {
   powerState: {
@@ -845,6 +846,7 @@ export interface DesktopLocalApi {
   squadJoin(request: SquadJoinRequest): Promise<SquadViewSnapshot>
   squadLeave(): Promise<SquadViewSnapshot>
   squadSetReady(request: SquadSetReadyRequest): Promise<SquadViewSnapshot>
+  squadSetAtmosphere?(request: { sceneAtmosphereId: string | null }): Promise<SquadViewSnapshot>
   squadUpsertPacer(request: SquadPacerUpsertRequest): Promise<SquadViewSnapshot>
   squadKick(request: SquadKickRequest): Promise<SquadViewSnapshot>
   squadStartRide(): Promise<SquadViewSnapshot>

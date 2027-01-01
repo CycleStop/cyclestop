@@ -373,6 +373,14 @@ export function squadSetReady(request: SquadSetReadyRequest): Promise<SquadViewS
   return invokeSquad(desktop.squadSetReady(request))
 }
 
+export function squadSetAtmosphere(sceneAtmosphereId: string | null): Promise<SquadViewSnapshot> {
+  const desktop = typeof window !== 'undefined' ? window.cycleStopDesktop : undefined
+  if (!desktop?.squadSetAtmosphere) {
+    return squadState().catch(() => createIdleSquadViewSnapshot())
+  }
+  return invokeSquad(desktop.squadSetAtmosphere({ sceneAtmosphereId }))
+}
+
 export function squadUpsertPacer(request: SquadPacerUpsertRequest): Promise<SquadViewSnapshot> {
   const desktop = requireSquadDesktopApi()
   if (!desktop.squadUpsertPacer) {

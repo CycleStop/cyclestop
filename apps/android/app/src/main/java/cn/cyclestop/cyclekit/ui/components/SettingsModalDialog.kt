@@ -56,7 +56,10 @@ import cn.cyclestop.cyclekit.packs.SkinPackEntry
 import cn.cyclestop.cyclekit.ride.RideUiSnapshot
 import cn.cyclestop.cyclekit.ui.ColorOsKeepaliveCard
 import cn.cyclestop.cyclekit.ui.formatRiderWeightLabel
+import cn.cyclestop.cyclekit.ui.CycleStopVersionFormat
+import cn.cyclestop.cyclekit.ui.formatCycleStopVersion
 import cn.cyclestop.cyclekit.ui.theme.CycleStopRadii
+import cn.cyclestop.cyclekit.ui.theme.CycleStopTypography
 import cn.cyclestop.cyclekit.ui.theme.CycleStopTheme
 import cn.cyclestop.cyclekit.ui.theme.DefaultRideViewport
 import cn.cyclestop.cyclekit.ui.theme.GraphicsPreferences
@@ -112,6 +115,9 @@ fun SettingsModalDialog(
     defaultViewport: DefaultRideViewport = DefaultRideViewport.THREE_D,
     onSetDefaultViewport: ((DefaultRideViewport) -> Unit)? = null,
     onOpenOflLicense: (() -> Unit)? = null,
+    sceneRoamEnabled: Boolean = false,
+    onSetSceneRoamEnabled: ((Boolean) -> Unit)? = null,
+    onStartSceneRoam: (() -> Unit)? = null,
     debugOriginIsLocal: Boolean = false,
     debugDocumentOrigin: String = "",
     onSelectDebugOriginLocal: (() -> Unit)? = null,
@@ -671,7 +677,71 @@ fun SettingsModalDialog(
 
                         ColorOsKeepaliveCard()
 
+                        if (onSetSceneRoamEnabled != null || (sceneRoamEnabled && onStartSceneRoam != null)) {
+                            HorizontalDivider(color = cs.divider)
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("启用 3D 场景漫游调试入口", color = cs.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            text = "开启后在赛段详情页显示 3D 漫游入口（免连接骑行台，不控阻、不记录）",
+                                            color = cs.ink2,
+                                            fontSize = 11.sp,
+                                        )
+                                    }
+                                    if (onSetSceneRoamEnabled != null) {
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Switch(
+                                            checked = sceneRoamEnabled,
+                                            onCheckedChange = onSetSceneRoamEnabled,
+                                        )
+                                    }
+                                }
+                                if (sceneRoamEnabled && onStartSceneRoam != null) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = if (isRideActive) {
+                                                "骑行进行中暂不可切换漫游"
+                                            } else {
+                                                "快捷进入默认 3D 场景自由巡航与氛围切换"
+                                            },
+                                            color = cs.ink2,
+                                            fontSize = 11.sp,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        OutlinedButton(
+                                            onClick = onStartSceneRoam,
+                                            enabled = !isRideActive,
+                                            shape = RoundedCornerShape(CycleStopRadii.sm),
+                                            modifier = Modifier.heightIn(min = 48.dp),
+                                        ) {
+                                            Text("进入 3D 漫游", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         if (onOpenAboutAndNotices != null) {
+                            val compactVersion = remember {
+                                formatCycleStopVersion(
+                                    version = BuildConfig.VERSION_NAME,
+                                    build = BuildConfig.VERSION_CODE,
+                                    format = CycleStopVersionFormat.COMPACT,
+                                    platform = "Android",
+                                )
+                            }
                             HorizontalDivider(color = cs.divider)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -683,12 +753,27 @@ fun SettingsModalDialog(
                                     Text("关于 CycleStop · 致谢与第三方声明", color = cs.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                     Text("查看四类资产包完整署名、许可协议与 THIRD_PARTY_NOTICES", color = cs.ink2, fontSize = 11.sp)
                                 }
-                                OutlinedButton(
-                                    onClick = onOpenAboutAndNotices,
-                                    shape = RoundedCornerShape(CycleStopRadii.sm),
-                                    modifier = Modifier.heightIn(min = 48.dp),
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    Text("查看致谢", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        text = compactVersion,
+                                        color = cs.ink3,
+                                        style = CycleStopTypography.metricSmall.copy(
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            fontFeatureSettings = "tnum",
+                                        ),
+                                        maxLines = 1,
+                                    )
+                                    OutlinedButton(
+                                        onClick = onOpenAboutAndNotices,
+                                        shape = RoundedCornerShape(CycleStopRadii.sm),
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                    ) {
+                                        Text("查看致谢", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    }
                                 }
                             }
                         }

@@ -110,9 +110,9 @@ actor OfflineCatalogRepository {
                 allowDemoSceneEntryFallback: false
             )
         }
-        let officialRoutes = loadRoutes(forceReload: forceReload)
-        let localScenePacks = scenePacks.filter { $0.source == .local }
-        let localRoutes = openRoutes.filter { $0.packSource == .local }
+        let officialRoutes = loadRoutes(forceReload: forceReload, includeSynthetic: false)
+        let localScenePacks = scenePacks.filter { $0.source == .local && !($0.segmentId?.hasPrefix("csp-synth-") ?? false) }
+        let localRoutes = openRoutes.filter { $0.packSource == .local && !$0.segmentId.hasPrefix("csp-synth-") }
         return SegmentsCatalogModel.groupRoutesByScene(
             officialRoutes + localRoutes,
             scenePacks: localScenePacks,
@@ -180,13 +180,21 @@ actor OfflineCatalogRepository {
     }
 
     func loadRoutes(forceReload: Bool = false, includeSynthetic: Bool = true) -> [CatalogRoute] {
+        let buildMode = PackBuildMode.parse(Bundle.main.infoDictionary?["CycleStopPackMode"] as? String)
+        let allowSynthetic = includeSynthetic && buildMode != .official
         if !forceReload, let cachedRoutes { return cachedRoutes }
 
         let manifest = readManifest()
         var parsed: [CatalogRoute] = []
         for name in manifest.segments {
+            if !allowSynthetic && name.hasPrefix("csp-synth-") {
+                continue
+            }
             if let data = readBundledCatalogData(relativePath: "segments/\(name)"),
-               let route = CatalogJsonParser.parseSegmentRoute(jsonData: data, includeSynthetic: includeSynthetic) {
+               let route = CatalogJsonParser.parseSegmentRoute(jsonData: data, includeSynthetic: allowSynthetic) {
+                if !allowSynthetic && route.segmentId.hasPrefix("csp-synth-") {
+                    continue
+                }
                 parsed.append(route)
             }
         }

@@ -932,6 +932,7 @@ public enum CycleKit3dProtocolBuilder {
         buildNumber: String? = nil,
         laoshanSummer: String? = nil,
         longjingSpring: String? = nil,
+        sayramSeason: String? = nil,
         riderPack: RiderPackRuntimeBinding? = nil
     ) -> String {
         let clampedTier = min(max(resolvedPlan?.qualityTier ?? qualityTier, 1), 3)
@@ -980,6 +981,9 @@ public enum CycleKit3dProtocolBuilder {
         }
         if let longjingSpring, longjingSpring == "clear" || longjingSpring == "after" {
             obj["longjingSpring"] = longjingSpring
+        }
+        if let sayramSeason, sayramSeason == "spring" || sayramSeason == "winter" {
+            obj["sayramSeason"] = sayramSeason
         }
         if let appVersion, !appVersion.isEmpty { obj["appVersion"] = appVersion }
         if let buildNumber, !buildNumber.isEmpty { obj["buildNumber"] = buildNumber }

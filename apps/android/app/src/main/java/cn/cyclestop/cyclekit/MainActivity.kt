@@ -123,6 +123,11 @@ import cn.cyclestop.cyclekit.ui.EmbeddedPlatformUrls
 import cn.cyclestop.cyclekit.ui.CompanionSceneQuickSheet
 import cn.cyclestop.cyclekit.ui.HistoryModalDialog
 import cn.cyclestop.cyclekit.ui.HomeQuickSheetKind
+import cn.cyclestop.cyclekit.ui.SceneRoamScreen
+import cn.cyclestop.cyclekit.ui.SceneRoamSessionConfig
+import cn.cyclestop.cyclekit.ui.theme.GraphicsPreset
+import cn.cyclestop.cyclekit.ui.theme.RenderEnginePreference
+import cn.cyclestop.cyclekit.viewport.SceneWeatherCatalog
 import cn.cyclestop.cyclekit.ui.HomeScreen
 import cn.cyclestop.cyclekit.ui.TodayHomeModel
 import cn.cyclestop.cyclekit.ui.LaunchTarget
@@ -587,6 +592,7 @@ class MainActivity : ComponentActivity() {
             var isStartingRide by remember { mutableStateOf(false) }
             var pendingLaunch by remember { mutableStateOf<PendingLaunchRequest?>(null) }
             var activeRide by remember { mutableStateOf<ActiveRideConfig?>(null) }
+            var activeRoamSession by remember { mutableStateOf<SceneRoamSessionConfig?>(null) }
             var lastKnownRideConfig by remember { mutableStateOf<ActiveRideConfig?>(null) }
             var rideResult by remember { mutableStateOf<RideResultSummary?>(null) }
             var lastRideSceneId by remember { mutableStateOf<String?>(null) }
@@ -1831,7 +1837,39 @@ class MainActivity : ComponentActivity() {
                             onUpdateGraphics = { updated -> preferencesStore.setGraphics(updated) },
                             onRuntimeSnapshotChanged = { snap -> preferencesStore.setGraphicsRuntime(snap) },
                             onRecordRenderSummary = { summaryJson -> preferencesStore.recordRenderSummary(summaryJson) },
+                            onPersistAtmosphere = { worldId, presetId ->
+                                preferencesStore.setSceneAtmospherePreference(worldId, presetId)
+                            },
                             activeHudPack = openPackHostState.activeHud?.entry,
+                        )
+                    }
+
+                    activeRoamSession != null -> {
+                        val roamCfg = activeRoamSession!!
+                        SceneRoamScreen(
+                            config = roamCfg,
+                            thermalController = thermalController,
+                            graphics = preferencesState.graphics,
+                            riderAppearance = preferencesState.riderAppearance,
+                            activeRiderPack = openPackHostState.activeRiderBinding,
+                            atmospherePreferences = preferencesState.sceneAtmospherePreferences,
+                            onPersistAtmosphere = { worldId, presetId ->
+                                preferencesStore.setSceneAtmospherePreference(worldId, presetId)
+                            },
+                            onLaunchSegment = { group, segId ->
+                                activeRoamSession = null
+                                squadJoinOnlyTarget = null
+                                squadError = null
+                                launchBackSource = null
+                                launchTarget = LaunchTarget.Segment(
+                                    sceneGroup = group,
+                                    initialSegmentId = segId,
+                                )
+                            },
+                            onExit = { activeRoamSession = null },
+                            deviceMaxPixels = deviceMaxPixels,
+                            graphicsRuntime = preferencesState.graphicsRuntime,
+                            onRuntimeSnapshotChanged = { snap -> preferencesStore.setGraphicsRuntime(snap) },
                         )
                     }
 
@@ -2252,6 +2290,54 @@ class MainActivity : ComponentActivity() {
                                                     initialSegmentId = segId,
                                                 )
                                             },
+                                            onRoamSegment = if (preferencesState.sceneRoamEnabled) {
+                                                { group, segId ->
+                                                    if (activeRide == null) {
+                                                        val route = group.segments.firstOrNull { it.segmentId == segId }
+                                                            ?: group.defaultSegment
+                                                        persistSceneSelectionIfOpenPack(
+                                                            worldOrSegmentId = route.segmentId,
+                                                            route = route,
+                                                        )
+                                                        showSettingsModal = false
+                                                        launchTarget = null
+                                                        activeHomeQuickSheet = null
+                                                        activeRoamSession = SceneRoamSessionConfig(
+                                                            group = group,
+                                                            route = route,
+                                                            worldId = route.worldId,
+                                                            initialAtmosphereId = SceneWeatherCatalog.resolveWeatherIdForWorld(
+                                                                route.worldId,
+                                                                null,
+                                                                preferencesState.sceneAtmospherePreferences,
+                                                            ),
+                                                        )
+                                                    }
+                                                }
+                                            } else {
+                                                null
+                                            },
+                                            atmospherePreferences = preferencesState.sceneAtmospherePreferences,
+                                            onPersistAtmosphere = { worldId, presetId ->
+                                                preferencesStore.setSceneAtmospherePreference(worldId, presetId)
+                                            },
+                                            isLowQuality = run {
+                                                val autoBase = GraphicsSettingsResolver.defaultAutoPresetForMaxPixels(deviceMaxPixels)
+                                                val activeBase = GraphicsSettingsResolver.activeBasePreset(preferencesState.graphics, autoBase)
+                                                val detail = when (preferencesState.graphics.sceneDetail) {
+                                                    cn.cyclestop.cyclekit.ui.theme.SceneDetailPreference.FOLLOW_PRESET ->
+                                                        GraphicsSettingsResolver.defaultSceneDetail(activeBase)
+                                                    cn.cyclestop.cyclekit.ui.theme.SceneDetailPreference.LOW ->
+                                                        cn.cyclestop.cyclekit.ui.theme.EffectiveSceneDetail.LOW
+                                                    cn.cyclestop.cyclekit.ui.theme.SceneDetailPreference.MEDIUM ->
+                                                        cn.cyclestop.cyclekit.ui.theme.EffectiveSceneDetail.MEDIUM
+                                                    cn.cyclestop.cyclekit.ui.theme.SceneDetailPreference.HIGH ->
+                                                        cn.cyclestop.cyclekit.ui.theme.EffectiveSceneDetail.HIGH
+                                                }
+                                                activeBase != cn.cyclestop.cyclekit.ui.theme.BaseGraphicsPreset.HIGH ||
+                                                    detail != cn.cyclestop.cyclekit.ui.theme.EffectiveSceneDetail.HIGH ||
+                                                    preferencesState.graphics.renderEngine == RenderEnginePreference.WEBGPU_COMPAT
+                                            },
                                             onDetailOverlayChanged = { open ->
                                                 nativeChannelOverlays = if (open) {
                                                     nativeChannelOverlays + (CycleKitChannel.SEGMENTS to true)
@@ -2424,6 +2510,27 @@ class MainActivity : ComponentActivity() {
                         onSquadRequestLogin = { showAccountDialog = true },
                         onSquadLaunchConfigChange = { squadLaunchConfig = it },
                         resolveRouteIdentityOverride = routeIdentityResolver,
+                        atmospherePreferences = preferencesState.sceneAtmospherePreferences,
+                        onPersistAtmosphere = { worldId, presetId ->
+                            preferencesStore.setSceneAtmospherePreference(worldId, presetId)
+                        },
+                        isLowQuality = run {
+                            val autoBase = GraphicsSettingsResolver.defaultAutoPresetForMaxPixels(deviceMaxPixels)
+                            val activeBase = GraphicsSettingsResolver.activeBasePreset(preferencesState.graphics, autoBase)
+                            val detail = when (preferencesState.graphics.sceneDetail) {
+                                cn.cyclestop.cyclekit.ui.theme.SceneDetailPreference.FOLLOW_PRESET ->
+                                    GraphicsSettingsResolver.defaultSceneDetail(activeBase)
+                                cn.cyclestop.cyclekit.ui.theme.SceneDetailPreference.LOW ->
+                                    cn.cyclestop.cyclekit.ui.theme.EffectiveSceneDetail.LOW
+                                cn.cyclestop.cyclekit.ui.theme.SceneDetailPreference.MEDIUM ->
+                                    cn.cyclestop.cyclekit.ui.theme.EffectiveSceneDetail.MEDIUM
+                                cn.cyclestop.cyclekit.ui.theme.SceneDetailPreference.HIGH ->
+                                    cn.cyclestop.cyclekit.ui.theme.EffectiveSceneDetail.HIGH
+                            }
+                            activeBase != cn.cyclestop.cyclekit.ui.theme.BaseGraphicsPreset.HIGH ||
+                                detail != cn.cyclestop.cyclekit.ui.theme.EffectiveSceneDetail.HIGH ||
+                                preferencesState.graphics.renderEngine == RenderEnginePreference.WEBGPU_COMPAT
+                        },
                         backLabel = when (launchBackSource) {
                             HomeQuickSheetKind.SEGMENT_EXPLORE -> "重选赛段"
                             HomeQuickSheetKind.RIDE_AGAIN -> "返回再次重温"
@@ -2735,6 +2842,36 @@ class MainActivity : ComponentActivity() {
                         onOpenOflLicense = {
                             showSettingsModal = false
                             showOflLicenseDialog = true
+                        },
+                        sceneRoamEnabled = preferencesState.sceneRoamEnabled,
+                        onSetSceneRoamEnabled = { preferencesStore.setSceneRoamEnabled(it) },
+                        onStartSceneRoam = if (preferencesState.sceneRoamEnabled) {
+                            sceneGroups.firstOrNull()?.let { defaultGroup ->
+                                {
+                                    if (activeRide == null) {
+                                        val route = defaultGroup.defaultSegment
+                                        persistSceneSelectionIfOpenPack(
+                                            worldOrSegmentId = route.segmentId,
+                                            route = route,
+                                        )
+                                        showSettingsModal = false
+                                        launchTarget = null
+                                        activeHomeQuickSheet = null
+                                        activeRoamSession = SceneRoamSessionConfig(
+                                            group = defaultGroup,
+                                            route = route,
+                                            worldId = route.worldId,
+                                            initialAtmosphereId = SceneWeatherCatalog.resolveWeatherIdForWorld(
+                                                route.worldId,
+                                                null,
+                                                preferencesState.sceneAtmospherePreferences,
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            null
                         },
                         graphics = preferencesState.graphics,
                         graphicsRuntime = preferencesState.graphicsRuntime,

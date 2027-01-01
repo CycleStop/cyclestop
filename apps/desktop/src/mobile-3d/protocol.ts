@@ -25,6 +25,21 @@ import {
   resolveRiderAppearancePreference,
   type RiderAppearancePreference
 } from '../shared/riderAppearance'
+import type {
+  GateNextKind,
+  GatePhase,
+  GatePlanMessage,
+  GateStepMessage,
+  GateTransitionCause
+} from '../renderer/src/activity/gateScheduler'
+
+export type {
+  GateNextKind,
+  GatePhase,
+  GatePlanMessage,
+  GateStepMessage,
+  GateTransitionCause
+}
 
 export const CYCLEKIT_3D_PORT_INIT = 'cyclekit-3d-port-init' as const
 export const DEFAULT_MOBILE_WORLD_ID =
@@ -109,6 +124,7 @@ export type GraphicsWireFields = {
   laoshanCoastRestore?: boolean
   laoshanSummer?: 'sunny' | 'shower' | false
   longjingSpring?: 'clear' | 'after' | false
+  sayramSeason?: 'spring' | 'winter'
   deviceMaxPixels?: number
   restrictionReasons?: RestrictionReason[]
   platform?: 'ipados' | 'android'
@@ -195,15 +211,24 @@ export type SquadPeersMessage = {
   peers: readonly SquadPeerWireLike[]
 }
 
-export type InboundMessage = PoseMessage | ConfigMessage | InitMessage | ControlMessage | SquadPeersMessage
+export type InboundMessage =
+  | PoseMessage
+  | ConfigMessage
+  | InitMessage
+  | ControlMessage
+  | SquadPeersMessage
+  | GatePlanMessage
+  | GateStepMessage
 
 export type BootReadyMessage = {
   type: 'boot_ready'
+  gatesV1?: boolean
 }
 
 export type ReadyMessage = {
   type: 'ready'
   generation?: number
+  gatesV1?: boolean
   worldId: string
   tier: MobileQualityTier
   renderer: string
@@ -323,6 +348,7 @@ export type ResolvedViewportConfig = Readonly<{
   laoshanCoastRestore?: boolean
   laoshanSummer?: 'sunny' | 'shower' | false
   longjingSpring?: 'clear' | 'after' | false
+  sayramSeason?: 'spring' | 'winter'
   hostRestrictionReasons: readonly RestrictionReason[]
   platform: 'ipados' | 'android'
   appVersion: string
@@ -341,6 +367,17 @@ const VALID_SQUAD_PHASES: ReadonlySet<string> = new Set([
   'workout'
 ])
 const VALID_SQUAD_ACTIVITY_STATES: ReadonlySet<string> = new Set(['waiting', 'running', 'paused'])
+const VALID_GATE_NEXT_KINDS: ReadonlySet<string> = new Set(['target', 'free', 'end', 'unknown'])
+const VALID_GATE_PHASES: ReadonlySet<string> = new Set([
+  'warmup',
+  'work',
+  'recovery',
+  'free',
+  'cooldown',
+  'complete',
+  'unknown'
+])
+const VALID_GATE_TRANSITION_CAUSES: ReadonlySet<string> = new Set(['advance', 'skip', 'restore', 'cancel'])
 declare const __CYCLEKIT_MOBILE_3D_PREVIEW__: boolean | undefined
 const PREVIEW_BUILD_ENABLED =
   typeof __CYCLEKIT_MOBILE_3D_PREVIEW__ === 'boolean'
@@ -370,6 +407,10 @@ export function normalizeLaoshanSummer(value: unknown): 'sunny' | 'shower' | fal
   const candidate = value.trim().toLowerCase()
   if (candidate === 'sunny' || candidate === 'shower') return candidate
   return undefined
+}
+
+export function normalizeSayramSeason(value: unknown): 'spring' | 'winter' | undefined {
+  return value === 'spring' || value === 'winter' ? value : undefined
 }
 
 export function normalizeLongjingSpring(value: unknown): 'clear' | 'after' | false | undefined {
@@ -533,6 +574,8 @@ export function resolveViewportConfig(
       patch.laoshanCoastRestore !== undefined ? patch.laoshanCoastRestore : current.laoshanCoastRestore,
     laoshanSummer:
       patch.laoshanSummer !== undefined ? patch.laoshanSummer : current.laoshanSummer,
+    sayramSeason: patch.sayramSeason ?? (patch.worldId && patch.worldId !== current.worldId
+      ? undefined : current.sayramSeason),
     longjingSpring:
       patch.longjingSpring !== undefined ? patch.longjingSpring : current.longjingSpring,
     hostRestrictionReasons: Array.isArray(patch.restrictionReasons)
@@ -666,6 +709,7 @@ export function parseInboundMessage(raw: unknown): InboundMessage | null {
       typeof record.laoshanCoastRestore === 'boolean' ? record.laoshanCoastRestore : undefined
     const laoshanSummer = normalizeLaoshanSummer(record.laoshanSummer)
     const longjingSpring = normalizeLongjingSpring(record.longjingSpring)
+    const sayramSeason = normalizeSayramSeason(record.sayramSeason)
     const restrictionReasons = Array.isArray(record.restrictionReasons)
       ? record.restrictionReasons.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
       : undefined
@@ -696,6 +740,7 @@ export function parseInboundMessage(raw: unknown): InboundMessage | null {
       ...(laoshanCoastRestore !== undefined ? { laoshanCoastRestore } : {}),
       ...(laoshanSummer !== undefined ? { laoshanSummer } : {}),
       ...(longjingSpring !== undefined ? { longjingSpring } : {}),
+      ...(sayramSeason ? { sayramSeason } : {}),
       ...(deviceMaxPixels !== undefined ? { deviceMaxPixels } : {}),
       ...(restrictionReasons !== undefined ? { restrictionReasons } : {}),
       ...(platform !== undefined ? { platform } : {}),
@@ -817,6 +862,140 @@ export function parseInboundMessage(raw: unknown): InboundMessage | null {
       active,
       ...(localSegmentId !== undefined ? { localSegmentId } : {}),
       peers
+    }
+  }
+
+  if (record.type === 'gatePlan') {
+    const v = finiteNumber(record.v)
+    const sessionEpoch = typeof record.sessionEpoch === 'string' && record.sessionEpoch.trim() ? record.sessionEpoch.trim() : null
+    const seq = finiteNumber(record.seq)
+    const routeId = typeof record.routeId === 'string' && record.routeId.trim() ? record.routeId.trim() : null
+    const routeRevision = typeof record.routeRevision === 'string' && record.routeRevision.trim() ? record.routeRevision.trim() : null
+    const leg = finiteNumber(record.leg)
+    const effort = finiteNumber(record.effort)
+    const startM = finiteNumber(record.startM)
+    const endM = finiteNumber(record.endM)
+    if (
+      v !== 1 ||
+      !sessionEpoch ||
+      seq === undefined || !Number.isInteger(seq) || seq < 0 ||
+      !routeId ||
+      !routeRevision ||
+      leg === undefined || !Number.isInteger(leg) || leg < 0 ||
+      effort === undefined || !Number.isInteger(effort) || effort < 1 ||
+      startM === undefined || startM < 0 ||
+      endM === undefined || endM <= startM ||
+      !Array.isArray(record.sectorEndsM)
+    ) {
+      return null
+    }
+    const sectorEndsM: number[] = []
+    let prev = startM
+    for (const rawEnd of record.sectorEndsM) {
+      const n = finiteNumber(rawEnd)
+      if (n === undefined || n <= prev || n > endM + 0.5) return null
+      sectorEndsM.push(n)
+      prev = n
+    }
+    return {
+      v: 1,
+      type: 'gatePlan',
+      sessionEpoch,
+      seq,
+      routeId,
+      routeRevision,
+      leg,
+      effort,
+      startM,
+      endM,
+      sectorEndsM
+    }
+  }
+
+  if (record.type === 'gateStep') {
+    const v = finiteNumber(record.v)
+    const sessionEpoch = typeof record.sessionEpoch === 'string' && record.sessionEpoch.trim() ? record.sessionEpoch.trim() : null
+    const seq = finiteNumber(record.seq)
+    const poseSeq = finiteNumber(record.poseSeq)
+    const ageMs = finiteNumber(record.ageMs)
+    const workoutRevision = typeof record.workoutRevision === 'string' && record.workoutRevision.trim() ? record.workoutRevision.trim() : null
+    const stepOrdinal = finiteNumber(record.stepOrdinal)
+    const occurrence = finiteNumber(record.occurrence)
+    const durationMs = finiteNumber(record.durationMs)
+    const remainingMs = finiteNumber(record.remainingMs)
+    const running = typeof record.running === 'boolean' ? record.running : null
+    const nextKind = typeof record.nextKind === 'string' && VALID_GATE_NEXT_KINDS.has(record.nextKind)
+      ? (record.nextKind as GateNextKind)
+      : null
+    const phase = typeof record.phase === 'string' && VALID_GATE_PHASES.has(record.phase)
+      ? (record.phase as GatePhase)
+      : null
+    const rawTarget = record.targetRatio
+    const targetRatio =
+      rawTarget === null || rawTarget === undefined
+        ? null
+        : finiteNumber(rawTarget)
+    if (
+      v !== 1 ||
+      !sessionEpoch ||
+      seq === undefined || !Number.isInteger(seq) || seq < 0 ||
+      poseSeq === undefined || !Number.isInteger(poseSeq) || poseSeq < 0 ||
+      ageMs === undefined || ageMs < 0 ||
+      !workoutRevision ||
+      stepOrdinal === undefined || !Number.isInteger(stepOrdinal) || stepOrdinal < 0 ||
+      occurrence === undefined || !Number.isInteger(occurrence) || occurrence < 0 ||
+      durationMs === undefined || durationMs < 0 ||
+      remainingMs === undefined || remainingMs < 0 ||
+      running === null ||
+      !nextKind ||
+      !phase ||
+      targetRatio === undefined ||
+      (targetRatio !== null && targetRatio < 0)
+    ) {
+      return null
+    }
+    const rampEndRatio = record.rampEndRatio === undefined || record.rampEndRatio === null
+      ? undefined
+      : finiteNumber(record.rampEndRatio)
+    if (record.rampEndRatio !== undefined && record.rampEndRatio !== null && (rampEndRatio === undefined || rampEndRatio < 0)) {
+      return null
+    }
+    const transitionId = typeof record.transitionId === 'string' && record.transitionId.trim()
+      ? record.transitionId.trim()
+      : undefined
+    const transitionRideM = record.transitionRideM === undefined || record.transitionRideM === null
+      ? undefined
+      : finiteNumber(record.transitionRideM)
+    if (record.transitionRideM !== undefined && record.transitionRideM !== null && (transitionRideM === undefined || transitionRideM < 0)) {
+      return null
+    }
+    const cause = record.cause === undefined || record.cause === null
+      ? undefined
+      : typeof record.cause === 'string' && VALID_GATE_TRANSITION_CAUSES.has(record.cause)
+        ? (record.cause as GateTransitionCause)
+        : null
+    if (cause === null) return null
+
+    return {
+      v: 1,
+      type: 'gateStep',
+      sessionEpoch,
+      seq,
+      poseSeq,
+      ageMs,
+      workoutRevision,
+      stepOrdinal,
+      occurrence,
+      durationMs,
+      remainingMs,
+      running,
+      nextKind,
+      phase,
+      targetRatio,
+      ...(rampEndRatio !== undefined ? { rampEndRatio } : {}),
+      ...(transitionId !== undefined ? { transitionId } : {}),
+      ...(transitionRideM !== undefined ? { transitionRideM } : {}),
+      ...(cause !== undefined ? { cause } : {})
     }
   }
 

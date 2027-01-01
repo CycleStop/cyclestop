@@ -22,6 +22,9 @@ struct InRideSettingsDrawer: View {
     let rendererName: String
     let drawerWidth: CGFloat
     let maxHeight: CGFloat?
+    var weatherSpec: WorldWeatherSpec? = nil
+    var selectedWeatherId: String? = nil
+    var onSelectWeather: ((String) -> Void)? = nil
     let onSelectPreset: (GraphicsPreset) -> Void
     let onToggleShowFps: (Bool) -> Void
     let onEmergencyRelease: () async -> Bool
@@ -220,6 +223,51 @@ struct InRideSettingsDrawer: View {
                                 )
                         }
                         .buttonStyle(CSPressableButtonStyle())
+                    }
+                }
+            }
+
+            // Optional World-Driven Scene Atmosphere Switcher (hidden on single-atmosphere worlds & 2D mode)
+            if let weatherSpec, weatherSpec.options.count >= 2, let onSelectWeather {
+                let effectiveWeatherId = SceneWeatherCatalog.resolvedWeatherId(
+                    forWorldId: weatherSpec.worldId,
+                    selectedWeatherId: selectedWeatherId
+                ) ?? weatherSpec.defaultOptionId
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(weatherSpec.dimensionTitleZh)
+                        .csFont(.ui(11, weight: .semibold))
+                        .foregroundStyle(CycleStopCockpitColors.muted)
+                    HStack(spacing: 4) {
+                        ForEach(weatherSpec.options) { opt in
+                            let selected = effectiveWeatherId == opt.id
+                            Button {
+                                if effectiveWeatherId != opt.id {
+                                    onSelectWeather(opt.id)
+                                }
+                            } label: {
+                                HStack(spacing: 5) {
+                                    AtmosphereVectorIcon(
+                                        iconId: opt.iconId,
+                                        size: 13,
+                                        color: selected ? CockpitVisualTokens.goldActive : CycleStopCockpitColors.muted
+                                    )
+                                    Text(opt.labelZh)
+                                        .csFont(.ui(11.5, weight: .bold))
+                                        .foregroundStyle(selected ? CockpitVisualTokens.goldActive : CycleStopCockpitColors.muted)
+                                        .lineLimit(1)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .frame(minHeight: CSSpacing.minTouchTarget)
+                                .background(selected ? CockpitVisualTokens.goldActiveBg : CockpitVisualTokens.subtleFill)
+                                .clipShape(RoundedRectangle(cornerRadius: CycleStopRadii.sm))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: CycleStopRadii.sm)
+                                        .stroke(selected ? CockpitVisualTokens.goldActiveBorder : Color.clear, lineWidth: 1)
+                                )
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(CSPressableButtonStyle())
+                        }
                     }
                 }
             }

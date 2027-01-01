@@ -6,6 +6,7 @@ object Distribution {
     val pairedSegments = emptyMap<String, String>()
     const val SPRING = "spring"
     const val SUMMER = "summer"
+    const val SEASON = "season"
     const val LOOP = "synthetic-loop"
     const val SECOND_SCENE = "synthetic-alpine-hairpins"
     const val FIRST_SCENE = "synthetic-short-climb"

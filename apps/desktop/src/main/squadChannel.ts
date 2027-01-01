@@ -18,6 +18,7 @@ import {
   type SquadPacerUpsertRequest,
   type SquadPacerWire,
   type SquadRideStartedPayload,
+  type SquadSetAtmosphereRequest,
   type SquadSetReadyRequest,
   type SquadStatePayload,
   type SquadTickPayload
@@ -90,6 +91,7 @@ export interface SquadChannelLike {
   inspect(roomCode: string): Promise<SquadInspectResult>
   join(req: SquadJoinRequest): Promise<SquadJoinedState>
   setReady(req: SquadSetReadyRequest): Promise<void>
+  setAtmosphere?(req: SquadSetAtmosphereRequest): Promise<void>
   upsertPacer(req: SquadPacerUpsertRequest): Promise<void>
   kick(req: SquadKickRequest): Promise<void>
   startRide(): Promise<void>
@@ -321,7 +323,8 @@ export class SquadChannel implements SquadChannelLike {
       routeRevision: req.routeRevision,
       contentHash: req.contentHash,
       trainerReady: Boolean(req.trainerReady),
-      rideKind: req.rideKind ?? 'segment_sim'
+      rideKind: req.rideKind ?? 'segment_sim',
+      ...(req.sceneAtmosphereId ? { sceneAtmosphereId: req.sceneAtmosphereId } : {})
     })
     return response
   }
@@ -351,6 +354,13 @@ export class SquadChannel implements SquadChannelLike {
       ready: req.ready,
       trainerReady: req.trainerReady,
       rideKind: req.rideKind
+    })
+  }
+
+  async setAtmosphere(req: SquadSetAtmosphereRequest): Promise<void> {
+    await this.sendRequest('squad.ack', {
+      type: 'squad.set_atmosphere',
+      sceneAtmosphereId: req.sceneAtmosphereId
     })
   }
 
@@ -640,6 +650,11 @@ export class SquadChannel implements SquadChannelLike {
             typeof parsed.goAtServerMs === 'number' && Number.isFinite(parsed.goAtServerMs)
               ? parsed.goAtServerMs
               : null,
+          ...(typeof parsed.sceneAtmosphereId === 'string' && parsed.sceneAtmosphereId.length > 0
+            ? { sceneAtmosphereId: parsed.sceneAtmosphereId }
+            : parsed.sceneAtmosphereId === null
+              ? { sceneAtmosphereId: null }
+              : {}),
           pacers: normalizePacers(parsed.pacers),
           members: parsed.members as SquadMemberWire[]
         })

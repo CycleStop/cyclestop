@@ -370,7 +370,8 @@ data class SquadCreateRequest(
     val routeRevision: Int,
     val contentHash: String,
     val trainerReady: Boolean = false,
-    val rideKind: SquadRideKind = SquadRideKind.SEGMENT_SIM
+    val rideKind: SquadRideKind = SquadRideKind.SEGMENT_SIM,
+    val sceneAtmosphereId: String? = null,
 )
 
 data class SquadJoinRequest(
@@ -440,6 +441,7 @@ data class SquadViewSnapshot(
     val roomPhase: SquadRoomPhase? = null,
     val hostUserId: String? = null,
     val goAtServerMs: Long? = null,
+    val sceneAtmosphereId: String? = null,
     val pacers: List<SquadPacerWire> = emptyList(),
     val members: List<SquadMemberWire> = emptyList(),
     val lastServerTsMs: Long? = null,

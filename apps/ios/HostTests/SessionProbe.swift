@@ -87,6 +87,11 @@ private final class MockProtocol: URLProtocol, @unchecked Sendable {
         defaults.set(try JSONEncoder().encode([history]), forKey: "cs.pref.localRecords")
         let prefs = CycleKitPreferencesStore(defaults: defaults)
         precondition(prefs.ftpWatts == 268 && prefs.riderWeightKg == 72.5 && prefs.localRecords == [history])
+        precondition(!prefs.sceneRoamEnabled)
+        prefs.sceneRoamEnabled = true
+        precondition(CycleKitPreferencesStore(defaults: defaults).sceneRoamEnabled)
+        prefs.sceneRoamEnabled = false
+        precondition(!CycleKitPreferencesStore(defaults: defaults).sceneRoamEnabled)
         let base = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
         let rides = base.appendingPathComponent("Documents/rides")
         try FileManager.default.createDirectory(at: rides, withIntermediateDirectories: true)

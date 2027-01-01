@@ -118,6 +118,24 @@ struct MainShellView: View {
                     .zIndex(shellStore.sheetStack.zIndex(for: sheetId))
             }
 
+            // MARK: - Fullscreen 3D Scene Roam (Z5)
+
+            if let roamCfg = shellStore.activeRoamSession, shellStore.activeRideSession == nil {
+                SceneRoamScreen(
+                    config: roamCfg,
+                    preferences: preferences,
+                    activeRiderPackBinding: openPackStore.activeRiderPackRuntimeBinding,
+                    onLaunchSegment: { group, segmentId in
+                        shellStore.openLaunchSheet(.segment(group, initialSegmentId: segmentId))
+                    },
+                    onExit: {
+                        shellStore.activeRoamSession = nil
+                    }
+                )
+                .transition(.opacity)
+                .zIndex(92)
+            }
+
             // MARK: - Fullscreen 3D Ride Cockpit (Z5)
 
             if let rideCfg = shellStore.activeRideSession {
@@ -495,6 +513,19 @@ struct MainShellView: View {
                 onOpenAbout: {
                     shellStore.pushSheet(.aboutAcknowledgements)
                 },
+                onStartSceneRoam: {
+                    guard shellStore.activeRideSession == nil,
+                          let defaultGroup = shellStore.sceneGroups.first else { return }
+                    let route = defaultGroup.defaultSegment
+                    let worldId = CycleKit3dProtocolBuilder.canonicalWorldId(for: defaultGroup.sceneId)
+                    shellStore.dismissTopSheetIfMatching(.settingsModal)
+                    shellStore.activeRoamSession = SceneRoamSessionConfig(
+                        group: defaultGroup,
+                        route: route,
+                        worldId: worldId,
+                        initialAtmosphereId: preferences.atmosphereId(forWorldId: worldId)
+                    )
+                },
                 onDismiss: {
                     shellStore.dismissTopSheetIfMatching(.settingsModal)
                 }
@@ -579,6 +610,11 @@ struct MainShellView: View {
                     trainerConnected: shellStore.trainerConnectedName != nil,
                     hrConnected: shellStore.hrConnectedName != nil,
                     isFakeTrainerActive: shellStore.fakeTrainerEnabled,
+                    atmospherePreferences: preferences.sceneAtmospherePreferences,
+                    onPersistAtmosphere: { worldId, presetId in
+                        preferences.setAtmosphereId(presetId, forWorldId: worldId)
+                    },
+                    isLowQuality: preferences.graphics.preset == .low || preferences.graphics.renderEngine == .webgpuCompat,
                     onOpenDevices: {
                         shellStore.openTopSheet(tab: .devices)
                     },
@@ -616,6 +652,12 @@ struct MainShellView: View {
             if shellStore.squadView.isInStagingOrLaunching {
                 SquadStagingSheet(
                     squadView: $shellStore.squadView,
+                    selectedWeatherId: $shellStore.pendingSquadSceneWeatherId,
+                    atmospherePreferences: preferences.sceneAtmospherePreferences,
+                    onPersistAtmosphere: { worldId, presetId in
+                        preferences.setAtmosphereId(presetId, forWorldId: worldId)
+                    },
+                    isLowQuality: preferences.graphics.preset == .low || preferences.graphics.renderEngine == .webgpuCompat,
                     riderWeightKg: preferences.riderWeightKg,
                     trainerConnected: shellStore.trainerConnectedName != nil,
                     hrConnected: shellStore.hrConnectedName != nil,
@@ -810,6 +852,22 @@ struct MainShellView: View {
                     onLaunchSegment: { group, segmentId in
                         shellStore.openLaunchSheet(.segment(group, initialSegmentId: segmentId))
                     },
+                    onRoamSegment: preferences.sceneRoamEnabled ? { group, segmentId in
+                        guard shellStore.activeRideSession == nil else { return }
+                        let route = group.segments.first(where: { $0.segmentId == segmentId }) ?? group.defaultSegment
+                        let worldId = CycleKit3dProtocolBuilder.canonicalWorldId(for: group.sceneId)
+                        shellStore.activeRoamSession = SceneRoamSessionConfig(
+                            group: group,
+                            route: route,
+                            worldId: worldId,
+                            initialAtmosphereId: preferences.atmosphereId(forWorldId: worldId)
+                        )
+                    } : nil,
+                    atmospherePreferences: preferences.sceneAtmospherePreferences,
+                    onPersistAtmosphere: { worldId, presetId in
+                        preferences.setAtmosphereId(presetId, forWorldId: worldId)
+                    },
+                    isLowQuality: preferences.graphics.preset == .low || preferences.graphics.renderEngine == .webgpuCompat,
                     onOpenPulseSheet: { shellStore.openTopSheet(tab: .pulse) },
                     onOpenDevicesSheet: { shellStore.openTopSheet(tab: .devices) },
                     onDetailOverlayChanged: { open in

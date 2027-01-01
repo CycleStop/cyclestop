@@ -102,6 +102,7 @@ type PendingFullScreenEnter = {
 
 export class MinimalWindowController {
   private active = false
+  private transitioning = false
   private layout: MinimalLayout | null = null
   private alwaysOnTop = false
   private immersiveChrome = false
@@ -115,6 +116,10 @@ export class MinimalWindowController {
 
   isActive(): boolean {
     return this.active
+  }
+
+  isMinimalOrTransitioning(): boolean {
+    return this.active || this.transitioning || this.pendingFullScreenEnter !== null
   }
 
   dispose(): void {
@@ -184,22 +189,27 @@ export class MinimalWindowController {
       : workArea.y + workArea.height - size.height - MINIMAL_EDGE_MARGIN
     const next = clampBoundsToWorkArea({ x: rawX, y: rawY, width: size.width, height: size.height }, workArea)
 
-    if (this.host.platform === 'darwin') {
-      this.host.setWindowButtonVisibility?.(false)
-    } else if (this.host.platform === 'win32') {
-      this.host.setTitleBarOverlay?.(windowsTitleBarOverlay('minimal'))
+    this.transitioning = true
+    try {
+      if (this.host.platform === 'darwin') {
+        this.host.setWindowButtonVisibility?.(false)
+      } else if (this.host.platform === 'win32') {
+        this.host.setTitleBarOverlay?.(windowsTitleBarOverlay('minimal'))
+      }
+
+      this.host.setMinimumSize(size.width, size.height)
+      this.host.setContentSize(size.width, size.height)
+      this.host.setPosition(next.x, next.y)
+      this.host.setResizable(false)
+
+      this.active = true
+      this.layout = layout
+      this.alwaysOnTop = alwaysOnTop
+      this.applyPinned(alwaysOnTop)
+      this.host.onModeChanged?.(true)
+    } finally {
+      this.transitioning = false
     }
-
-    this.host.setMinimumSize(size.width, size.height)
-    this.host.setContentSize(size.width, size.height)
-    this.host.setPosition(next.x, next.y)
-    this.host.setResizable(false)
-
-    this.active = true
-    this.layout = layout
-    this.alwaysOnTop = alwaysOnTop
-    this.applyPinned(alwaysOnTop)
-    this.host.onModeChanged?.(true)
   }
 
   private enterOrUpdateMinimal(layout: MinimalLayout, alwaysOnTop: boolean): void {
@@ -248,8 +258,17 @@ export class MinimalWindowController {
 
       if (this.host.isFullScreen()) this.host.setFullScreen(false)
       const maximized = this.host.isMaximized()
-      const savedBounds = maximized ? this.host.getNormalBounds() : this.host.getBounds()
-      if (maximized) this.host.unmaximize()
+      const rawNormal = maximized ? this.host.getNormalBounds() : null
+      const savedBounds =
+        rawNormal && rawNormal.width > 0 && rawNormal.height > 0
+          ? rawNormal
+          : this.host.getBounds()
+      this.transitioning = true
+      try {
+        if (maximized) this.host.unmaximize()
+      } finally {
+        this.transitioning = false
+      }
       this.completeEnterMinimal(layout, alwaysOnTop, { bounds: savedBounds, maximized })
       return
     }
@@ -266,13 +285,18 @@ export class MinimalWindowController {
         width: size.width,
         height: size.height
       }, workArea)
-      this.host.setResizable(true)
-      this.host.setMinimumSize(size.width, size.height)
-      this.host.setContentSize(size.width, size.height)
-      this.host.setPosition(next.x, next.y)
-      this.host.setResizable(false)
-      this.layout = layout
-      layoutChanged = true
+      this.transitioning = true
+      try {
+        this.host.setResizable(true)
+        this.host.setMinimumSize(size.width, size.height)
+        this.host.setContentSize(size.width, size.height)
+        this.host.setPosition(next.x, next.y)
+        this.host.setResizable(false)
+        this.layout = layout
+        layoutChanged = true
+      } finally {
+        this.transitioning = false
+      }
     }
 
     const pinnedChanged = this.alwaysOnTop !== alwaysOnTop
@@ -291,32 +315,37 @@ export class MinimalWindowController {
     const current = this.host.getBounds()
     this.lastMinimalAnchor = { right: current.x + current.width, bottom: current.y + current.height }
 
-    this.host.setAlwaysOnTop(false)
-    if (this.host.platform === 'darwin') {
-      this.host.setVisibleOnAllWorkspaces?.(false, {
-        visibleOnFullScreen: false,
-        skipTransformProcessType: true
-      })
-      this.host.setFullScreenable?.(true)
-    }
-    this.host.setResizable(true)
-    this.host.setMinimumSize(NORMAL_WINDOW_MIN_SIZE.width, NORMAL_WINDOW_MIN_SIZE.height)
+    this.transitioning = true
+    try {
+      this.host.setAlwaysOnTop(false)
+      if (this.host.platform === 'darwin') {
+        this.host.setVisibleOnAllWorkspaces?.(false, {
+          visibleOnFullScreen: false,
+          skipTransformProcessType: true
+        })
+        this.host.setFullScreenable?.(true)
+      }
+      this.host.setResizable(true)
+      this.host.setMinimumSize(NORMAL_WINDOW_MIN_SIZE.width, NORMAL_WINDOW_MIN_SIZE.height)
 
-    const saved = this.savedNormal
-    if (saved) {
-      const workArea = this.host.getWorkArea(saved.bounds)
-      const restored = clampBoundsToWorkArea(saved.bounds, workArea)
-      this.host.setBounds(restored)
-      if (saved.maximized) this.host.maximize()
-    }
+      const saved = this.savedNormal
+      if (saved) {
+        const workArea = this.host.getWorkArea(saved.bounds)
+        const restored = clampBoundsToWorkArea(saved.bounds, workArea)
+        this.host.setBounds(restored)
+        if (saved.maximized) this.host.maximize()
+      }
 
-    this.active = false
-    this.layout = null
-    this.alwaysOnTop = false
-    this.savedNormal = null
-    this.applyStandardChrome(this.immersiveChrome)
-    this.host.show?.()
-    this.host.focus?.()
-    this.host.onModeChanged?.(false)
+      this.active = false
+      this.layout = null
+      this.alwaysOnTop = false
+      this.savedNormal = null
+      this.applyStandardChrome(this.immersiveChrome)
+      this.host.show?.()
+      this.host.focus?.()
+      this.host.onModeChanged?.(false)
+    } finally {
+      this.transitioning = false
+    }
   }
 }

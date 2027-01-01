@@ -10,6 +10,7 @@ import type {
   UpdateDownloadMode
 } from '../../../shared/contracts'
 import type { OpenPacksHostController } from '../openPacks/useOpenPacksHost'
+import { appBuildNumber, formatCycleStopVersion } from '../../../shared/buildIdentity'
 import type { DesktopTheme } from '../styles/theme'
 import { OpenPacksSettingsPanel } from './openPacks/OpenPacksSettingsPanel'
 import { AboutCreditsContent } from './openPacks/AboutCreditsModal'
@@ -341,7 +342,9 @@ export function AppVersionAndUpdatesCard({
 
       <div className="wb-settings-update-summary">
         <div className="wb-settings-update-current">
-          <strong data-testid="settings-current-version">v{state.currentVersion}</strong>
+          <strong className="tnum" data-testid="settings-current-version">
+            {formatCycleStopVersion(state.currentVersion, appBuildNumber, { format: 'compact' })}
+          </strong>
           <span>{state.platformTarget} · {channelLabel(state.channel)}</span>
           <small>上次检查：{formatCheckedAt(state.lastCheckedAt)}</small>
         </div>
@@ -607,9 +610,9 @@ export function SceneDebugPreferences({ account, active, onWalkthrough }: {
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
-  const enabled = account.preferences.sceneDebugEnabled ?? import.meta.env.DEV
+  const enabled = account.preferences.sceneDebugEnabled === true
   return (
-    <section className="wb-settings-card">
+    <section className="wb-settings-card" data-testid="settings-scene-debug-card">
       <div className="wb-settings-card__head">
         <h3>场景与开发者调试</h3>
       </div>
@@ -618,6 +621,7 @@ export function SceneDebugPreferences({ account, active, onWalkthrough }: {
           type="checkbox"
           checked={enabled}
           disabled={busy}
+          data-testid="settings-scene-debug-toggle"
           onChange={async event => {
             const checked = event.currentTarget.checked
             setBusy(true)
@@ -632,7 +636,7 @@ export function SceneDebugPreferences({ account, active, onWalkthrough }: {
       {error && <p className="wb-settings-notice wb-settings-notice--err" role="alert">场景调试偏好未能保存，请重试。</p>}
       {enabled && (
         <div className="wb-settings-form-actions">
-          <button type="button" className="wb-btn-sm" onClick={onWalkthrough} disabled={active}>漫游沿湖公路（alpine-lakeside）</button>
+          <button type="button" className="wb-btn-sm" data-testid="settings-scene-debug-launch" onClick={onWalkthrough} disabled={active}>漫游沿湖公路（alpine-lakeside）</button>
         </div>
       )}
     </section>

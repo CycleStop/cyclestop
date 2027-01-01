@@ -262,6 +262,31 @@ fn is_valid_slug(raw: &str) -> bool {
             .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'-'))
 }
 
+fn is_valid_built_in_author(author: &str) -> bool {
+    if author == "CycleStop" {
+        return true;
+    }
+    let Some(suffix) = author.strip_prefix("CycleStop ") else {
+        return false;
+    };
+    (1..=64).contains(&suffix.len())
+        && !suffix.trim().is_empty()
+        && suffix
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b' ' | b'-' | b'_'))
+}
+
+fn is_valid_built_in_source_id(source_id: &str, route_id: &str, revision: i64) -> bool {
+    let suffix = format!(":{route_id}:r{revision}");
+    let Some(product_key) = source_id.strip_suffix(&suffix) else {
+        return false;
+    };
+    let Some(product_slug) = product_key.strip_prefix("cyclestop-") else {
+        return false;
+    };
+    is_valid_slug(product_slug)
+}
+
 /// Optional bi-directional world corridor binding (`segment.py:121-130`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
@@ -433,9 +458,9 @@ impl SegmentRoute {
             "provenance",
         )?;
         if prov_source == "BUILT_IN" {
-            let expected_source_id = format!("cyclestop-cyclekit:{route_id}:r{revision_i64}");
             require(
-                prov_author == "CycleStop" && prov_source_id == expected_source_id,
+                is_valid_built_in_author(prov_author)
+                    && is_valid_built_in_source_id(prov_source_id, &route_id, revision_i64),
                 "provenance",
             )?;
         }
@@ -2127,9 +2152,134 @@ mod tests {
         }
     }
 
+    #[test]
+    fn built_in_provenance_accepts_community_and_branded_cyclestop_identities() {
+        assert!(is_valid_built_in_author("CycleStop"));
+        assert!(is_valid_built_in_author("CycleStop Studio"));
+        assert!(is_valid_built_in_author("CycleStop Pro-2"));
+        assert!(!is_valid_built_in_author(""));
+        assert!(!is_valid_built_in_author("CycleStop "));
+        assert!(!is_valid_built_in_author("CycleStop/Bad"));
+        assert!(!is_valid_built_in_author("ThirdParty"));
 
+        assert!(is_valid_built_in_source_id(
+            "cyclestop-cyclekit:sample-climb:r1",
+            "sample-climb",
+            1
+        ));
+        assert!(is_valid_built_in_source_id(
+            "cyclestop-studio:sample-climb:r2",
+            "sample-climb",
+            2
+        ));
+        assert!(!is_valid_built_in_source_id(
+            "cyclestop-studio:sample-climb:r1",
+            "sample-climb",
+            2
+        ));
+        assert!(!is_valid_built_in_source_id(
+            "cyclestop-studio:other-climb:r2",
+            "sample-climb",
+            2
+        ));
+        assert!(!is_valid_built_in_source_id(
+            "other-brand:sample-climb:r1",
+            "sample-climb",
+            1
+        ));
+        assert!(!is_valid_built_in_source_id(
+            "cyclestop-:sample-climb:r1",
+            "sample-climb",
+            1
+        ));
+        assert!(!is_valid_built_in_source_id(
+            "cyclestop-BAD:sample-climb:r1",
+            "sample-climb",
+            1
+        ));
+    }
 
+    #[test]
+    fn segment_route_from_json_value_validates_built_in_provenance_and_jcs_hash() {
+        let count = 102usize;
+        let zeros = vec![0.0_f64; count];
+        let xs: Vec<f64> = (0..count).map(|i| (i * 5) as f64).collect();
+        let make_payload = |author: &str, source_id: &str| {
+            let mut body = serde_json::json!({
+                "schemaVersion": 2,
+                "id": "sample-climb",
+                "revision": 2,
+                "name": "Sample Climb",
+                "nameSortKey": "sample-climb",
+                "region": "Test Region",
+                "description": "Synthetic regression test route",
+                "biomeTheme": "alpine",
+                "provenance": {
+                    "source": "BUILT_IN",
+                    "author": author,
+                    "sourceId": source_id
+                },
+                "geoAnchor": {
+                    "originLatDeg": 0.0,
+                    "originLonDeg": 0.0,
+                    "originAltitudeMeters": 100.0,
+                    "hasRealGeoPath": false
+                },
+                "metrics": {
+                    "distanceMeters": 5,
+                    "totalAscentMeters": 0,
+                    "totalDescentMeters": 0,
+                    "avgGradePercent": 0.0,
+                    "maxGradePercent": 0.0,
+                    "climbCategory": "ROLLING",
+                    "catalogRank": 1
+                },
+                "trackBounds": {
+                    "segmentStartMeters": 200,
+                    "segmentEndMeters": 205,
+                    "totalTrackMeters": 505
+                },
+                "profileGrid": {
+                    "stepMeters": 5,
+                    "pointCount": count,
+                    "xMeters": xs,
+                    "yAltitudeMeters": zeros,
+                    "zMeters": zeros,
+                    "gradePercent": zeros,
+                    "curvature": zeros
+                },
+                "sectors": [{
+                    "id": "sec-1",
+                    "index": 0,
+                    "name": "Main",
+                    "startMeters": 200,
+                    "endMeters": 205,
+                    "distanceMeters": 5,
+                    "elevationGainMeters": 0,
+                    "avgGradePercent": 0.0,
+                    "maxGradePercent": 0.0
+                }]
+            });
+            let digest = canonical_content_hash(&body).expect("canonical_content_hash");
+            body.as_object_mut()
+                .expect("object")
+                .insert("contentHash".to_string(), serde_json::json!(digest));
+            body
+        };
 
+        let community = make_payload("CycleStop", "cyclestop-cyclekit:sample-climb:r2");
+        assert!(SegmentRoute::from_json_value(&community).is_ok());
 
+        let branded = make_payload("CycleStop Studio", "cyclestop-studio:sample-climb:r2");
+        assert!(SegmentRoute::from_json_value(&branded).is_ok());
 
+        let bad_author = make_payload("ThirdParty", "cyclestop-studio:sample-climb:r2");
+        assert!(SegmentRoute::from_json_value(&bad_author).is_err());
+
+        let bad_source = make_payload("CycleStop Studio", "thirdparty:sample-climb:r2");
+        assert!(SegmentRoute::from_json_value(&bad_source).is_err());
+
+        let wrong_rev = make_payload("CycleStop Studio", "cyclestop-studio:sample-climb:r1");
+        assert!(SegmentRoute::from_json_value(&wrong_rev).is_err());
+    }
 }

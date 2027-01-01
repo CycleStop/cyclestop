@@ -89,11 +89,15 @@ import cn.cyclestop.cyclekit.catalog.SceneGroup
 import cn.cyclestop.cyclekit.packs.PackSelectionKey
 import cn.cyclestop.cyclekit.packs.PackSource
 import cn.cyclestop.cyclekit.packs.PackType
+import cn.cyclestop.cyclekit.ui.components.AtmosphereVectorIcon
 import cn.cyclestop.cyclekit.ui.components.DesignV2AssetImage
 import cn.cyclestop.cyclekit.ui.components.MedalsWallEntryPill
 import cn.cyclestop.cyclekit.ui.components.MiniElevationProfileCanvas
 import cn.cyclestop.cyclekit.ui.components.PackAttributionDetailBlock
 import cn.cyclestop.cyclekit.ui.components.PackCardAuthorLine
+import cn.cyclestop.cyclekit.ui.components.SceneAtmospherePicker
+import cn.cyclestop.cyclekit.ui.components.SceneAtmospherePickerVariant
+import cn.cyclestop.cyclekit.ui.components.SceneAtmosphereTonePalette
 import cn.cyclestop.cyclekit.ui.components.SceneScrubSample
 import cn.cyclestop.cyclekit.ui.components.SceneTelemetryCanvas
 import cn.cyclestop.cyclekit.ui.components.SceneVisualRegistry
@@ -103,6 +107,7 @@ import cn.cyclestop.cyclekit.ui.theme.CycleStopRadii
 import cn.cyclestop.cyclekit.ui.theme.CycleStopTheme
 import cn.cyclestop.cyclekit.ui.theme.CycleStopTypography
 import cn.cyclestop.cyclekit.ui.theme.tabularStyle
+import cn.cyclestop.cyclekit.viewport.SceneWeatherCatalog
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.PI
@@ -257,6 +262,10 @@ fun SegmentsScreen(
     onConsumeExternalFocusScene: () -> Unit = {},
     onOpenMedalsWall: () -> Unit,
     onLaunchSegment: (SceneGroup, String) -> Unit,
+    onRoamSegment: ((SceneGroup, String) -> Unit)? = null,
+    atmospherePreferences: Map<String, String> = emptyMap(),
+    onPersistAtmosphere: ((String, String) -> Unit)? = null,
+    isLowQuality: Boolean = false,
     onDetailOverlayChanged: (Boolean) -> Unit = {},
     onOpenExternalUrl: ((String) -> Unit)? = null,
     activeSceneSelection: PackSelectionKey? = null,
@@ -519,6 +528,12 @@ fun SegmentsScreen(
                         }
                         onLaunchSegment(detailGroup, segId)
                     },
+                    onRoamSegment = onRoamSegment?.let { roam ->
+                        { segId -> roam(detailGroup, segId) }
+                    },
+                    atmospherePreferences = atmospherePreferences,
+                    onPersistAtmosphere = onPersistAtmosphere,
+                    isLowQuality = isLowQuality,
                     onOpenExternalUrl = onOpenExternalUrl,
                 )
             } else if (filteredGroups.isEmpty()) {
@@ -536,6 +551,8 @@ fun SegmentsScreen(
                 SegmentSpatialArcGallery(
                     groups = filteredGroups,
                     earnedSceneIds = earnedSceneIds,
+                    atmospherePreferences = atmospherePreferences,
+                    onPersistAtmosphere = onPersistAtmosphere,
                     onOpenDetail = { group -> activeDetailSceneId = group.sceneId },
                     onSnapToPage = { pagerScroll -> scope.launch { pagerScroll() } },
                 )
@@ -643,7 +660,10 @@ private fun SegmentChronometerBackdrop(
 private fun SegmentSpatialArcGallery(
     groups: List<SceneGroup>,
     earnedSceneIds: Set<String>,
+    atmospherePreferences: Map<String, String> = emptyMap(),
+    onPersistAtmosphere: ((String, String) -> Unit)? = null,
     onOpenDetail: (SceneGroup) -> Unit,
+    onRoamScene: ((SceneGroup) -> Unit)? = null,
     onSnapToPage: (suspend () -> Unit) -> Unit,
 ) {
     val cs = CycleStopTheme.colors
@@ -760,21 +780,56 @@ private fun SegmentSpatialArcGallery(
                                         ),
                                 )
 
-                                // Top-left FREE / route count pill
-                                Surface(
-                                    color = if (group.isFree) cs.red else Color(0xC20E1420),
-                                    shape = RoundedCornerShape(CycleStopRadii.pill),
+                                // Top-left FREE / route count pill + optional multi-atmosphere pure-vector discovery pill
+                                Row(
                                     modifier = Modifier
                                         .align(Alignment.TopStart)
                                         .padding(12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text(
-                                        text = if (group.isFree) "FREE · 永久免费" else "${group.segments.size} 条路线 · ${group.climbCategoryLabel}",
-                                        color = Color.White,
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-                                    )
+                                    Surface(
+                                        color = if (group.isFree) cs.red else Color(0xC20E1420),
+                                        shape = RoundedCornerShape(CycleStopRadii.pill),
+                                    ) {
+                                        Text(
+                                            text = if (group.isFree) "FREE · 永久免费" else "${group.segments.size} 条路线 · ${group.climbCategoryLabel}",
+                                            color = Color.White,
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                                        )
+                                    }
+                                    val wSpec = SceneWeatherCatalog.specForWorld(group.defaultSegment.worldId)
+                                    if (wSpec != null && wSpec.options.size >= 2) {
+                                        val highlightOpt = wSpec.options.firstOrNull { it.id == wSpec.highlightOptionId }
+                                            ?: wSpec.options.first()
+                                        Surface(
+                                            color = Color(0xBD0F1218),
+                                            shape = RoundedCornerShape(CycleStopRadii.pill),
+                                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+                                            modifier = Modifier.height(22.dp),
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 8.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                AtmosphereVectorIcon(
+                                                    iconId = highlightOpt.iconId,
+                                                    tint = Color.White,
+                                                    size = 11.dp,
+                                                )
+                                                Text(
+                                                    text = wSpec.l1BadgeSummaryZh,
+                                                    color = Color.White,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
 
                                 // Top-right 44dp Metallic Medal Preview (official curated worlds only)
@@ -1005,6 +1060,47 @@ private fun SegmentSpatialArcGallery(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
+                                    val dockSpec = SceneWeatherCatalog.specForWorld(activeGroup.defaultSegment.worldId)
+                                    val dockOpt = SceneWeatherCatalog.resolveOptionForWorld(
+                                        activeGroup.defaultSegment.worldId,
+                                        preferences = atmospherePreferences,
+                                    )
+                                    if (dockSpec != null && dockSpec.options.size >= 2 && dockOpt != null) {
+                                        val hasSaved = atmospherePreferences.containsKey(dockSpec.worldId)
+                                        val targetOpt = if (hasSaved) {
+                                            dockOpt
+                                        } else {
+                                            dockSpec.options.firstOrNull { it.id == dockSpec.highlightOptionId } ?: dockOpt
+                                        }
+                                        val tone = SceneAtmosphereTonePalette.accentColor(targetOpt.accentTone, isDark = cs.isDark)
+                                        Surface(
+                                            color = cs.subtle,
+                                            shape = RoundedCornerShape(CycleStopRadii.pill),
+                                            border = BorderStroke(1.dp, tone.copy(alpha = 0.34f)),
+                                            modifier = Modifier
+                                                .height(22.dp)
+                                                .clip(RoundedCornerShape(CycleStopRadii.pill))
+                                                .clickable {
+                                                    onPersistAtmosphere?.invoke(dockSpec.worldId, targetOpt.id)
+                                                    onOpenDetail(activeGroup)
+                                                },
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 8.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                AtmosphereVectorIcon(iconId = targetOpt.iconId, tint = tone, size = 11.dp)
+                                                Text(
+                                                    text = if (hasSaved) "上次：${dockOpt.labelZh}" else "${targetOpt.labelZh} · ${dockSpec.options.size} 种",
+                                                    color = tone,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                )
+                                            }
+                                        }
+                                    }
                                     Text(
                                         text = "· ${activeGroup.region}",
                                         color = cs.ink3,
@@ -1021,16 +1117,48 @@ private fun SegmentSpatialArcGallery(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            Button(
-                                onClick = { onOpenDetail(activeGroup) },
-                                colors = ButtonDefaults.buttonColors(containerColor = cs.red, contentColor = cs.redInk),
-                                shape = RoundedCornerShape(CycleStopRadii.md),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
-                                modifier = Modifier.heightIn(min = 42.dp),
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text("赛段详情", fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold)
-                                Spacer(modifier = Modifier.width(4.dp))
-                                WorkbenchIcon(WorkbenchIcons.ArrowRight, tint = cs.redInk, size = 14.dp)
+                                if (onRoamScene != null) {
+                                    Surface(
+                                        color = cs.card,
+                                        shape = RoundedCornerShape(CycleStopRadii.md),
+                                        border = BorderStroke(1.dp, cs.borderStrong),
+                                        modifier = Modifier
+                                            .heightIn(min = 42.dp)
+                                            .clip(RoundedCornerShape(CycleStopRadii.md))
+                                            .clickable { onRoamScene(activeGroup) },
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            WorkbenchIcon(WorkbenchIcons.Sparkles, tint = cs.ink, size = 14.dp)
+                                            Text(
+                                                text = "3D 漫游",
+                                                color = cs.ink,
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                            )
+                                        }
+                                    }
+                                }
+                                Button(
+                                    onClick = { onOpenDetail(activeGroup) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = cs.red, contentColor = cs.redInk),
+                                    shape = RoundedCornerShape(CycleStopRadii.md),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
+                                    modifier = Modifier.heightIn(min = 42.dp),
+                                ) {
+                                    Text("赛段详情", fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    WorkbenchIcon(WorkbenchIcons.ArrowRight, tint = cs.redInk, size = 14.dp)
+                                }
                             }
                         }
 
@@ -1114,6 +1242,10 @@ private fun SegmentLayer2DetailStage(
     onPrevWorld: () -> Unit,
     onNextWorld: () -> Unit,
     onLaunchSegment: (String) -> Unit,
+    onRoamSegment: ((String) -> Unit)? = null,
+    atmospherePreferences: Map<String, String> = emptyMap(),
+    onPersistAtmosphere: ((String, String) -> Unit)? = null,
+    isLowQuality: Boolean = false,
     onOpenExternalUrl: ((String) -> Unit)? = null,
 ) {
     val cs = CycleStopTheme.colors
@@ -1122,6 +1254,16 @@ private fun SegmentLayer2DetailStage(
     val activeRoute: CatalogRoute = remember(group, selectedSegmentId) {
         group.segments.firstOrNull { it.segmentId == selectedSegmentId } ?: group.defaultSegment
     }
+    val detailAtmoSpec = remember(activeRoute.worldId, group.sceneId) {
+        SceneWeatherCatalog.specForWorld(activeRoute.worldId) ?: SceneWeatherCatalog.specForWorld(group.sceneId)
+    }
+    val detailAtmoOption = remember(detailAtmoSpec, atmospherePreferences) {
+        SceneWeatherCatalog.resolveOptionForWorld(
+            detailAtmoSpec?.worldId,
+            preferences = atmospherePreferences,
+        )
+    }
+    val hasMultiAtmosphere = detailAtmoSpec != null && detailAtmoSpec.options.size >= 2
     var liveScrub by remember(activeRoute.segmentId) { mutableStateOf<SceneScrubSample?>(null) }
 
     val badge = SceneVisualRegistry.resolvePackAwareSceneBadge(group)
@@ -1151,21 +1293,21 @@ private fun SegmentLayer2DetailStage(
             .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // LEFT COLUMN: World Poster with overlaid `← 赛段广场` & `< >` world switcher + Stacked `赛段抽卡槽`
+        // LEFT COLUMN: World Poster (`128dp` on multi-atmosphere for 960x640dp zero-clip) + SceneAtmospherePicker + Stacked `赛段抽卡槽`
         Column(
             modifier = Modifier
-                .width(268.dp)
+                .width(276.dp)
                 .fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // Hero Poster with Overlaid Controls
+            // Hero Poster with Overlaid Controls + 240ms Mood Veil
             Surface(
                 color = cs.anchor,
                 shape = RoundedCornerShape(CycleStopRadii.lg),
                 border = BorderStroke(1.dp, cs.border),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(148.dp),
+                    .height(if (hasMultiAtmosphere) 128.dp else 148.dp),
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     DesignV2AssetImage(
@@ -1176,6 +1318,13 @@ private fun SegmentLayer2DetailStage(
                         isLocalFile = group.previewIsLocalFile,
                         modifier = Modifier.fillMaxSize(),
                     )
+                    if (hasMultiAtmosphere && detailAtmoOption != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(SceneAtmosphereTonePalette.posterMoodVeil(detailAtmoOption)),
+                        )
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -1248,7 +1397,7 @@ private fun SegmentLayer2DetailStage(
                         }
                     }
 
-                    // Bottom Poster Title + Region + World Index
+                    // Bottom Poster Title + Atmosphere Caption / Region
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
@@ -1259,16 +1408,45 @@ private fun SegmentLayer2DetailStage(
                         Text(
                             text = group.fullName,
                             color = Color.White,
-                            fontSize = 16.sp,
+                            fontSize = 15.5.sp,
                             fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "${group.region} · ${group.biome} · ${worldIndex + 1}/$worldCount",
-                            color = Color.White.copy(alpha = 0.80f),
+                            text = if (hasMultiAtmosphere && !detailAtmoOption?.captionZh.isNullOrBlank()) {
+                                detailAtmoOption!!.captionZh
+                            } else {
+                                "${group.region} · ${group.biome} · ${worldIndex + 1}/$worldCount"
+                            },
+                            color = Color.White.copy(alpha = 0.82f),
                             fontSize = 10.5.sp,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+
+            // Unique Reusable SceneAtmospherePicker (0dp height on single-atmosphere worlds)
+            if (hasMultiAtmosphere) {
+                val spec = detailAtmoSpec!!
+                Surface(
+                    color = cs.card,
+                    shape = RoundedCornerShape(CycleStopRadii.md),
+                    border = BorderStroke(1.dp, cs.borderStrong),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Box(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                        SceneAtmospherePicker(
+                            spec = spec,
+                            selectedId = detailAtmoOption?.id,
+                            variant = SceneAtmospherePickerVariant.COMPACT,
+                            isLowQuality = isLowQuality,
+                            showMemoryHint = true,
+                            onSelect = { opt ->
+                                onPersistAtmosphere?.invoke(spec.worldId, opt.id)
+                            },
                         )
                     }
                 }
@@ -1434,6 +1612,13 @@ private fun SegmentLayer2DetailStage(
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                        if (hasMultiAtmosphere) {
+                            SceneAtmospherePicker(
+                                spec = detailAtmoSpec!!,
+                                selectedId = detailAtmoOption?.id,
+                                variant = SceneAtmospherePickerVariant.READONLY_BADGE,
                             )
                         }
                         Text(
@@ -1630,7 +1815,7 @@ private fun SegmentLayer2DetailStage(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.weight(1f),
                     ) {
@@ -1656,18 +1841,50 @@ private fun SegmentLayer2DetailStage(
                         )
                     }
 
-                    Button(
-                        onClick = { onLaunchSegment(activeRoute.segmentId) },
-                        colors = ButtonDefaults.buttonColors(containerColor = cs.red, contentColor = cs.redInk),
-                        shape = RoundedCornerShape(CycleStopRadii.md),
-                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 11.dp),
-                        modifier = Modifier.heightIn(min = 46.dp),
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        WorkbenchIcon(WorkbenchIcons.Play, tint = cs.redInk, size = 15.dp)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("发车准备", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-                        Spacer(modifier = Modifier.width(4.dp))
-                        WorkbenchIcon(WorkbenchIcons.ArrowRight, tint = cs.redInk, size = 14.dp)
+                        if (onRoamSegment != null) {
+                            Surface(
+                                color = cs.card,
+                                shape = RoundedCornerShape(CycleStopRadii.md),
+                                border = BorderStroke(1.dp, cs.borderStrong),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(CycleStopRadii.md))
+                                    .clickable { onRoamSegment(activeRoute.segmentId) },
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    WorkbenchIcon(WorkbenchIcons.Sparkles, tint = cs.ink, size = 15.dp)
+                                    Text(
+                                        text = "3D 漫游",
+                                        color = cs.ink,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+                        }
+                        Button(
+                            onClick = { onLaunchSegment(activeRoute.segmentId) },
+                            colors = ButtonDefaults.buttonColors(containerColor = cs.red, contentColor = cs.redInk),
+                            shape = RoundedCornerShape(CycleStopRadii.md),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 11.dp),
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            WorkbenchIcon(WorkbenchIcons.Play, tint = cs.redInk, size = 15.dp)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("发车准备", fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            WorkbenchIcon(WorkbenchIcons.ArrowRight, tint = cs.redInk, size = 14.dp)
+                        }
                     }
                 }
             }

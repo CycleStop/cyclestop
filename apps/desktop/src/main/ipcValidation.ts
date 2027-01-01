@@ -3,6 +3,7 @@ import {
   isSquadKickTargetKind,
   isSquadRideKind,
   MAX_ROOM_MEMBERS,
+  SQUAD_ATMOSPHERE_ID_PATTERN,
   SQUAD_HASH_PATTERN,
   SQUAD_PACER_MAX_WKG,
   SQUAD_PACER_MIN_WKG,
@@ -13,6 +14,7 @@ import {
   type SquadJoinRequest,
   type SquadKickRequest,
   type SquadPacerUpsertRequest,
+  type SquadSetAtmosphereRequest,
   type SquadSetReadyRequest
 } from '../shared/squadContracts'
 import type {
@@ -735,7 +737,7 @@ export function parseSquadRoomCode(value: unknown): string {
 }
 
 export function parseSquadCreateRequest(value: unknown): SquadCreateRequest {
-  const obj = record(value, 'SquadCreateRequest', ['routeId', 'routeRevision', 'contentHash', 'trainerReady', 'rideKind'])
+  const obj = record(value, 'SquadCreateRequest', ['routeId', 'routeRevision', 'contentHash', 'trainerReady', 'rideKind', 'sceneAtmosphereId'])
   if (typeof obj.routeId !== 'string' || !SQUAD_ROUTE_ID_PATTERN.test(obj.routeId)) {
     throw new TypeError('INVALID_SQUAD_ROUTE_ID')
   }
@@ -751,12 +753,33 @@ export function parseSquadCreateRequest(value: unknown): SquadCreateRequest {
   if (obj.rideKind !== undefined && !isSquadRideKind(obj.rideKind)) {
     throw new TypeError('INVALID_SQUAD_RIDE_KIND')
   }
+  if (
+    obj.sceneAtmosphereId !== undefined &&
+    obj.sceneAtmosphereId !== null &&
+    (typeof obj.sceneAtmosphereId !== 'string' || !SQUAD_ATMOSPHERE_ID_PATTERN.test(obj.sceneAtmosphereId))
+  ) {
+    throw new TypeError('INVALID_SQUAD_ATMOSPHERE_ID')
+  }
   return {
     routeId: obj.routeId,
     routeRevision: obj.routeRevision,
     contentHash: obj.contentHash,
     ...(obj.trainerReady !== undefined ? { trainerReady: obj.trainerReady } : {}),
-    ...(obj.rideKind !== undefined ? { rideKind: obj.rideKind } : {})
+    ...(obj.rideKind !== undefined ? { rideKind: obj.rideKind } : {}),
+    ...(obj.sceneAtmosphereId !== undefined ? { sceneAtmosphereId: obj.sceneAtmosphereId } : {})
+  }
+}
+
+export function parseSquadSetAtmosphereRequest(value: unknown): SquadSetAtmosphereRequest {
+  const obj = record(value, 'SquadSetAtmosphereRequest', ['sceneAtmosphereId'])
+  if (
+    obj.sceneAtmosphereId !== null &&
+    (typeof obj.sceneAtmosphereId !== 'string' || !SQUAD_ATMOSPHERE_ID_PATTERN.test(obj.sceneAtmosphereId))
+  ) {
+    throw new TypeError('INVALID_SQUAD_ATMOSPHERE_ID')
+  }
+  return {
+    sceneAtmosphereId: obj.sceneAtmosphereId
   }
 }
 

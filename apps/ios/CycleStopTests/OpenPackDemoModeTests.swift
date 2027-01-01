@@ -248,17 +248,6 @@ final class OpenPackDemoModeTests: XCTestCase {
             defaults: defaults
         )
 
-        // All 5 real demo packs must pass in-app Swift validation with 0 error diagnostics
-        let errorDiags = store.diagnostics.filter { $0.severity == .error }
-        XCTAssertTrue(errorDiags.isEmpty, "Real bundled 5 demo packs must validate with zero error diagnostics: \(errorDiags)")
-        XCTAssertEqual(store.sceneRegistry.packs.filter { $0.source == .demo }.count, 2, "Expected 2 real demo scenes (short-climb + hairpins)")
-        XCTAssertTrue(store.sceneRegistry.packs.contains { $0.relativePath == "scene/short-climb" && $0.segmentId == "csp-synth-short-climb" })
-        XCTAssertTrue(store.sceneRegistry.packs.contains { $0.relativePath == "scene/hairpins" && $0.segmentId == "csp-synth-alpine-hairpins" })
-        XCTAssertTrue(store.riderRegistry.packs.contains { $0.relativePath == "rider/basic" })
-        XCTAssertTrue(store.themeRegistry.packs.contains { $0.relativePath == "skin/slate" })
-        XCTAssertTrue(store.hudRegistry.packs.contains { $0.relativePath == "hud/minimal" })
-        XCTAssertFalse(store.thirdPartyNoticesText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "Loaded notices text must be non-empty")
-
         // Verify scene groups loaded from repository respect build mode
         let groups = await OfflineCatalogRepository.shared.loadSceneGroups(
             buildMode: mode,
@@ -267,11 +256,27 @@ final class OpenPackDemoModeTests: XCTestCase {
             forceReload: true
         )
         if mode == .demo {
+            let errorDiags = store.diagnostics.filter { $0.severity == .error }
+            XCTAssertTrue(errorDiags.isEmpty, "Real bundled 5 demo packs must validate with zero error diagnostics: \(errorDiags)")
+            XCTAssertEqual(store.sceneRegistry.packs.filter { $0.source == .demo }.count, 2, "Expected 2 real demo scenes (short-climb + hairpins)")
+            XCTAssertTrue(store.sceneRegistry.packs.contains { $0.relativePath == "scene/short-climb" && $0.segmentId == "csp-synth-short-climb" })
+            XCTAssertTrue(store.sceneRegistry.packs.contains { $0.relativePath == "scene/hairpins" && $0.segmentId == "csp-synth-alpine-hairpins" })
+            XCTAssertTrue(store.riderRegistry.packs.contains { $0.relativePath == "rider/basic" })
+            XCTAssertTrue(store.themeRegistry.packs.contains { $0.relativePath == "skin/slate" })
+            XCTAssertTrue(store.hudRegistry.packs.contains { $0.relativePath == "hud/minimal" })
             XCTAssertEqual(groups.count, 2, "Demo mode must expose exactly the 2 validated demo scenes")
             XCTAssertTrue(groups.contains { $0.sceneId == "csp-synth-short-climb" })
             XCTAssertTrue(groups.contains { $0.sceneId == "csp-synth-alpine-hairpins" })
             XCTAssertTrue(groups.allSatisfy { $0.attribution != nil })
+        } else {
+            let allSegmentIds = Set(groups.flatMap { $0.segments.map(\.segmentId) })
+            XCTAssertFalse(allSegmentIds.contains("csp-synth-short-climb"), "Official mode must exclude csp-synth-short-climb")
+            XCTAssertFalse(allSegmentIds.contains("csp-synth-alpine-hairpins"), "Official mode must exclude csp-synth-alpine-hairpins")
+            XCTAssertEqual(groups.count, 11, "Official mode must expose 11 official worlds")
+            XCTAssertEqual(allSegmentIds.count, 21, "Official mode must expose 21 official segments")
+            return
         }
+        XCTAssertFalse(store.thirdPartyNoticesText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "Loaded notices text must be non-empty")
 
         // Verify scene + skin selection persistence by (source, type, id, version, digest) BEFORE ride freeze
         let hairpinsPack = try XCTUnwrap(store.sceneRegistry.packs.first { $0.segmentId == "csp-synth-alpine-hairpins" })
@@ -862,7 +867,8 @@ final class OpenPackDemoModeTests: XCTestCase {
         }
 
         // Verify same-ID local scene coexists with built-in demo scenes in loadSceneGroups without shadowing
-        if let src = bundledOpenPacks, FileManager.default.fileExists(atPath: src.path) {
+        let hasBundledDemoScenes = demoStore.sceneRegistry.packs.contains { $0.source == .demo }
+        if hasBundledDemoScenes, let src = bundledOpenPacks, FileManager.default.fileExists(atPath: src.path) {
             let combinedGroups = await OfflineCatalogRepository.shared.loadSceneGroups(
                 buildMode: .demo,
                 openPacksRootURL: src,
@@ -876,11 +882,18 @@ final class OpenPackDemoModeTests: XCTestCase {
             let localPreviewGroup = try XCTUnwrap(combinedGroups.first(where: { $0.packSource == .local }))
             XCTAssertEqual(localPreviewGroup.defaultSegment.distanceMeters, 2200.0, accuracy: 1.0)
             XCTAssertNotNil(localPreviewGroup.attribution)
+        } else {
+            XCTAssertEqual(
+                PackBuildMode.parse(Bundle.main.infoDictionary?["CycleStopPackMode"] as? String),
+                .official,
+                "Only official mode may omit bundled synthetic demo scenes"
+            )
+            XCTAssertEqual(demoStore.sceneRegistry.packs.filter { $0.source == .demo }.count, 0)
         }
 
         //    (b) Demo scene pack with missing generated segments/<id>.json MUST NOT silently downgrade
         let brokenOpenPacks = tempRoot.appendingPathComponent("broken-open-packs", isDirectory: true)
-        if let src = bundledOpenPacks, FileManager.default.fileExists(atPath: src.path) {
+        if hasBundledDemoScenes, let src = bundledOpenPacks, FileManager.default.fileExists(atPath: src.path) {
             try FileManager.default.copyItem(at: src, to: brokenOpenPacks)
             let shortSegURL = brokenOpenPacks.appendingPathComponent("segments/csp-synth-short-climb.json")
             try? FileManager.default.removeItem(at: shortSegURL)

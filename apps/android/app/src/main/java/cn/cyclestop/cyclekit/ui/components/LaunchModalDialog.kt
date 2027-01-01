@@ -304,6 +304,7 @@ fun LaunchModalDialog(
     onOpenDevicesForPendingLaunch: (PendingLaunchRequest) -> Unit,
     onOpenDevices: () -> Unit,
     onStartRide: (ActiveRideConfig) -> Unit,
+    onRoamSegment: ((SceneGroup, String, String?) -> Unit)? = null,
     initialSquadMode: Boolean = (target == null),
     initialRoomCode: String = "",
     isOnline: Boolean = true,
@@ -324,6 +325,9 @@ fun LaunchModalDialog(
     onSquadRequestLogin: () -> Unit = {},
     onSquadLaunchConfigChange: ((ActiveRideConfig?) -> Unit)? = null,
     resolveRouteIdentityOverride: ((CatalogRoute?) -> SquadRouteIdentity)? = null,
+    atmospherePreferences: Map<String, String> = emptyMap(),
+    onPersistAtmosphere: ((String, String) -> Unit)? = null,
+    isLowQuality: Boolean = false,
     backLabel: String? = null,
     onBackToPicker: (() -> Unit)? = null,
 ) {
@@ -422,26 +426,51 @@ fun LaunchModalDialog(
         else squadView.routeId ?: DEFAULT_COMPANION_SCENE_LABEL
 
     // Ephemeral scene weather selection (never persisted; auto-resets on dialog open or world/segment switch)
+    val inspectedRoute = remember(inspectedResult, allCatalogRoutes) {
+        val info = inspectedResult ?: return@remember null
+        if (info.routeId == ALPINE_LAKESIDE_ROUTE_IDENTITY.routeId) null
+        else allCatalogRoutes.firstOrNull {
+            it.segmentId == info.routeId || it.id == info.routeId || it.worldId == info.routeId
+        }
+    }
     val activeWeatherWorldId: String? = when {
-        inStagingRoom -> stagingRoomRoute?.worldId ?: stagingRoomRoute?.segmentId
+        inStagingRoom -> stagingRoomRoute?.worldId ?: stagingRoomRoute?.segmentId ?: squadView.routeId
+        inspectedResult != null -> inspectedRoute?.worldId ?: inspectedRoute?.segmentId ?: inspectedResult?.routeId
         target is LaunchTarget.Workout -> companionGroup?.defaultSegment?.worldId ?: companionSceneId
         target is LaunchTarget.Segment -> activeSegmentRoute?.worldId ?: activeSegmentGroup?.sceneId
         else -> null
     }
-    val activeWeatherResetKey: String = when {
-        inStagingRoom -> stagingRoomRoute?.segmentId ?: squadView.routeId.orEmpty()
-        target is LaunchTarget.Workout -> companionGroup?.defaultSegment?.segmentId ?: companionSceneId.orEmpty()
-        target is LaunchTarget.Segment -> activeSegmentRoute?.segmentId ?: activeSegmentGroup?.sceneId.orEmpty()
-        else -> ""
+    val activeAtmosphereWorldKey: String = remember(activeWeatherWorldId) {
+        SceneWeatherCatalog.canonicalWorldKey(activeWeatherWorldId) ?: activeWeatherWorldId.orEmpty()
     }
-    var selectedWeatherId by remember(targetKey) {
-        mutableStateOf(SceneWeatherCatalog.defaultWeatherId(activeWeatherWorldId))
+    var selectedWeatherId by remember(targetKey, activeAtmosphereWorldKey) {
+        mutableStateOf(
+            SceneWeatherCatalog.resolveWeatherIdForWorld(
+                activeWeatherWorldId,
+                if (inStagingRoom) squadView.sceneAtmosphereId else null,
+                atmospherePreferences,
+            ),
+        )
     }
-    LaunchedEffect(targetKey, activeWeatherResetKey, activeWeatherWorldId) {
-        selectedWeatherId = SceneWeatherCatalog.defaultWeatherId(activeWeatherWorldId)
+    LaunchedEffect(activeAtmosphereWorldKey, squadView.sceneAtmosphereId, atmospherePreferences) {
+        selectedWeatherId = SceneWeatherCatalog.resolveWeatherIdForWorld(
+            activeWeatherWorldId,
+            if (inStagingRoom) squadView.sceneAtmosphereId else null,
+            atmospherePreferences,
+        )
     }
-    val effectiveWeatherId = remember(activeWeatherWorldId, selectedWeatherId) {
-        SceneWeatherCatalog.resolveWeatherIdForWorld(activeWeatherWorldId, selectedWeatherId)
+    val effectiveWeatherId = remember(activeWeatherWorldId, selectedWeatherId, atmospherePreferences) {
+        SceneWeatherCatalog.resolveWeatherIdForWorld(
+            activeWeatherWorldId,
+            selectedWeatherId,
+            atmospherePreferences,
+        )
+    }
+    val handleSelectAtmosphere: (String) -> Unit = { nextId ->
+        selectedWeatherId = nextId
+        if (!activeWeatherWorldId.isNullOrBlank()) {
+            onPersistAtmosphere?.invoke(activeWeatherWorldId, nextId)
+        }
     }
 
     fun resolveIdentity(route: CatalogRoute?): SquadRouteIdentity {
@@ -711,6 +740,8 @@ fun LaunchModalDialog(
                                 },
                                 workoutControlMode = controlMode,
                                 onWorkoutControlModeChange = { controlMode = it },
+                                selectedWeatherId = effectiveWeatherId,
+                                onSelectWeatherId = handleSelectAtmosphere,
                                 squadError = displayedSquadError,
                                 squadBusy = squadBusy,
                                 onSetReady = onSquadSetReady,
@@ -744,7 +775,7 @@ fun LaunchModalDialog(
                                 onSelectCompanionSceneId = { companionSceneId = it },
                                 onOpenFullCompanionGrid = { pickingCompanionScene = true },
                                 selectedWeatherId = effectiveWeatherId,
-                                onSelectWeatherId = { selectedWeatherId = it },
+                                onSelectWeatherId = handleSelectAtmosphere,
                                 ftpWatts = ftpWatts,
                                 onFtpChange = {
                                     userEditedFtp = true
@@ -864,7 +895,7 @@ fun LaunchModalDialog(
                                 },
                                 onSelectSegment = { selectedSegmentId = it.segmentId },
                                 selectedWeatherId = effectiveWeatherId,
-                                onSelectWeatherId = { selectedWeatherId = it },
+                                onSelectWeatherId = handleSelectAtmosphere,
                                 trainerConnected = trainerConnected,
                                 trainerName = trainerName,
                                 hrConnected = hrConnected,
@@ -872,6 +903,9 @@ fun LaunchModalDialog(
                                 backLabel = backLabel,
                                 onBackToPicker = onBackToPicker,
                                 onOpenDevices = onOpenDevices,
+                                onRoamSegment = onRoamSegment?.let { roam ->
+                                    { roam(group, activeRoute.segmentId, effectiveWeatherId) }
+                                },
                                 onClose = closeModal,
                                 isOnline = isOnline,
                                 isAuthenticated = isAuthenticated,
@@ -944,6 +978,8 @@ fun LaunchModalDialog(
                                 inspectedResult = inspectedResult,
                                 displayedError = displayedSquadError,
                                 allCatalogRoutes = allCatalogRoutes,
+                                selectedWeatherId = effectiveWeatherId,
+                                onSelectWeatherId = handleSelectAtmosphere,
                                 trainerConnected = trainerConnected,
                                 trainerName = trainerName,
                                 hrConnected = hrConnected,
@@ -1464,16 +1500,32 @@ private fun WorkoutLaunchContent(
                                 )
                             }
                         }
+
+                        // In-flow 8dp below world gallery (zero occlusion of device strip / dual CTAs)
+                        val companionWorldId = selectedCompanionGroup?.defaultSegment?.worldId ?: companionSceneId
+                        val companionSpec = SceneWeatherCatalog.specForWorld(companionWorldId)
+                        if (companionSpec != null && companionSpec.options.size >= 2) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            SceneAtmospherePicker(
+                                spec = companionSpec,
+                                selectedId = selectedWeatherId,
+                                variant = SceneAtmospherePickerVariant.COMPACT,
+                                showMemoryHint = true,
+                                onSelect = { opt -> onSelectWeatherId(opt.id) },
+                            )
+                        }
                     }
                 }
             }
 
-            // World-driven weather selector (automatically hidden for single-weather worlds)
-            LaunchWeatherSelectorRow(
-                worldId = selectedCompanionGroup?.defaultSegment?.worldId ?: companionSceneId,
-                selectedWeatherId = selectedWeatherId,
-                onSelectWeather = onSelectWeatherId,
-            )
+            // Show compact atmosphere picker when shelf is collapsed for multi-atmosphere worlds
+            if (!sceneShelfOpen) {
+                LaunchWeatherSelectorRow(
+                    worldId = selectedCompanionGroup?.defaultSegment?.worldId ?: companionSceneId,
+                    selectedWeatherId = selectedWeatherId,
+                    onSelectWeather = onSelectWeatherId,
+                )
+            }
 
             // Viewport + Device Connection Row
             Row(
@@ -1520,6 +1572,8 @@ private fun WorkoutLaunchContent(
                     inspectedResult = inspectedResult,
                     displayedError = displayedSquadError,
                     allCatalogRoutes = allCatalogRoutes,
+                    selectedWeatherId = selectedWeatherId,
+                    onSelectWeatherId = onSelectWeatherId,
                     squadRideKind = squadRideKind,
                     onSquadRideKindChange = onSquadRideKindChange,
                     onSquadRequestLogin = onSquadRequestLogin,
@@ -1572,6 +1626,7 @@ private fun SegmentLaunchContent(
     backLabel: String?,
     onBackToPicker: (() -> Unit)?,
     onOpenDevices: () -> Unit,
+    onRoamSegment: (() -> Unit)? = null,
     onClose: () -> Unit,
     isOnline: Boolean,
     isAuthenticated: Boolean,
@@ -1668,22 +1723,54 @@ private fun SegmentLaunchContent(
                     }
                 }
             }
-            Surface(
-                color = cs.subtle,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, cs.border),
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable(onClick = onClose),
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    WorkbenchIcon(
-                        imageVector = WorkbenchIcons.X,
-                        contentDescription = "关闭发车准备",
-                        tint = cs.ink2,
-                        size = 16.dp,
-                    )
+                if (onRoamSegment != null) {
+                    Surface(
+                        color = cs.card,
+                        shape = RoundedCornerShape(CycleStopRadii.pill),
+                        border = BorderStroke(1.dp, cs.borderStrong),
+                        modifier = Modifier
+                            .heightIn(min = 34.dp)
+                            .clip(RoundedCornerShape(CycleStopRadii.pill))
+                            .clickable(onClick = onRoamSegment),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            WorkbenchIcon(WorkbenchIcons.Sparkles, tint = cs.ink, size = 13.dp)
+                            Text(
+                                text = "3D 漫游",
+                                color = cs.ink,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+                }
+                Surface(
+                    color = cs.subtle,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, cs.border),
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(onClick = onClose),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        WorkbenchIcon(
+                            imageVector = WorkbenchIcons.X,
+                            contentDescription = "关闭发车准备",
+                            tint = cs.ink2,
+                            size = 16.dp,
+                        )
+                    }
                 }
             }
         }
@@ -2088,6 +2175,8 @@ private fun SegmentLaunchContent(
                     inspectedResult = inspectedResult,
                     displayedError = displayedSquadError,
                     allCatalogRoutes = allCatalogRoutes,
+                    selectedWeatherId = selectedWeatherId,
+                    onSelectWeatherId = onSelectWeatherId,
                     squadRideKind = squadRideKind,
                     onSquadRideKindChange = onSquadRideKindChange,
                     onSquadRequestLogin = onSquadRequestLogin,
@@ -2127,6 +2216,8 @@ private fun StandaloneSquadJoinContent(
     inspectedResult: SquadInspectResult?,
     displayedError: String?,
     allCatalogRoutes: List<CatalogRoute>,
+    selectedWeatherId: String? = null,
+    onSelectWeatherId: ((String) -> Unit)? = null,
     trainerConnected: Boolean,
     trainerName: String,
     hrConnected: Boolean,
@@ -2179,6 +2270,8 @@ private fun StandaloneSquadJoinContent(
                 inspectedResult = inspectedResult,
                 displayedError = displayedError,
                 allCatalogRoutes = allCatalogRoutes,
+                selectedWeatherId = selectedWeatherId,
+                onSelectWeatherId = onSelectWeatherId,
                 squadRideKind = squadRideKind,
                 onSquadRideKindChange = onSquadRideKindChange,
                 onSquadRequestLogin = onSquadRequestLogin,
@@ -2309,6 +2402,8 @@ private fun CollapsibleSquadJoinStrip(
     inspectedResult: SquadInspectResult?,
     displayedError: String?,
     allCatalogRoutes: List<CatalogRoute>,
+    selectedWeatherId: String? = null,
+    onSelectWeatherId: ((String) -> Unit)? = null,
     squadRideKind: SquadRideKind,
     onSquadRideKindChange: (SquadRideKind) -> Unit,
     onSquadRequestLogin: () -> Unit,
@@ -2507,6 +2602,18 @@ private fun CollapsibleSquadJoinStrip(
                                         leftSelected = squadRideKind == SquadRideKind.SEGMENT_SIM,
                                         onSelectLeft = { onSquadRideKindChange(SquadRideKind.SEGMENT_SIM) },
                                         onSelectRight = { onSquadRideKindChange(SquadRideKind.WORKOUT) },
+                                    )
+                                }
+                                if (isLateJoin && onSelectWeatherId != null) {
+                                    val lateJoinWorldId = allCatalogRoutes.firstOrNull {
+                                        it.segmentId == inspectedResult.routeId ||
+                                            it.id == inspectedResult.routeId ||
+                                            it.worldId == inspectedResult.routeId
+                                    }?.let { it.worldId.ifBlank { it.segmentId } } ?: inspectedResult.routeId
+                                    LaunchWeatherSelectorRow(
+                                        worldId = lateJoinWorldId,
+                                        selectedWeatherId = selectedWeatherId,
+                                        onSelectWeather = onSelectWeatherId,
                                     )
                                 }
                                 Button(
@@ -2925,8 +3032,10 @@ private fun LaunchWeatherSelectorRow(
     worldId: String?,
     selectedWeatherId: String?,
     onSelectWeather: (String) -> Unit,
+    isLowQuality: Boolean = false,
 ) {
     val spec = SceneWeatherCatalog.specForWorld(worldId) ?: return
+    if (spec.options.size < 2) return
     val effectiveId = SceneWeatherCatalog.resolveWeatherIdForWorld(worldId, selectedWeatherId)
         ?: spec.defaultOptionId
     val cs = CycleStopTheme.colors
@@ -2935,70 +3044,17 @@ private fun LaunchWeatherSelectorRow(
         color = cs.card,
         shape = RoundedCornerShape(11.dp),
         border = BorderStroke(1.dp, cs.border),
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 52.dp),
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 11.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "场景天气",
-                    color = cs.ink,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                )
-                Text(
-                    text = "仅本次骑行生效",
-                    color = cs.ink3,
-                    fontSize = 10.5.sp,
-                    maxLines = 1,
-                )
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Surface(
-                color = cs.subtle,
-                shape = RoundedCornerShape(9.dp),
-                border = BorderStroke(1.dp, cs.border),
-            ) {
-                Row(
-                    modifier = Modifier.padding(2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    spec.options.forEach { opt ->
-                        val selected = effectiveId == opt.id
-                        Surface(
-                            color = if (selected) cs.card else Color.Transparent,
-                            shape = RoundedCornerShape(7.dp),
-                            shadowElevation = if (selected) 1.dp else 0.dp,
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .widthIn(min = 68.dp)
-                                .clip(RoundedCornerShape(7.dp))
-                                .clickable { onSelectWeather(opt.id) },
-                        ) {
-                            Box(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = opt.labelZh,
-                                    color = if (selected) cs.ink else cs.ink2,
-                                    fontSize = 12.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+        Box(modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp)) {
+            SceneAtmospherePicker(
+                spec = spec,
+                selectedId = effectiveId,
+                variant = SceneAtmospherePickerVariant.COMPACT,
+                isLowQuality = isLowQuality,
+                showMemoryHint = true,
+                onSelect = { opt -> onSelectWeather(opt.id) },
+            )
         }
     }
 }

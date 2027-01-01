@@ -11,6 +11,17 @@ import {
 const packMode = resolvePackMode()
 const identity = desktopIdentity(packMode)
 const trustedOfficialDigests = resolveBuildTimeTrustedOfficialDigests(packMode)
+
+const VALID_BUILD_NUMBER_RE = /^[A-Za-z0-9._-]{1,32}$/
+
+export function resolveBuildNumber(raw: string | undefined = process.env.CYCLESTOP_BUILD_NUMBER): string {
+  if (typeof raw !== 'string') return ''
+  const trimmed = raw.trim()
+  if (!trimmed || trimmed === '0' || !VALID_BUILD_NUMBER_RE.test(trimmed)) return ''
+  return trimmed
+}
+
+const buildNumber = resolveBuildNumber()
 const stagedOpenPacks = stageOpenPacksToOut({
   packMode,
   outOpenPacksDir: resolve(process.env.CYCLESTOP_DESKTOP_OUT_DIR || 'out', 'open-packs')
@@ -18,7 +29,8 @@ const stagedOpenPacks = stageOpenPacksToOut({
 
 const packModeDefine = {
   'import.meta.env.CYCLESTOP_OFFICIAL_IDENTITY': JSON.stringify(identity),
-  'import.meta.env.CYCLESTOP_PACK_MODE': JSON.stringify(packMode)
+  'import.meta.env.CYCLESTOP_PACK_MODE': JSON.stringify(packMode),
+  'import.meta.env.CYCLESTOP_BUILD_NUMBER': JSON.stringify(buildNumber)
 }
 const mainDefine = {
   ...packModeDefine,

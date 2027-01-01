@@ -169,6 +169,8 @@ data class CycleKitPreferencesState(
     val graphics: GraphicsPreferences = GraphicsSettingsResolver.defaultPreferences(),
     val graphicsRuntime: GraphicsRuntimeSnapshot = GraphicsRuntimeSnapshot(),
     val recentRenderSummaries: List<String> = emptyList(),
+    val sceneAtmospherePreferences: Map<String, String> = emptyMap(),
+    val sceneRoamEnabled: Boolean = false,
 )
 
 /**
@@ -301,6 +303,10 @@ class CycleKitPreferencesStore(
         val recentSummaries = parseRecentRenderSummaries(
             backend.getString(KEY_RECENT_RENDER_SUMMARIES_JSON, null),
         )
+        val sceneAtmospheres = parseSceneAtmospherePreferences(
+            backend.getString(KEY_SCENE_ATMOSPHERE_PREFERENCES_JSON, null),
+        )
+        val sceneRoamEnabled = backend.getBoolean(KEY_SCENE_ROAM_ENABLED, false)
 
         return CycleKitPreferencesState(
             ftpWatts = clampFtpWatts(rawFtp),
@@ -314,6 +320,8 @@ class CycleKitPreferencesStore(
             graphics = graphics,
             graphicsRuntime = graphicsRuntime,
             recentRenderSummaries = recentSummaries,
+            sceneAtmospherePreferences = sceneAtmospheres,
+            sceneRoamEnabled = sceneRoamEnabled,
         )
     }
 
@@ -438,6 +446,27 @@ class CycleKitPreferencesStore(
     fun isFavoriteWorkout(workoutId: String): Boolean =
         _state.value.favoriteWorkoutIds.contains(workoutId.trim())
 
+    fun setSceneRoamEnabled(enabled: Boolean) {
+        backend.putBoolean(KEY_SCENE_ROAM_ENABLED, enabled)
+        _state.update { it.copy(sceneRoamEnabled = enabled) }
+    }
+
+    fun setSceneAtmospherePreference(worldOrSegmentId: String?, presetId: String) {
+        val canonical = cn.cyclestop.cyclekit.viewport.SceneWeatherCatalog.canonicalWorldKey(worldOrSegmentId)
+            ?: worldOrSegmentId?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+            ?: return
+        val normalizedPreset = presetId.trim().lowercase().takeIf { it.isNotEmpty() } ?: return
+        _state.update { prev ->
+            if (prev.sceneAtmospherePreferences[canonical] == normalizedPreset) return@update prev
+            val next = prev.sceneAtmospherePreferences.toMutableMap()
+            next[canonical] = normalizedPreset
+            val obj = JSONObject()
+            next.forEach { (k, v) -> obj.put(k, v) }
+            backend.putString(KEY_SCENE_ATMOSPHERE_PREFERENCES_JSON, obj.toString())
+            prev.copy(sceneAtmospherePreferences = next.toMap())
+        }
+    }
+
     override fun getSelection(type: PackType): PackSelectionKey? {
         val raw = backend.getString(packSelectionPrefKey(type), null) ?: return null
         if (raw.isBlank()) return null
@@ -466,8 +495,25 @@ class CycleKitPreferencesStore(
         private const val KEY_GRAPHICS_JSON = "graphics_json"
         private const val KEY_GRAPHICS_RUNTIME_JSON = "graphics_runtime_json"
         private const val KEY_RECENT_RENDER_SUMMARIES_JSON = "recent_render_summaries_json"
+        private const val KEY_SCENE_ATMOSPHERE_PREFERENCES_JSON = "scene_atmosphere_preferences_json"
+        private const val KEY_SCENE_ROAM_ENABLED = "scene_roam_enabled"
         private const val MAX_RECENT_RENDER_SUMMARIES = 5
         private const val MAX_RENDER_SUMMARIES_BYTES = 24 * 1024
+
+        private fun parseSceneAtmospherePreferences(raw: String?): Map<String, String> {
+            if (raw.isNullOrBlank()) return emptyMap()
+            return runCatching {
+                val obj = JSONObject(raw)
+                val out = LinkedHashMap<String, String>()
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next().trim().lowercase()
+                    val v = obj.optString(k, "").trim().lowercase()
+                    if (k.isNotEmpty() && v.isNotEmpty()) out[k] = v
+                }
+                out.toMap()
+            }.getOrDefault(emptyMap())
+        }
 
         private fun parseRecentRenderSummaries(raw: String?): List<String> {
             if (raw.isNullOrBlank()) return emptyList()

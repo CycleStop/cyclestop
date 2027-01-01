@@ -1,5 +1,10 @@
-import { communityLabel } from '../../../../shared/buildIdentity'
-import { useEffect } from 'react'
+import {
+  appBuildNumber,
+  communityLabel,
+  formatCycleStopVersion,
+  resolveDesktopVersionPlatform
+} from '../../../../shared/buildIdentity'
+import { useEffect, useRef, useState } from 'react'
 import type { DesktopCloudState, UpdateCheckState } from '../../../../shared/contracts'
 import { shouldShowUpdateBadge } from '../../../../shared/desktopReleaseContract'
 import { resolveEffectiveFtp } from '../../../../shared/effectiveFtp'
@@ -17,6 +22,7 @@ import {
 } from './workbenchTypes'
 import {
   IconChevronRight,
+  IconCopy,
   IconEdit,
   IconHardDrive,
   IconLogIn,
@@ -27,6 +33,12 @@ import {
   IconX
 } from './WorkbenchIcons'
 
+async function copyVersionToClipboard(text: string): Promise<void> {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text)
+  }
+}
+
 export function AvatarSystemSheet({
   open,
   account,
@@ -36,6 +48,9 @@ export function AvatarSystemSheet({
   updateState,
   cloudState,
   appVersion,
+  buildNumber = appBuildNumber,
+  platform,
+  onCopyVersion = copyVersionToClipboard,
   onClose,
   onLogin,
   onRefreshIdentity,
@@ -57,6 +72,9 @@ export function AvatarSystemSheet({
   updateState: UpdateCheckState | null
   cloudState?: DesktopCloudState | null
   appVersion: string
+  buildNumber?: string | null
+  platform?: string
+  onCopyVersion?: (text: string) => Promise<void> | void
   onClose(): void
   onLogin(): void
   onRefreshIdentity(): void
@@ -70,8 +88,20 @@ export function AvatarSystemSheet({
   onOpenAboutCredits?(): void
   onOpenFeedback(): void
 }) {
+  const [copiedVersion, setCopiedVersion] = useState(false)
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
   useEffect(() => {
-    if (!open) return
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!open) {
+      setCopiedVersion(false)
+      return
+    }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault()
@@ -103,6 +133,25 @@ export function AvatarSystemSheet({
     shouldShowUpdateBadge(updateState, rideOrCountdownLocked)
   const latestVersion = showUpdateHint ? updateState?.available?.version ?? null : null
   const currentVersion = updateState?.currentVersion ?? appVersion
+  const platformLabel = resolveDesktopVersionPlatform(
+    platform ?? (typeof navigator !== 'undefined' && /win/i.test(navigator.userAgent) ? 'win32' : 'darwin')
+  )
+  const fullVersionText = formatCycleStopVersion(currentVersion, buildNumber, { format: 'full' })
+  const compactVersionText = formatCycleStopVersion(currentVersion, buildNumber, { format: 'compact' })
+  const copyableVersionText = formatCycleStopVersion(currentVersion, buildNumber, {
+    format: 'copyable',
+    platform: platformLabel
+  })
+
+  const handleCopyVersion = () => {
+    void Promise.resolve(onCopyVersion(copyableVersionText)).catch(() => undefined)
+    setCopiedVersion(true)
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+    copyTimerRef.current = setTimeout(() => {
+      setCopiedVersion(false)
+      copyTimerRef.current = null
+    }, 1800)
+  }
 
   const meRoutes: MeSubpageRouteKey[] = ['data-sources', 'billing', 'tokens', 'basic']
 
@@ -406,7 +455,26 @@ export function AvatarSystemSheet({
           {/* 5. Footer */}
           <footer className="av-footer">
             <div className="av-ver-wrap">
-              <span className="tnum">CycleStop v{currentVersion}</span>
+              <button
+                type="button"
+                className={copiedVersion ? 'av-ver-btn is-copied' : 'av-ver-btn'}
+                title="点击复制版本号"
+                aria-label={`复制版本号 ${fullVersionText}`}
+                onClick={handleCopyVersion}
+                data-testid="avatar-footer-version-btn"
+              >
+                {copiedVersion ? (
+                  <span className="av-ver-copied tnum">已复制版本号 ✓</span>
+                ) : (
+                  <>
+                    <span className="av-ver-text tnum">
+                      <span className="av-ver-brand">CycleStop </span>
+                      <span>{compactVersionText}</span>
+                    </span>
+                    <IconCopy size={12} className="av-ver-copy-icon" />
+                  </>
+                )}
+              </button>
               {showUpdateHint && latestVersion && (
                 <button
                   type="button"
