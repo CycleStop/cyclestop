@@ -64,6 +64,9 @@ struct LaunchPreparationSheet: View {
     let trainerConnected: Bool
     let hrConnected: Bool
     let isFakeTrainerActive: Bool
+    var atmospherePreferences: [String: String] = [:]
+    var onPersistAtmosphere: ((String, String) -> Void)? = nil
+    var isLowQuality: Bool = false
     let onOpenDevices: () -> Void
     let onStartSoloRide: (ActiveRideLaunchDraft) -> Void
     let onCreateSquadRoom: (String, String, SquadRideKind) -> Void
@@ -88,6 +91,9 @@ struct LaunchPreparationSheet: View {
         trainerConnected: Bool,
         hrConnected: Bool,
         isFakeTrainerActive: Bool,
+        atmospherePreferences: [String: String] = [:],
+        onPersistAtmosphere: ((String, String) -> Void)? = nil,
+        isLowQuality: Bool = false,
         onOpenDevices: @escaping () -> Void,
         onStartSoloRide: @escaping (ActiveRideLaunchDraft) -> Void,
         onCreateSquadRoom: @escaping (String, String, SquadRideKind) -> Void,
@@ -101,6 +107,9 @@ struct LaunchPreparationSheet: View {
         self.trainerConnected = trainerConnected
         self.hrConnected = hrConnected
         self.isFakeTrainerActive = isFakeTrainerActive
+        self.atmospherePreferences = atmospherePreferences
+        self.onPersistAtmosphere = onPersistAtmosphere
+        self.isLowQuality = isLowQuality
         self.onOpenDevices = onOpenDevices
         self.onStartSoloRide = onStartSoloRide
         self.onCreateSquadRoom = onCreateSquadRoom
@@ -117,11 +126,21 @@ struct LaunchPreparationSheet: View {
             _controlMode = State(initialValue: (rec == "free_ride" || rec == "resistance") ? "free_ride" : "erg")
             _selectedCompanionSceneId = State(initialValue: initialScene)
             _selectedSegmentId = State(initialValue: nil)
-            _selectedWeatherId = State(initialValue: SceneWeatherCatalog.defaultWeatherId(forWorldId: initialScene) ?? "")
+            _selectedWeatherId = State(
+                initialValue: SceneWeatherCatalog.resolvedOption(
+                    forWorldId: initialScene,
+                    preferences: atmospherePreferences
+                )?.id ?? ""
+            )
         case .segment(let group, let initSeg):
             _selectedCompanionSceneId = State(initialValue: group.sceneId)
             _selectedSegmentId = State(initialValue: initSeg ?? group.defaultSegment.segmentId)
-            _selectedWeatherId = State(initialValue: SceneWeatherCatalog.defaultWeatherId(forWorldId: group.sceneId) ?? "")
+            _selectedWeatherId = State(
+                initialValue: SceneWeatherCatalog.resolvedOption(
+                    forWorldId: group.sceneId,
+                    preferences: atmospherePreferences
+                )?.id ?? ""
+            )
         }
     }
 
@@ -145,6 +164,9 @@ struct LaunchPreparationSheet: View {
                     controlMode: $controlMode,
                     selectedCompanionSceneId: $selectedCompanionSceneId,
                     selectedWeatherId: $selectedWeatherId,
+                    atmospherePreferences: atmospherePreferences,
+                    onPersistAtmosphere: onPersistAtmosphere,
+                    isLowQuality: isLowQuality,
                     joinCodeExpanded: $joinCodeExpanded,
                     roomCodeInput: $roomCodeInput,
                     onOpenDevices: onOpenDevices,
@@ -169,6 +191,8 @@ struct LaunchPreparationSheet: View {
                     difficultyPercent: $difficultyPercent,
                     selectedSegmentId: $selectedSegmentId,
                     selectedWeatherId: $selectedWeatherId,
+                    onPersistAtmosphere: onPersistAtmosphere,
+                    isLowQuality: isLowQuality,
                     joinCodeExpanded: $joinCodeExpanded,
                     roomCodeInput: $roomCodeInput,
                     onOpenDevices: onOpenDevices,
@@ -201,6 +225,9 @@ private struct LaunchWorkoutBodyView: View {
     @Binding var controlMode: String
     @Binding var selectedCompanionSceneId: String
     @Binding var selectedWeatherId: String
+    let atmospherePreferences: [String: String]
+    let onPersistAtmosphere: ((String, String) -> Void)?
+    let isLowQuality: Bool
     @Binding var joinCodeExpanded: Bool
     @Binding var roomCodeInput: String
     let onOpenDevices: () -> Void
@@ -257,9 +284,14 @@ private struct LaunchWorkoutBodyView: View {
                     sceneGroups: sceneGroups,
                     selectedSceneId: activeCompanion?.sceneId ?? selectedCompanionSceneId,
                     selectedWeatherId: $selectedWeatherId,
+                    isLowQuality: isLowQuality,
+                    onPersistAtmosphere: onPersistAtmosphere,
                     onSelectScene: { nextSceneId in
                         selectedCompanionSceneId = nextSceneId
-                        selectedWeatherId = SceneWeatherCatalog.defaultWeatherId(forWorldId: nextSceneId) ?? ""
+                        selectedWeatherId = SceneWeatherCatalog.resolvedOption(
+                            forWorldId: nextSceneId,
+                            preferences: atmospherePreferences
+                        )?.id ?? ""
                     }
                 )
 
@@ -340,6 +372,8 @@ private struct LaunchSegmentBodyView: View {
     @Binding var difficultyPercent: Int
     @Binding var selectedSegmentId: String?
     @Binding var selectedWeatherId: String
+    let onPersistAtmosphere: ((String, String) -> Void)?
+    let isLowQuality: Bool
     @Binding var joinCodeExpanded: Bool
     @Binding var roomCodeInput: String
     let onOpenDevices: () -> Void
@@ -369,9 +403,10 @@ private struct LaunchSegmentBodyView: View {
                         group: group,
                         activeSegmentId: route.segmentId,
                         selectedWeatherId: $selectedWeatherId,
+                        isLowQuality: isLowQuality,
+                        onPersistAtmosphere: onPersistAtmosphere,
                         onSelectSegment: { seg in
                             selectedSegmentId = seg.segmentId
-                            selectedWeatherId = SceneWeatherCatalog.defaultWeatherId(forWorldId: seg.worldId) ?? ""
                         }
                     )
                 }
@@ -647,90 +682,33 @@ private struct LaunchFtpStepperCard: View {
     }
 }
 
-private struct LaunchWeatherSegmentedPills: View {
-    let spec: WorldWeatherSpec
-    @Binding var selectedWeatherId: String
-
-    @Environment(\.cycleStopPalette) private var palette
-
-    private var effectiveId: String {
-        SceneWeatherCatalog.resolvedWeatherId(forWorldId: spec.worldId, selectedWeatherId: selectedWeatherId)
-            ?? spec.defaultOptionId
-    }
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Text("天气")
-                .csFont(.ui(11.5, weight: .bold))
-                .foregroundStyle(palette.ink3)
-            HStack(spacing: 3) {
-                ForEach(spec.options) { opt in
-                    let isSelected = effectiveId == opt.id
-                    Button {
-                        if selectedWeatherId != opt.id {
-                            withAnimation(.easeInOut(duration: 0.14)) {
-                                selectedWeatherId = opt.id
-                            }
-                        }
-                    } label: {
-                        Text(opt.labelZh)
-                            .csFont(.ui(12, weight: .bold))
-                            .foregroundStyle(isSelected ? palette.ink : palette.ink2)
-                            .lineLimit(1)
-                            .padding(.horizontal, 12)
-                            .frame(minWidth: 54, minHeight: CSSpacing.minTouchTarget)
-                            .background(isSelected ? palette.card : Color.clear)
-                            .clipShape(RoundedRectangle(cornerRadius: CycleStopRadii.sm))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: CycleStopRadii.sm)
-                                    .stroke(isSelected ? palette.borderStrong : Color.clear, lineWidth: isSelected ? 1 : 0)
-                            )
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
-                }
-            }
-            .padding(2)
-            .background(palette.subtle)
-            .clipShape(RoundedRectangle(cornerRadius: CycleStopRadii.md))
-            .overlay(RoundedRectangle(cornerRadius: CycleStopRadii.md).stroke(palette.border, lineWidth: 1))
-        }
-    }
-}
-
 private struct LaunchSegmentRouteAndWeatherRow: View {
     let group: SceneGroup
     let activeSegmentId: String
     @Binding var selectedWeatherId: String
+    let isLowQuality: Bool
+    let onPersistAtmosphere: ((String, String) -> Void)?
     let onSelectSegment: (CatalogRoute) -> Void
-
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     private var weatherSpec: WorldWeatherSpec? {
         SceneWeatherCatalog.spec(forWorldId: group.sceneId)
     }
 
     var body: some View {
-        if horizontalSizeClass == .compact {
-            VStack(alignment: .leading, spacing: 8) {
-                if group.segments.count > 1 {
-                    routeChipsScroll
-                }
-                if let spec = weatherSpec {
-                    LaunchWeatherSegmentedPills(spec: spec, selectedWeatherId: $selectedWeatherId)
-                }
+        VStack(alignment: .leading, spacing: 8) {
+            if group.segments.count > 1 {
+                routeChipsScroll
             }
-        } else {
-            HStack(alignment: .center, spacing: 10) {
-                if group.segments.count > 1 {
-                    routeChipsScroll
-                } else {
-                    Spacer(minLength: 0)
-                }
-                if let spec = weatherSpec {
-                    LaunchWeatherSegmentedPills(spec: spec, selectedWeatherId: $selectedWeatherId)
-                        .fixedSize(horizontal: true, vertical: false)
+            if let spec = weatherSpec, spec.options.count >= 2 {
+                SceneAtmospherePicker(
+                    spec: spec,
+                    selectedId: selectedWeatherId,
+                    variant: .compact,
+                    isLowQuality: isLowQuality,
+                    showMemoryHint: true
+                ) { opt in
+                    selectedWeatherId = opt.id
+                    onPersistAtmosphere?(spec.worldId, opt.id)
                 }
             }
         }
@@ -757,33 +735,33 @@ private struct LaunchCompanionScenePickerRail: View {
     let sceneGroups: [SceneGroup]
     let selectedSceneId: String
     @Binding var selectedWeatherId: String
+    let isLowQuality: Bool
+    let onPersistAtmosphere: ((String, String) -> Void)?
     let onSelectScene: (String) -> Void
 
     @Environment(\.cycleStopPalette) private var palette
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if horizontalSizeClass == .compact {
-                Text("伴随骑行场景")
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text("伴骑 3D 风景")
                     .csFont(.ui(11.5, weight: .bold))
                     .foregroundStyle(palette.ink2)
-            } else {
-                HStack(alignment: .center, spacing: 8) {
-                    Text("伴随骑行场景")
-                        .csFont(.ui(11.5, weight: .bold))
-                        .foregroundStyle(palette.ink2)
-                    Spacer(minLength: 8)
-                    if let spec = SceneWeatherCatalog.spec(forWorldId: selectedSceneId) {
-                        LaunchWeatherSegmentedPills(spec: spec, selectedWeatherId: $selectedWeatherId)
-                            .fixedSize(horizontal: true, vertical: false)
-                    }
+                if let spec = SceneWeatherCatalog.spec(forWorldId: selectedSceneId),
+                   spec.options.count >= 2 {
+                    SceneAtmospherePicker(
+                        spec: spec,
+                        selectedId: selectedWeatherId,
+                        variant: .readonlyBadge
+                    )
                 }
+                Spacer(minLength: 0)
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(sceneGroups) { g in
                         let selected = g.sceneId == selectedSceneId
+                        let gSpec = SceneWeatherCatalog.spec(forWorldId: g.sceneId)
                         Button {
                             onSelectScene(g.sceneId)
                         } label: {
@@ -795,6 +773,15 @@ private struct LaunchCompanionScenePickerRail: View {
                                     .csFont(.ui(12, weight: selected ? .bold : .medium))
                                     .foregroundStyle(selected ? palette.red : palette.ink)
                                     .lineLimit(1)
+                                if let gSpec, gSpec.options.count >= 2 {
+                                    Text("\(gSpec.options.count) 种")
+                                        .csFont(.ui(9.5, weight: .bold))
+                                        .foregroundStyle(palette.ink2)
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 2)
+                                        .background(palette.subtle)
+                                        .clipShape(Capsule())
+                                }
                             }
                             .padding(.horizontal, 9)
                             .padding(.vertical, 6)
@@ -810,10 +797,22 @@ private struct LaunchCompanionScenePickerRail: View {
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
-            if horizontalSizeClass == .compact, let spec = SceneWeatherCatalog.spec(forWorldId: selectedSceneId) {
-                LaunchWeatherSegmentedPills(spec: spec, selectedWeatherId: $selectedWeatherId)
+            if let spec = SceneWeatherCatalog.spec(forWorldId: selectedSceneId),
+               spec.options.count >= 2 {
+                SceneAtmospherePicker(
+                    spec: spec,
+                    selectedId: selectedWeatherId,
+                    variant: .compact,
+                    isLowQuality: isLowQuality,
+                    showMemoryHint: true
+                ) { opt in
+                    selectedWeatherId = opt.id
+                    onPersistAtmosphere?(spec.worldId, opt.id)
+                }
             }
         }
+        .padding(10)
+        .csCardSurface(.subtle, radius: CycleStopRadii.md)
     }
 }
 
@@ -821,6 +820,9 @@ private struct LaunchHardwareStatusStrip: View {
     let trainerConnected: Bool
     let hrConnected: Bool
     let isFakeTrainerActive: Bool
+    var atmospherePreferences: [String: String] = [:]
+    var onPersistAtmosphere: ((String, String) -> Void)? = nil
+    var isLowQuality: Bool = false
     let onOpenDevices: () -> Void
 
     @Environment(\.cycleStopPalette) private var palette

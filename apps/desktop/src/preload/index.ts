@@ -93,6 +93,7 @@ const localApi: DesktopLocalApi = {
   squadJoin: request => invoke('squad:join', request),
   squadLeave: () => invoke('squad:leave'),
   squadSetReady: request => invoke('squad:set-ready', request),
+  squadSetAtmosphere: request => invoke('squad:set-atmosphere', request),
   squadUpsertPacer: request => invoke('squad:pacer-upsert', request),
   squadKick: request => invoke('squad:kick', request),
   squadStartRide: () => invoke('squad:start-ride'),

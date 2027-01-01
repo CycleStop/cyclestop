@@ -234,6 +234,7 @@ private class CycleKit3dPortBridge {
         buildNumber: String? = null,
         coastalSummer: String? = null,
         hillSpring: String? = null,
+        lakeSeason: String? = null,
         activeRiderPack: RiderPackRuntimeBinding? = null
     ) {
         messageBridge.sendQualityConfig(
@@ -247,6 +248,7 @@ private class CycleKit3dPortBridge {
             buildNumber = buildNumber,
             coastalSummer = coastalSummer,
             hillSpring = hillSpring,
+            lakeSeason = lakeSeason,
             activeRiderPack = activeRiderPack
         )
     }
@@ -305,6 +307,8 @@ fun CycleKit3dViewportSurface(
     onRenderSummary: (JSONObject) -> Unit = {},
     flushSummaryTrigger: Int = 0,
     sceneWeatherId: String? = null,
+    gatePlan: CycleKit3dGatePlanMessage? = null,
+    gateStep: CycleKit3dGateStepMessage? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -316,6 +320,7 @@ fun CycleKit3dViewportSurface(
     var lastStats by remember { mutableStateOf(CycleKit3dStats(worldId = worldId, tier = qualityTier.tierNumber)) }
     var lastConsoleGlslError by remember { mutableStateOf("") }
     var latestRuntimeSnapshot by remember { mutableStateOf<GraphicsRuntimeSnapshot?>(null) }
+    var supportsGatesV1 by remember { mutableStateOf(false) }
 
     val bridge = remember { CycleKit3dPortBridge() }
     val assetLoader = remember(context) { CycleKit3dAssetLoaderFactory.create(context) }
@@ -348,6 +353,8 @@ fun CycleKit3dViewportSurface(
     val currentGraphics by rememberUpdatedState(graphics)
     val currentResolvedPlan by rememberUpdatedState(resolvedPlan)
     val currentResolvedAutoPreset by rememberUpdatedState(resolvedAutoPreset)
+    val currentGatePlan by rememberUpdatedState(gatePlan)
+    val currentGateStep by rememberUpdatedState(gateStep)
     val currentOnRuntimeSnapshotChanged by rememberUpdatedState(onRuntimeSnapshotChanged)
     val currentOnRenderSummary by rememberUpdatedState(onRenderSummary)
     val currentThermalState by rememberUpdatedState(thermalState)
@@ -483,6 +490,7 @@ fun CycleKit3dViewportSurface(
                 buildNumber = BuildConfig.VERSION_CODE.toString(),
                 coastalSummer = weatherWire.coastalSummer,
                 hillSpring = weatherWire.hillSpring,
+                lakeSeason = weatherWire.lakeSeason,
                 activeRiderPack = activeRiderPack
             )
         }
@@ -499,6 +507,22 @@ fun CycleKit3dViewportSurface(
     LaunchedEffect(paused, qualityTier) {
         if (qualityTier != CycleKit3dQualityTier.TIER_0_2D_HUD) {
             bridge.postJson(CycleKit3dProtocol.buildControlMessage(if (paused) "pause" else "resume"))
+        }
+    }
+
+    // Push gatesV1 segment gate plan on initial ready and whenever segment/effort changes
+    LaunchedEffect(gatePlan, supportsGatesV1, qualityTier, webViewInstanceGen) {
+        val plan = gatePlan
+        if (qualityTier != CycleKit3dQualityTier.TIER_0_2D_HUD && supportsGatesV1 && plan != null) {
+            bridge.postJson(plan.toJsonString())
+        }
+    }
+
+    // Push gatesV1 workout step state (>= 5Hz + step transitions)
+    LaunchedEffect(gateStep, supportsGatesV1, qualityTier, webViewInstanceGen) {
+        val stepMsg = gateStep
+        if (qualityTier != CycleKit3dQualityTier.TIER_0_2D_HUD && supportsGatesV1 && stepMsg != null) {
+            bridge.postJson(stepMsg.toJsonString())
         }
     }
 
@@ -543,7 +567,8 @@ fun CycleKit3dViewportSurface(
                         appVersion = BuildConfig.VERSION_NAME,
                         buildNumber = BuildConfig.VERSION_CODE.toString(),
                         coastalSummer = currentWeatherWire.coastalSummer,
-                        hillSpring = currentWeatherWire.hillSpring
+                        hillSpring = currentWeatherWire.hillSpring,
+                        lakeSeason = currentWeatherWire.lakeSeason
                     )
                     Log.i(
                         "CycleKit3dPerf",
@@ -614,19 +639,29 @@ fun CycleKit3dViewportSurface(
                                 Log.i("CycleKit3dPerf", "t1_pageFinished +${t1Ms}ms url=$url")
                                 bridge.attachAndInit(view) { msg ->
                                     when (msg) {
+                                        is CycleKit3dInboundMessage.BootReady -> {
+                                            if (msg.supportsGatesV1) {
+                                                supportsGatesV1 = true
+                                                currentGatePlan?.let { bridge.postJson(it.toJsonString()) }
+                                            }
+                                        }
                                         is CycleKit3dInboundMessage.Ready -> {
+                                            if (msg.supportsGatesV1) {
+                                                supportsGatesV1 = true
+                                                currentGatePlan?.let { bridge.postJson(it.toJsonString()) }
+                                            }
                                             val expectedTier = currentResolvedPlan?.qualityTier ?: currentQualityTier.tierNumber
                                             val needsConfigSync =
                                                 msg.worldId != currentWorldId ||
                                                     msg.tier != expectedTier ||
                                                     (msg.effectiveFpsCap != null && msg.effectiveFpsCap != currentEffectiveFpsCap)
+                                            val tReadyMs = SystemClock.elapsedRealtime() - t0LoadUrlMs
+                                            Log.i(
+                                                "CycleKit3dPerf",
+                                                "t3_ready +${tReadyMs}ms first=${!firstReadyLogged} world=${msg.worldId} tier=${msg.tier} needsConfigSync=$needsConfigSync rebuildCount=$observedRebuildCount renderer=${msg.renderer} effectiveEngine=${msg.effectiveEngine} fallback=${msg.engineFallbackTriggered} reasons=${msg.restrictionReasons}"
+                                            )
                                             if (!firstReadyLogged) {
                                                 firstReadyLogged = true
-                                                val t3Ms = SystemClock.elapsedRealtime() - t0LoadUrlMs
-                                                Log.i(
-                                                    "CycleKit3dPerf",
-                                                    "t3_firstReady +${t3Ms}ms world=${msg.worldId} tier=${msg.tier} needsConfigSync=$needsConfigSync rebuildCount=$observedRebuildCount renderer=${msg.renderer}"
-                                                )
                                             }
                                             // Re-assert unified window Hz + WebView fpsCap on Ready handshake
                                             thermalController.applyTargetFrameRate(activity, null, currentEffectiveFpsCap.toFloat())
@@ -642,6 +677,7 @@ fun CycleKit3dViewportSurface(
                                                     buildNumber = BuildConfig.VERSION_CODE.toString(),
                                                     coastalSummer = currentWeatherWire.coastalSummer,
                                                     hillSpring = currentWeatherWire.hillSpring,
+                                                    lakeSeason = currentWeatherWire.lakeSeason,
                                                     activeRiderPack = currentActiveRiderPack
                                                 )
                                                 return@attachAndInit
@@ -746,6 +782,10 @@ fun CycleKit3dViewportSurface(
                                             )
                                         }
                                         is CycleKit3dInboundMessage.Error -> {
+                                            Log.w(
+                                                "CycleKit3dPerf",
+                                                "viewport_error code=${msg.code} world=${msg.worldId} tier=${msg.tier} msg=${msg.message}"
+                                            )
                                             if (!msg.isCurrent(currentWorldId, currentQualityTier)) return@attachAndInit
                                             if (msg.code == "GLSL_ERROR" && msg.message.isNotBlank()) {
                                                 lastConsoleGlslError = msg.message
@@ -780,12 +820,16 @@ fun CycleKit3dViewportSurface(
                                         buildNumber = BuildConfig.VERSION_CODE.toString(),
                                         coastalSummer = currentWeatherWire.coastalSummer,
                                         hillSpring = currentWeatherWire.hillSpring,
+                                        lakeSeason = currentWeatherWire.lakeSeason,
                                         activeRiderPack = currentActiveRiderPack
                                     )
                                     bridge.offerPose(currentRideState.viewportPose(currentAuthoritativeRouteS))
                                 }
                                 val t2Ms = SystemClock.elapsedRealtime() - t0LoadUrlMs
-                                Log.i("CycleKit3dPerf", "t2_portAttached +${t2Ms}ms")
+                                Log.i(
+                                    "CycleKit3dPerf",
+                                    "t2_portAttached +${t2Ms}ms world=$currentWorldId tier=${currentResolvedPlan?.qualityTier ?: currentQualityTier.tierNumber} basePreset=${(currentResolvedPlan?.basePreset ?: currentGraphics?.basePreset)?.storageValue} deviceMaxPixels=${currentResolvedPlan?.maxPixels} lakeSeason=${currentWeatherWire.lakeSeason} hillSpring=${currentWeatherWire.hillSpring} coastalSummer=${currentWeatherWire.coastalSummer}"
+                                )
                             }
 
                             override fun onRenderProcessGone(
@@ -1002,6 +1046,7 @@ fun CycleKit3dViewportScreen(
                                     }
                                     bridge.attachAndInit(view) { msg ->
                                         when (msg) {
+                                            is CycleKit3dInboundMessage.BootReady -> Unit
                                             is CycleKit3dInboundMessage.Ready -> {
                                                 statusBanner = "3D 就绪 (${msg.renderer}) · ${msg.worldId}"
                                                 if (msg.availableWorlds.isNotEmpty()) {

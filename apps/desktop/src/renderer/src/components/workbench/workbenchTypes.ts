@@ -16,7 +16,7 @@ import type {
   PlannedWorkoutItem
 } from '../../../../shared/contracts'
 import { ASSISTANT_CLIENT_ENABLED } from '../../../../shared/featureFlags'
-import type { LaoshanWeatherId, LongjingWeatherId } from '../../../../shared/sceneWeather'
+import type { LaoshanWeatherId, LongjingWeatherId, SayramSeason } from '../../../../shared/sceneWeather'
 import type { CatalogWorkout } from '../../workoutCatalog'
 import {
   resolveSceneVisualId,
@@ -130,6 +130,7 @@ export type SquadJoinTarget = {
   roomPhase: SquadRoomPhase
   hostDisplayName: string
   pacerCount: number
+  sceneAtmosphereId?: string | null
 }
 
 export type LocalPacerCardItem = {
@@ -156,6 +157,7 @@ export type LaunchModalTarget =
       kind: 'segment'
       sceneId: SceneVisualId
       initialSegmentId?: string
+      initialAtmosphereId?: string | null
       initialTab?: LaunchModalMode
       autoFocusRoomCode?: boolean
       squadJoin?: SquadJoinTarget
@@ -178,6 +180,7 @@ export type SquadLaunchConfig =
       difficulty: number
       laoshanSummer?: LaoshanWeatherId
       longjingSpring?: LongjingWeatherId
+      sayramSeason?: SayramSeason
     }
   | {
       kind: 'workout'
@@ -191,6 +194,7 @@ export type SquadLaunchConfig =
       pairedSceneSegment: CatalogSegment | null
       laoshanSummer?: LaoshanWeatherId
       longjingSpring?: LongjingWeatherId
+      sayramSeason?: SayramSeason
     }
 
 export type PendingLaunchRequest =

@@ -30,6 +30,8 @@ import {
   resolveViewportConfig,
   type ConfigMessage,
   type ControlAction,
+  type GatePlanMessage,
+  type GateStepMessage,
   type MobileQualityTier,
   type OutboundMessage,
   type PoseMessage,
@@ -122,6 +124,8 @@ export type MobileViewportController = {
   setFpsCap(fps: number): void
   setHudBottomInset(fraction: number): void
   updateSquadPeers(message: SquadPeersMessage): void
+  updateGatePlan(plan: GatePlanMessage): boolean
+  updateGateStep(step: GateStepMessage): boolean
   updateConfig(patch: Partial<Omit<ConfigMessage, 'type'>>): Promise<void>
   handleControl(action: ControlAction, cameraMode?: CameraMode): Promise<void>
   getState(): ViewportStateSnapshot
@@ -367,6 +371,22 @@ export function createMobileViewportController(options: ViewportControllerOption
   let pendingRebuildTimer: ReturnType<typeof setTimeout> | null = null
   let summaryEmitted = false
   let lastDynamicScaleActive = false
+  let activeGateEpoch: string | null = null
+  let activeGatePlan: GatePlanMessage | null = null
+  let activeGateStep: GateStepMessage | null = null
+  let gateStepReceivedAtMs = 0
+  let lastGatePlanSeq = -1
+  let lastGateStepSeq = -1
+
+  function readGatePlan(): GatePlanMessage | null {
+    return activeGatePlan
+  }
+
+  function readGateStep(): GateStepMessage | null {
+    if (!activeGateStep) return null
+    const extraAgeMs = Math.max(0, Math.round(now() - gateStepReceivedAtMs))
+    return extraAgeMs === 0 ? activeGateStep : { ...activeGateStep, ageMs: activeGateStep.ageMs + extraAgeMs }
+  }
   let activeEffectiveSceneDetail: 'low' | 'medium' | 'high' = config.sceneDetail
   let activeEffectiveEffects = {
     shadows: config.shadows,
@@ -581,6 +601,7 @@ export function createMobileViewportController(options: ViewportControllerOption
     const msg: Extract<OutboundMessage, { type: 'ready' }> = {
       type: 'ready',
       generation: gen,
+      gatesV1: true,
       worldId: config.worldId,
       tier: config.tier,
       renderer: rendererName,
@@ -685,6 +706,8 @@ export function createMobileViewportController(options: ViewportControllerOption
 
       const common = {
         distanceScenery: options.distanceScenery,
+        gatePlan: readGatePlan,
+        gateStep: readGateStep,
         store: { readLatest: () => {
           const frame = posePipe.readLatest()
           if (frame) {
@@ -806,6 +829,7 @@ export function createMobileViewportController(options: ViewportControllerOption
             featureLevel,
             coastRestore: config.laoshanCoastRestore,
             laoshanSummer: config.laoshanSummer,
+            sayramSeason: config.sayramSeason,
             spring: resolveLongjingSpringMode(loadedWorld.route, config.longjingSpring),
             workout: !!options.distanceScenery,
             windParticles: config.windParticles,
@@ -1013,6 +1037,37 @@ export function createMobileViewportController(options: ViewportControllerOption
       peerStore.update(message)
     },
 
+    updateGatePlan(plan: GatePlanMessage): boolean {
+      if (disposed) return false
+      if (activeGateEpoch !== plan.sessionEpoch) {
+        activeGateEpoch = plan.sessionEpoch
+        lastGatePlanSeq = -1
+        lastGateStepSeq = -1
+        activeGatePlan = null
+        activeGateStep = null
+      }
+      if (plan.seq <= lastGatePlanSeq) return false
+      lastGatePlanSeq = plan.seq
+      activeGatePlan = plan
+      return true
+    },
+
+    updateGateStep(step: GateStepMessage): boolean {
+      if (disposed) return false
+      if (activeGateEpoch !== step.sessionEpoch) {
+        activeGateEpoch = step.sessionEpoch
+        lastGatePlanSeq = -1
+        lastGateStepSeq = -1
+        activeGatePlan = null
+        activeGateStep = null
+      }
+      if (step.seq <= lastGateStepSeq) return false
+      lastGateStepSeq = step.seq
+      activeGateStep = step
+      gateStepReceivedAtMs = now()
+      return true
+    },
+
     async updateConfig(patch: Partial<Omit<ConfigMessage, 'type'>>): Promise<void> {
       if (disposed) return
       if (patch.worldId !== undefined && !catalog.has(patch.worldId)) {
@@ -1065,6 +1120,10 @@ export function createMobileViewportController(options: ViewportControllerOption
         if (previous.worldId !== config.worldId) {
           activeMotion = null
           posePipe.resetSession()
+          activeGatePlan = null
+          activeGateStep = null
+          lastGatePlanSeq = -1
+          lastGateStepSeq = -1
           // 错误只在当前世界内保持。更换世界后允许新着色器和资源重新申请设备。
           webGpuFallback = undefined
           recovery = undefined

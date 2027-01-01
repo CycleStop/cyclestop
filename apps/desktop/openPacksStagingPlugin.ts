@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Plugin } from 'vite'
@@ -124,6 +124,18 @@ export function stageOpenPacksToOut(options: StageOpenPacksOptions): StagedOpenP
         throw new Error(`[open-packs-staging] prebuiltOutDir does not exist: ${resolvedPrebuilt}`)
       }
       cpSync(resolvedPrebuilt, stagingDir, { recursive: true, dereference: false })
+    } else if (options.packMode === 'official') {
+      // Official builds never ship community demo synthetic climbs (`csp-synth-*`).
+      // Stage only an empty open-packs index and official third-party notices/licenses.
+      writeFileSync(
+        join(stagingDir, 'index.json'),
+        JSON.stringify({ schemaVersion: '0.1.0', packs: [] }, null, 2) + '\n',
+        'utf8'
+      )
+      const rootNotices = join(repoRoot, 'THIRD_PARTY_NOTICES.generated.txt')
+      if (existsSync(rootNotices)) {
+        cpSync(rootNotices, join(stagingDir, 'THIRD_PARTY_NOTICES.generated.txt'), { dereference: true })
+      }
     } else if (existsSync(scriptPath) && existsSync(demoRoot)) {
       runPrepareDemoPacksToDir({
         scriptPath,

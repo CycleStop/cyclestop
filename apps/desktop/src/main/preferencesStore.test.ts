@@ -175,3 +175,25 @@ it('persists validated riderAppearance per owner, stays backward-compatible with
     expect((await store.get(owner)).riderAppearance).toEqual(customAppearance)
   } finally { await rm(root, { recursive: true, force: true }) }
 })
+
+it('persists sceneAtmospherePreferences per canonical world and rejects invalid keys or values', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'cyclekit-scene-atmosphere-'))
+  try {
+    const store = new PreferencesStore(root)
+    const owner = userScope('101')
+    await store.update(owner, {
+      sceneAtmospherePreferences: {
+        'demo-world-a': 'winter',
+        'demo-world-b': 'after'
+      }
+    })
+    expect((await new PreferencesStore(root).get(owner)).sceneAtmospherePreferences).toEqual({
+      'demo-world-a': 'winter',
+      'demo-world-b': 'after'
+    })
+    expect((await store.get('guest')).sceneAtmospherePreferences).toBeUndefined()
+    for (const invalid of [null, 'winter', ['winter'], { 'Bad/Key': 'winter' }, { 'demo-world-a': 'UPPER' }]) {
+      await expect(store.update(owner, { sceneAtmospherePreferences: invalid })).rejects.toThrow('INVALID_PREFERENCES')
+    }
+  } finally { await rm(root, { recursive: true, force: true }) }
+})

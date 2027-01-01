@@ -56,15 +56,71 @@ public enum LaunchPreparationMath {
     }
 }
 
-// MARK: - Extensible World Scene Weather Catalog (Session-Only, Never Persisted)
+// MARK: - Extensible World Scene Atmosphere & Weather Catalog
+
+public enum AtmosphereKind: String, Codable, Sendable, Equatable {
+    case weather
+    case season
+    case timeOfDay = "time_of_day"
+    case composite
+}
+
+public enum AtmosphereIconId: String, Codable, Sendable, Equatable {
+    case sun
+    case sunCloudRain = "sun_cloud_rain"
+    case rainShower = "rain_shower"
+    case sprout
+    case snowflake
+    case sunrise
+    case sunset
+    case moonStars = "moon_stars"
+    case fogMist = "fog_mist"
+}
+
+public enum AtmosphereAccentTone: String, Codable, Sendable, Equatable {
+    case amber
+    case jade
+    case sky
+    case slate
+}
+
+public enum AtmosphereQualityRecommendation: String, Codable, Sendable, Equatable {
+    case any
+    case standardOrHigh = "standard_or_high"
+    case highRecommended = "high_recommended"
+}
 
 public struct SceneWeatherOption: Sendable, Equatable, Identifiable, Hashable {
     public let id: String
     public let labelZh: String
+    public let shortLabelZh: String
+    public let captionZh: String
+    public let iconId: AtmosphereIconId
+    public let accentTone: AtmosphereAccentTone
+    public let highlightTagZh: String?
+    public let qualityRecommendation: AtmosphereQualityRecommendation
+    public let lowQualityHintZh: String?
 
-    public init(id: String, labelZh: String) {
+    public init(
+        id: String,
+        labelZh: String,
+        shortLabelZh: String? = nil,
+        captionZh: String = "",
+        iconId: AtmosphereIconId = .sun,
+        accentTone: AtmosphereAccentTone = .sky,
+        highlightTagZh: String? = nil,
+        qualityRecommendation: AtmosphereQualityRecommendation = .any,
+        lowQualityHintZh: String? = nil
+    ) {
         self.id = id
         self.labelZh = labelZh
+        self.shortLabelZh = shortLabelZh ?? labelZh
+        self.captionZh = captionZh
+        self.iconId = iconId
+        self.accentTone = accentTone
+        self.highlightTagZh = highlightTagZh
+        self.qualityRecommendation = qualityRecommendation
+        self.lowQualityHintZh = lowQualityHintZh
     }
 }
 
@@ -72,17 +128,29 @@ public struct WorldWeatherSpec: Sendable, Equatable {
     public let worldId: String
     public let wireKey: String
     public let defaultOptionId: String
+    public let kind: AtmosphereKind
+    public let dimensionTitleZh: String
+    public let l1BadgeSummaryZh: String
+    public let highlightOptionId: String?
     public let options: [SceneWeatherOption]
 
     public init(
         worldId: String,
         wireKey: String,
         defaultOptionId: String,
+        kind: AtmosphereKind = .weather,
+        dimensionTitleZh: String? = nil,
+        l1BadgeSummaryZh: String? = nil,
+        highlightOptionId: String? = nil,
         options: [SceneWeatherOption]
     ) {
         self.worldId = worldId
         self.wireKey = wireKey
         self.defaultOptionId = defaultOptionId
+        self.kind = kind
+        self.dimensionTitleZh = dimensionTitleZh ?? (kind == .season ? "场景季节" : kind == .timeOfDay ? "昼夜时段" : kind == .composite ? "场景氛围" : "场景天气")
+        self.l1BadgeSummaryZh = l1BadgeSummaryZh ?? options.map(\.shortLabelZh).joined(separator: " · ")
+        self.highlightOptionId = highlightOptionId
         self.options = options
     }
 }
@@ -90,25 +158,48 @@ public struct WorldWeatherSpec: Sendable, Equatable {
 public struct SceneWeatherWireParams: Sendable, Equatable {
     public let laoshanSummer: String?
     public let longjingSpring: String?
+    public let sayramSeason: String?
 
-    public static let empty = SceneWeatherWireParams(laoshanSummer: nil, longjingSpring: nil)
+    public static let empty = SceneWeatherWireParams(laoshanSummer: nil, longjingSpring: nil, sayramSeason: nil)
 
-    public init(laoshanSummer: String?, longjingSpring: String?) {
+    public init(laoshanSummer: String?, longjingSpring: String?, sayramSeason: String? = nil) {
         self.laoshanSummer = laoshanSummer
         self.longjingSpring = longjingSpring
+        self.sayramSeason = sayramSeason
     }
 }
 
 /// Authoritative world-driven weather table aligned 1:1 with `worldSceneRegistry.ts`.
 /// Single-weather worlds return `nil` / empty options so the launch sheet hides the weather row cleanly.
 public enum SceneWeatherCatalog {
+    public static let preferencesStorageKey = "cyclestop.sceneAtmospheres.v1"
+
     public static let laoshanSpec = WorldWeatherSpec(
         worldId: SceneDefaults.summer,
         wireKey: "laoshanSummer",
         defaultOptionId: "sunny",
+        kind: .weather,
+        dimensionTitleZh: "场景天气",
+        l1BadgeSummaryZh: "晴空 · 阵雨",
         options: [
-            SceneWeatherOption(id: "sunny", labelZh: "晴空"),
-            SceneWeatherOption(id: "shower", labelZh: "阵雨")
+            SceneWeatherOption(
+                id: "sunny",
+                labelZh: "晴空",
+                shortLabelZh: "晴空",
+                captionZh: "海天澄澈，山海盘山道视野开阔",
+                iconId: .sun,
+                accentTone: .sky,
+                qualityRecommendation: .any
+            ),
+            SceneWeatherOption(
+                id: "shower",
+                labelZh: "阵雨",
+                shortLabelZh: "阵雨",
+                captionZh: "轻雨拂海面，微凉海风与湿润路面",
+                iconId: .rainShower,
+                accentTone: .slate,
+                qualityRecommendation: .standardOrHigh
+            )
         ]
     )
 
@@ -116,22 +207,80 @@ public enum SceneWeatherCatalog {
         worldId: SceneDefaults.spring,
         wireKey: "longjingSpring",
         defaultOptionId: "clear",
+        kind: .weather,
+        dimensionTitleZh: "场景天气",
+        l1BadgeSummaryZh: "晴晨 · 雨后",
         options: [
-            SceneWeatherOption(id: "clear", labelZh: "晴晨"),
-            SceneWeatherOption(id: "after", labelZh: "雨后初晴")
+            SceneWeatherOption(
+                id: "clear",
+                labelZh: "晴晨",
+                shortLabelZh: "晴晨",
+                captionZh: "晨光漫过茶垄与林荫弯道",
+                iconId: .sun,
+                accentTone: .amber,
+                qualityRecommendation: .any
+            ),
+            SceneWeatherOption(
+                id: "after",
+                labelZh: "雨后初晴",
+                shortLabelZh: "雨后",
+                captionZh: "山岚微散，青翠茶园水光清新",
+                iconId: .sunCloudRain,
+                accentTone: .jade,
+                qualityRecommendation: .standardOrHigh
+            )
         ]
     )
 
-    public static let specsByWorldId: [String: WorldWeatherSpec] = [
-        laoshanSpec.worldId: laoshanSpec,
-        longjingSpec.worldId: longjingSpec
-    ]
+    public static let specsByWorldId: [String: WorldWeatherSpec] = {
+        var specs: [String: WorldWeatherSpec] = [
+            laoshanSpec.worldId: laoshanSpec,
+            longjingSpec.worldId: longjingSpec
+        ]
+        for (worldId, spec) in SceneDefaults.extraWeatherSpecs {
+            specs[worldId] = spec
+        }
+        return specs
+    }()
 
-    public static func spec(forWorldId raw: String?) -> WorldWeatherSpec? {
+    public static func canonicalWorldKey(forWorldId raw: String?) -> String? {
         guard let raw else { return nil }
         let normalized = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard let canonical = SceneDefaults.worldAliases[normalized] else { return nil }
+        guard !normalized.isEmpty else { return nil }
+        return SceneDefaults.worldAliases[normalized]
+    }
+
+    public static func spec(forWorldId raw: String?) -> WorldWeatherSpec? {
+        guard let canonical = canonicalWorldKey(forWorldId: raw) else { return nil }
         return specsByWorldId[canonical]
+    }
+
+    public static func resolvedOption(
+        forWorldId raw: String?,
+        selectedWeatherId: String? = nil,
+        preferences: [String: String] = [:]
+    ) -> SceneWeatherOption? {
+        guard let spec = spec(forWorldId: raw), !spec.options.isEmpty else { return nil }
+        if let candidate = selectedWeatherId?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+           let found = spec.options.first(where: { $0.id == candidate }) {
+            return found
+        }
+        if let saved = preferences[spec.worldId]?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+           let found = spec.options.first(where: { $0.id == saved }) {
+            return found
+        }
+        return spec.options.first(where: { $0.id == spec.defaultOptionId }) ?? spec.options.first
+    }
+
+    public static func qualityHint(
+        for option: SceneWeatherOption?,
+        isLowQuality: Bool
+    ) -> String? {
+        guard let option, isLowQuality, option.qualityRecommendation != .any else { return nil }
+        if let custom = option.lowQualityHintZh, !custom.isEmpty {
+            return custom
+        }
+        return "当前为「流畅」画质，在「设置 › 画面与渲染」调高画质可呈现更细腻的天气与光影层次"
     }
 
     public static func availableWeatherOptions(forWorldId raw: String?) -> [SceneWeatherOption] {
@@ -158,9 +307,11 @@ public enum SceneWeatherCatalog {
         }
         switch spec.wireKey {
         case "laoshanSummer":
-            return SceneWeatherWireParams(laoshanSummer: weatherId, longjingSpring: nil)
+            return SceneWeatherWireParams(laoshanSummer: weatherId, longjingSpring: nil, sayramSeason: nil)
         case "longjingSpring":
-            return SceneWeatherWireParams(laoshanSummer: nil, longjingSpring: weatherId)
+            return SceneWeatherWireParams(laoshanSummer: nil, longjingSpring: weatherId, sayramSeason: nil)
+        case "sayramSeason":
+            return SceneWeatherWireParams(laoshanSummer: nil, longjingSpring: nil, sayramSeason: weatherId)
         default:
             return .empty
         }
@@ -173,6 +324,9 @@ public enum SceneWeatherCatalog {
         }
         if let longjingSpring = wire.longjingSpring {
             return "&longjingSpring=\(longjingSpring)"
+        }
+        if let sayramSeason = wire.sayramSeason {
+            return "&sayramSeason=\(sayramSeason)"
         }
         return ""
     }
@@ -270,6 +424,7 @@ public struct SquadViewSnapshot: Sendable, Equatable {
     public var hostUserId: String
     public var members: [SquadMemberSpec]
     public var pacers: [SquadPacerSpec]
+    public var sceneAtmosphereId: String?
 
     public var isInStagingOrLaunching: Bool {
         phase == .staging || phase == .countdown
@@ -287,7 +442,8 @@ public struct SquadViewSnapshot: Sendable, Equatable {
         selfUserId: "local-rider",
         hostUserId: "local-rider",
         members: [],
-        pacers: []
+        pacers: [],
+        sceneAtmosphereId: nil
     )
 
     public init(
@@ -298,7 +454,8 @@ public struct SquadViewSnapshot: Sendable, Equatable {
         selfUserId: String,
         hostUserId: String,
         members: [SquadMemberSpec],
-        pacers: [SquadPacerSpec]
+        pacers: [SquadPacerSpec],
+        sceneAtmosphereId: String? = nil
     ) {
         self.phase = phase
         self.roomCode = roomCode
@@ -308,6 +465,7 @@ public struct SquadViewSnapshot: Sendable, Equatable {
         self.hostUserId = hostUserId
         self.members = members
         self.pacers = pacers
+        self.sceneAtmosphereId = sceneAtmosphereId
     }
 }
 

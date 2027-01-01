@@ -115,6 +115,9 @@ export function createWorldMaterials(
       intensity.value = glow.intensity.value
       water?.draw(camera)
     },
+    iceReflection() {
+      return water?.undistortedReflection()
+    },
     prepareReflection(signal: AbortSignal) {
       return water?.prepare(signal)
     },

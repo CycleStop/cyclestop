@@ -27,6 +27,7 @@ import {
   type ResolutionPreset,
   type SceneDetailPreference
 } from '../../../shared/graphicsPreferences'
+import { observeDevicePixelRatioChanges } from '../activity/displayScale'
 import type { useAccountFacts } from './accountFacts'
 
 const PRESET_OPTIONS: ReadonlyArray<{ id: Exclude<GraphicsPreset, 'custom'>; label: string }> = [
@@ -144,7 +145,11 @@ export function GraphicsRenderSettingsPanel({
       })
     }
     window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
+    const stopDpr = observeDevicePixelRatioChanges(onResize)
+    return () => {
+      window.removeEventListener('resize', onResize)
+      stopDpr()
+    }
   }, [])
 
   const runtime = useMemo<GraphicsRuntimeSnapshot>(() => {

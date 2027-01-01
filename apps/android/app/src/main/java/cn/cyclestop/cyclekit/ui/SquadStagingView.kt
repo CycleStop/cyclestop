@@ -2,6 +2,7 @@ package cn.cyclestop.cyclekit.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -79,6 +80,9 @@ import cn.cyclestop.cyclekit.ui.components.WorkbenchIcons
 import cn.cyclestop.cyclekit.ui.theme.CycleStopRadii
 import cn.cyclestop.cyclekit.ui.theme.CycleStopTheme
 import cn.cyclestop.cyclekit.ui.theme.tabularStyle
+import cn.cyclestop.cyclekit.ui.components.SceneAtmospherePicker
+import cn.cyclestop.cyclekit.ui.components.SceneAtmospherePickerVariant
+import cn.cyclestop.cyclekit.viewport.SceneWeatherCatalog
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -131,6 +135,9 @@ fun SquadStagingView(
     onIntensityChange: (Int) -> Unit,
     workoutControlMode: String,
     onWorkoutControlModeChange: (String) -> Unit,
+    selectedWeatherId: String? = null,
+    onSelectWeatherId: ((String) -> Unit)? = null,
+    isLowQuality: Boolean = false,
     squadError: String? = null,
     squadBusy: Boolean = false,
     onSetReady: (SquadSetReadyRequest) -> Unit,
@@ -556,6 +563,42 @@ fun SquadStagingView(
                     modifier = Modifier.padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    // Optional world-driven scene atmosphere selector (Host edits; Member readonly badge; 48dp touch target)
+                    val weatherWorldId = roomRoute?.worldId ?: roomRoute?.segmentId ?: view.routeId
+                    val weatherSpec = SceneWeatherCatalog.specForWorld(weatherWorldId)
+                    if (weatherSpec != null && weatherSpec.options.size >= 2) {
+                        val effectiveWeatherId = SceneWeatherCatalog.resolveWeatherIdForWorld(
+                            weatherWorldId,
+                            view.sceneAtmosphereId ?: selectedWeatherId,
+                        ) ?: weatherSpec.defaultOptionId
+                        if (view.isSelfHost && onSelectWeatherId != null) {
+                            SceneAtmospherePicker(
+                                spec = weatherSpec,
+                                selectedId = effectiveWeatherId,
+                                variant = SceneAtmospherePickerVariant.COMPACT,
+                                isLowQuality = isLowQuality,
+                                onSelect = { opt -> onSelectWeatherId(opt.id) },
+                            )
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(weatherSpec.dimensionTitleZh, color = cs.ink, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                                    Text("8 秒倒数齐发后，全队以同一场景氛围进入 3D 画面", color = cs.ink3, fontSize = 10.5.sp)
+                                }
+                                SceneAtmospherePicker(
+                                    spec = weatherSpec,
+                                    selectedId = effectiveWeatherId,
+                                    variant = SceneAtmospherePickerVariant.READONLY_BADGE,
+                                    readOnlySuffix = "房主设定",
+                                )
+                            }
+                        }
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,

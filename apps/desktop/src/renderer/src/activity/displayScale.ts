@@ -207,3 +207,51 @@ export function observeDevicePixelRatioChanges(onChange: () => void): () => void
     cleanup = null
   }
 }
+
+export type CoalescedResizeScheduler = {
+  schedule(): void
+  runNow(): void
+  cancel(): void
+}
+
+/**
+ * Coalesces rapid ResizeObserver / DPR bursts (e.g. live window border drags across ultrawide displays)
+ * into at most one backing-buffer resize per animation frame while preserving synchronous initial setup.
+ */
+export function createCoalescedResizeScheduler(onResize: () => void): CoalescedResizeScheduler {
+  let rafId: number | null = null
+  let cancelled = false
+
+  const cancelPending = () => {
+    if (rafId !== null) {
+      if (typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafId)
+      }
+      rafId = null
+    }
+  }
+
+  return {
+    schedule() {
+      if (cancelled) return
+      if (typeof requestAnimationFrame !== 'function') {
+        onResize()
+        return
+      }
+      if (rafId !== null) return
+      rafId = requestAnimationFrame(() => {
+        rafId = null
+        if (!cancelled) onResize()
+      })
+    },
+    runNow() {
+      if (cancelled) return
+      cancelPending()
+      onResize()
+    },
+    cancel() {
+      cancelled = true
+      cancelPending()
+    }
+  }
+}

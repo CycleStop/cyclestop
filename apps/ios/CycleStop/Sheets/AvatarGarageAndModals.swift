@@ -21,6 +21,39 @@ struct AvatarAccountSheet: View {
     let onDismiss: () -> Void
 
     @Environment(\.cycleStopPalette) private var palette
+    @State private var copiedVersion: Bool = false
+    @State private var copyResetTask: Task<Void, Never>?
+
+    private var versionBundleInfo: (version: String, build: String?) {
+        CycleStopVersionFormatter.bundleVersionInfo()
+    }
+
+    private var fullVersionText: String {
+        let info = versionBundleInfo
+        return formatCycleStopVersion(info.version, build: info.build, format: .full, platform: "iPadOS")
+    }
+
+    private var compactVersionText: String {
+        let info = versionBundleInfo
+        return formatCycleStopVersion(info.version, build: info.build, format: .compact, platform: "iPadOS")
+    }
+
+    private var copyableVersionText: String {
+        let info = versionBundleInfo
+        return formatCycleStopVersion(info.version, build: info.build, format: .copyable, platform: "iPadOS")
+    }
+
+    private func triggerCopyVersion() {
+        UIPasteboard.general.string = copyableVersionText
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        copiedVersion = true
+        copyResetTask?.cancel()
+        copyResetTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_800_000_000)
+            guard !Task.isCancelled else { return }
+            copiedVersion = false
+        }
+    }
 
     var body: some View {
         let buildMode = OpenPackStore.detectBundlePackMode()
@@ -139,7 +172,7 @@ struct AvatarAccountSheet: View {
                                 onOpenAbout()
                             }
                         }
-                        accountActionRow(title: "隐私合规与问题反馈", subtitle: "隐私声明 · 提交反馈 · 导出离线诊断包", icon: .shieldCheck) {
+                        accountActionRow(title: "隐私与诊断调试", subtitle: "隐私声明 · 诊断调试 · 提交反馈 · 导出离线诊断包", icon: .shieldCheck) {
                             onOpenPrivacyFeedback()
                         }
                         if !CycleKitAuthConstants.community && authManager.isAuthenticated {
@@ -163,7 +196,50 @@ struct AvatarAccountSheet: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 14)
-                .padding(.bottom, 18)
+                .padding(.bottom, 14)
+
+                // 4. Footer Version Row (Diana CS-VERSION-BUILD-2026-12-31)
+                Rectangle().fill(palette.divider).frame(height: 1)
+                HStack(spacing: 20) {
+                    Button {
+                        triggerCopyVersion()
+                    } label: {
+                        HStack(spacing: 6) {
+                            if copiedVersion {
+                                Text("已复制版本号 ✓")
+                                    .csFont(.ui(12, weight: .medium))
+                                    .monospacedDigit()
+                                    .foregroundStyle(palette.ok)
+                                    .lineLimit(1)
+                            } else {
+                                ViewThatFits(in: .horizontal) {
+                                    Text(fullVersionText)
+                                        .csFont(.ui(12, weight: .medium))
+                                        .monospacedDigit()
+                                        .foregroundStyle(palette.ink3)
+                                        .lineLimit(1)
+                                    Text(compactVersionText)
+                                        .csFont(.ui(12, weight: .medium))
+                                        .monospacedDigit()
+                                        .foregroundStyle(palette.ink3)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.9)
+                                }
+                                CycleStopIcon(.copy, size: 12, color: palette.ink3.opacity(0.50))
+                            }
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("复制版本号 \(fullVersionText)")
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 20)
+                .frame(minHeight: 48)
+                .onDisappear {
+                    copyResetTask?.cancel()
+                }
             }
         }
     }
@@ -518,7 +594,7 @@ struct SettingsPrivacyFeedbackModal: View {
             switch self {
             case .settings: return "训练与外观"
             case .graphics: return "画面与渲染"
-            case .privacyFeedback: return "隐私与反馈"
+            case .privacyFeedback: return "诊断与反馈"
             }
         }
     }
@@ -532,6 +608,7 @@ struct SettingsPrivacyFeedbackModal: View {
     let feedbackClientOverride: SupportFeedbackClient?
     let initialTab: Tab
     let onOpenAbout: (() -> Void)?
+    let onStartSceneRoam: (() -> Void)?
     let onDismiss: () -> Void
 
     @Environment(\.cycleStopPalette) private var palette
@@ -551,6 +628,7 @@ struct SettingsPrivacyFeedbackModal: View {
         feedbackClientOverride: SupportFeedbackClient? = nil,
         initialTab: Tab = .settings,
         onOpenAbout: (() -> Void)? = nil,
+        onStartSceneRoam: (() -> Void)? = nil,
         onDismiss: @escaping () -> Void
     ) {
         self.preferences = preferences
@@ -562,6 +640,7 @@ struct SettingsPrivacyFeedbackModal: View {
         self.feedbackClientOverride = feedbackClientOverride
         self.initialTab = initialTab
         self.onOpenAbout = onOpenAbout
+        self.onStartSceneRoam = onStartSceneRoam
         self.onDismiss = onDismiss
         _tab = State(initialValue: initialTab)
     }
@@ -652,7 +731,14 @@ struct SettingsPrivacyFeedbackModal: View {
             }
 
             if let onOpenAbout {
-                HStack {
+                let versionInfo = CycleStopVersionFormatter.bundleVersionInfo()
+                let compactVersion = formatCycleStopVersion(
+                    versionInfo.version,
+                    build: versionInfo.build,
+                    format: .compact,
+                    platform: "iPadOS"
+                )
+                HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("关于与致谢 · 第三方声明")
                             .csFont(.ui(13, weight: .bold))
@@ -662,6 +748,11 @@ struct SettingsPrivacyFeedbackModal: View {
                             .foregroundStyle(palette.ink2)
                     }
                     Spacer()
+                    Text(compactVersion)
+                        .csFont(.ui(12, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(palette.ink3)
+                        .lineLimit(1)
                     CSButton(title: "打开致谢", icon: .award, variant: .secondary, size: .compact) {
                         onOpenAbout()
                     }
@@ -724,11 +815,25 @@ struct SettingsPrivacyFeedbackModal: View {
     }
 
     private var privacyFeedbackContent: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let versionInfo = CycleStopVersionFormatter.bundleVersionInfo()
+        let compactVersion = formatCycleStopVersion(
+            versionInfo.version,
+            build: versionInfo.build,
+            format: .compact,
+            platform: "iPadOS"
+        )
+        return VStack(alignment: .leading, spacing: 12) {
+            sceneRoamDiagnosticsCard
             privacyCommitmentCard
             feedbackCategorySection
             feedbackInputFieldsSection
             feedbackDiagnosticsToggleCard
+            Text("iPadOS · \(compactVersion)")
+                .csFont(.ui(12, weight: .medium))
+                .monospacedDigit()
+                .foregroundStyle(palette.ink3)
+                .lineLimit(1)
+                .padding(.horizontal, 4)
 
             if !CycleKitAuthConstants.community, let auth = authManager, !auth.isAuthenticated {
                 CSInlineBanner(
@@ -753,6 +858,45 @@ struct SettingsPrivacyFeedbackModal: View {
 
             feedbackActionRow
         }
+    }
+
+    private var sceneRoamDiagnosticsCard: some View {
+        let isRideActive = shellStore.activeRideSession != nil
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("启用 3D 场景漫游调试入口")
+                        .csFont(.ui(13.5, weight: .bold))
+                        .foregroundStyle(palette.ink)
+                    Text("开启后在赛段详情页显示 3D 漫游入口（免连接骑行台，不控阻、不记录）")
+                        .csFont(.ui(11.5, weight: .medium))
+                        .foregroundStyle(palette.ink2)
+                }
+                Spacer(minLength: 8)
+                Toggle("", isOn: $preferences.sceneRoamEnabled)
+                    .labelsHidden()
+                    .tint(palette.red)
+            }
+            if preferences.sceneRoamEnabled, let onStartSceneRoam {
+                HStack(spacing: 10) {
+                    Text(isRideActive ? "骑行进行中暂不可切换漫游" : "快捷进入默认 3D 场景自由巡航与氛围切换")
+                        .csFont(.ui(11.5, weight: .medium))
+                        .foregroundStyle(palette.ink2)
+                    Spacer()
+                    CSButton(
+                        title: "进入 3D 漫游",
+                        icon: .sparkles,
+                        variant: .secondary,
+                        size: .compact,
+                        isDisabled: isRideActive
+                    ) {
+                        onStartSceneRoam()
+                    }
+                }
+            }
+        }
+        .padding(12)
+        .csCardSurface(.subtle, radius: CycleStopRadii.md)
     }
 
     private var privacyCommitmentCard: some View {

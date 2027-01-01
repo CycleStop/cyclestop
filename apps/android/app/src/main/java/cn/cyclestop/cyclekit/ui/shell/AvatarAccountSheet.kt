@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,8 +29,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,7 +40,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -46,16 +55,19 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import cn.cyclestop.cyclekit.BuildConfig
 import cn.cyclestop.cyclekit.auth.AccountSessionState
+import cn.cyclestop.cyclekit.ui.CycleStopVersionFormat
 import cn.cyclestop.cyclekit.ui.components.CycleStopBottomSheet
 import cn.cyclestop.cyclekit.ui.components.RiderGarageCatalog
 import cn.cyclestop.cyclekit.ui.components.RiderKitDualSwatch
 import cn.cyclestop.cyclekit.ui.components.WorkbenchIcon
 import cn.cyclestop.cyclekit.ui.components.WorkbenchIcons
+import cn.cyclestop.cyclekit.ui.formatCycleStopVersion
 import cn.cyclestop.cyclekit.ui.formatRiderWeightLabel
 import cn.cyclestop.cyclekit.ui.theme.CycleStopRadii
 import cn.cyclestop.cyclekit.ui.theme.CycleStopTheme
 import cn.cyclestop.cyclekit.ui.theme.CycleStopTypography
 import cn.cyclestop.cyclekit.ui.theme.RiderAppearanceState
+import kotlinx.coroutines.delay
 
 /**
  * Independent `QY` Avatar Personal & System Vaul-style Bottom Sheet (Blueprint §1.4C).
@@ -384,44 +396,119 @@ fun AvatarAccountSheet(
 
                     HorizontalDivider(color = cs.divider)
 
-                    // 5. Footer: Version + OFL License + Logout (disabled during riding/countdown)
+                    // 5. Footer: Version (one-tap copy) + About link + Logout (disabled during riding/countdown)
+                    val clipboardManager = LocalClipboardManager.current
+                    val haptic = LocalHapticFeedback.current
+                    val fullVersionText = remember {
+                        formatCycleStopVersion(
+                            version = BuildConfig.VERSION_NAME,
+                            build = BuildConfig.VERSION_CODE,
+                            format = CycleStopVersionFormat.FULL,
+                            platform = "Android",
+                        )
+                    }
+                    val compactVersionText = remember {
+                        formatCycleStopVersion(
+                            version = BuildConfig.VERSION_NAME,
+                            build = BuildConfig.VERSION_CODE,
+                            format = CycleStopVersionFormat.COMPACT,
+                            platform = "Android",
+                        )
+                    }
+                    val copyableVersionText = remember {
+                        formatCycleStopVersion(
+                            version = BuildConfig.VERSION_NAME,
+                            build = BuildConfig.VERSION_CODE,
+                            format = CycleStopVersionFormat.COPYABLE,
+                            platform = "Android",
+                        )
+                    }
+                    var copiedVersion by remember { mutableStateOf(false) }
+                    LaunchedEffect(copiedVersion) {
+                        if (copiedVersion) {
+                            delay(1800)
+                            copiedVersion = false
+                        }
+                    }
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 52.dp)
                             .background(cs.subtle)
-                            .padding(horizontal = 18.dp, vertical = 10.dp),
+                            .padding(horizontal = 18.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Text(
-                                text = "v${BuildConfig.VERSION_NAME}",
-                                style = CycleStopTypography.metricSmall,
-                                color = cs.ink3,
-                            )
-                            Text(
-                                text = "关于与第三方声明",
-                                color = cs.info,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(CycleStopRadii.xs))
-                                    .clickable {
-                                        onDismiss()
-                                        if (onOpenAboutAndNotices != null) {
-                                            onOpenAboutAndNotices()
-                                        } else {
-                                            onOpenOflLicense()
+                        BoxWithConstraints(modifier = Modifier.weight(1f)) {
+                            val narrowFooter = maxWidth < 250.dp
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(CycleStopRadii.xs))
+                                        .semantics { contentDescription = "复制版本号 $fullVersionText" }
+                                        .clickable {
+                                            clipboardManager.setText(AnnotatedString(copyableVersionText))
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            copiedVersion = true
                                         }
+                                        .padding(horizontal = 2.dp),
+                                ) {
+                                    Text(
+                                        text = if (copiedVersion) "已复制版本号 ✓"
+                                        else if (narrowFooter) compactVersionText
+                                        else fullVersionText,
+                                        color = if (copiedVersion) cs.ok else cs.ink3,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = CycleStopTypography.metricSmall.copy(
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            fontFeatureSettings = "tnum",
+                                        ),
+                                    )
+                                    if (!copiedVersion) {
+                                        WorkbenchIcon(
+                                            imageVector = WorkbenchIcons.Copy,
+                                            contentDescription = null,
+                                            tint = cs.ink3.copy(alpha = 0.50f),
+                                            size = 12.dp,
+                                        )
                                     }
-                                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                            )
+                                }
+                                if (!narrowFooter) {
+                                    Text(
+                                        text = "关于与第三方声明",
+                                        color = cs.info,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(CycleStopRadii.xs))
+                                            .clickable {
+                                                onDismiss()
+                                                if (onOpenAboutAndNotices != null) {
+                                                    onOpenAboutAndNotices()
+                                                } else {
+                                                    onOpenOflLicense()
+                                                }
+                                            }
+                                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
                         }
 
                         if (accountState.isAuthenticated) {
+                            Spacer(Modifier.width(20.dp))
                             OutlinedButton(
                                 onClick = {
                                     onDismiss()

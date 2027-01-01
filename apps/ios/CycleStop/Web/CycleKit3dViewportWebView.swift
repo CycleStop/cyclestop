@@ -201,6 +201,8 @@ final class CycleKit3dViewportController: NSObject, WKNavigationDelegate, WKScri
     @ObservationIgnored private var portConnected: Bool = false
     @ObservationIgnored private var handshakeStarted: Bool = false
     @ObservationIgnored private var supportsFastPose: Bool = false
+    @ObservationIgnored private var supportsGatesV1: Bool = false
+    @ObservationIgnored private var latestGatePlanJson: String? = nil
     @ObservationIgnored private var pendingMessages: [String] = []
     @ObservationIgnored private var latestPendingPose: (delta: ParsedTelemetryDelta, useRouteS: Bool, tsMs: Int64)?
     @ObservationIgnored private var lastPoseSentMs: Int64 = 0
@@ -312,6 +314,7 @@ final class CycleKit3dViewportController: NSObject, WKNavigationDelegate, WKScri
         portConnected = false
         handshakeStarted = false
         supportsFastPose = false
+        supportsGatesV1 = false
         invalidateScene()
         loadState = .loading
         lastAppliedThermalFpsCap = nil
@@ -405,6 +408,7 @@ final class CycleKit3dViewportController: NSObject, WKNavigationDelegate, WKScri
                 buildNumber: buildNum,
                 laoshanSummer: weatherWire.laoshanSummer,
                 longjingSpring: weatherWire.longjingSpring,
+                sayramSeason: weatherWire.sayramSeason,
                 riderPack: activeRiderPack
             )
         }
@@ -418,6 +422,7 @@ final class CycleKit3dViewportController: NSObject, WKNavigationDelegate, WKScri
             buildNumber: buildNum,
             laoshanSummer: weatherWire.laoshanSummer,
             longjingSpring: weatherWire.longjingSpring,
+            sayramSeason: weatherWire.sayramSeason,
             riderPack: activeRiderPack
         )
     }
@@ -555,6 +560,36 @@ final class CycleKit3dViewportController: NSObject, WKNavigationDelegate, WKScri
         enqueueOrSend(CycleKit3dProtocolBuilder.buildSetCameraJson(cameraMode: mode))
     }
 
+    func setSceneWeather(_ weatherId: String?) {
+        let resolved = SceneWeatherCatalog.resolvedWeatherId(
+            forWorldId: activeWorldId,
+            selectedWeatherId: weatherId
+        )
+        guard resolved != activeSceneWeatherId else { return }
+        activeSceneWeatherId = resolved
+        guard !isTornDown else { return }
+        if hudOnly {
+            load(
+                worldId: activeWorldId,
+                qualityTier: activeTier,
+                cameraMode: activeCameraMode,
+                distanceScenery: distanceScenery,
+                appearance: activeAppearance,
+                riderPack: activeRiderPack,
+                hudBottomInsetFraction: activeHudBottomInset,
+                graphics: activeGraphics,
+                viewportSize: activeViewportSize,
+                displayScale: activeDisplayScale,
+                preserveSessionDowngrade: true,
+                sceneWeatherId: activeSceneWeatherId
+            )
+            return
+        }
+        invalidateCurrentCanvasAndShowLoading(statusMessage: "正在切换场景天气…")
+        enqueueOrSend(buildActiveConfigMessageJson())
+        applyThermalFpsCapIfNeeded(force: true)
+    }
+
     func updateQualityTier(_ tier: Int) {
         let clamped = min(max(tier, 1), 3)
         guard !isTornDown else { return }
@@ -606,6 +641,19 @@ final class CycleKit3dViewportController: NSObject, WKNavigationDelegate, WKScri
             localSegmentId: segmentId
         )
         enqueueOrSend(json)
+    }
+
+    func sendGatePlan(_ plan: CycleKit3dGatePlanMessage) {
+        guard !isTornDown, !hudOnly else { return }
+        let json = plan.toJsonString()
+        latestGatePlanJson = json
+        guard supportsGatesV1 else { return }
+        enqueueOrSend(json)
+    }
+
+    func sendGateStep(_ step: CycleKit3dGateStepMessage) {
+        guard !isTornDown, !hudOnly, supportsGatesV1 else { return }
+        enqueueOrSend(step.toJsonString())
     }
 
     /// Synchronously triggers JS Three.js renderer + WebGL context disposal, clears the page to reclaim
@@ -729,6 +777,9 @@ final class CycleKit3dViewportController: NSObject, WKNavigationDelegate, WKScri
                     self.deliverToPage(msg)
                 }
                 self.pendingMessages.removeAll()
+                if self.supportsGatesV1, let planJson = self.latestGatePlanJson {
+                    self.deliverToPage(planJson)
+                }
                 if self.paused {
                     self.deliverToPage(CycleKit3dProtocolBuilder.buildControlJson(action: "pause"))
                 }
@@ -981,6 +1032,9 @@ final class CycleKit3dViewportController: NSObject, WKNavigationDelegate, WKScri
             if let fast = obj["fastPose"] as? Bool {
                 supportsFastPose = fast
             }
+            if let gates = obj["gatesV1"] as? Bool, gates {
+                supportsGatesV1 = true
+            }
             // Note: boot_ready only signals JS bridge readiness, NEVER first-frame visibility.
             performPortHandshakeIfNeeded()
         case "rebuilding":
@@ -1023,6 +1077,12 @@ final class CycleKit3dViewportController: NSObject, WKNavigationDelegate, WKScri
                             self?.supportsFastPose = true
                         }
                     }
+                }
+            }
+            if let gates = obj["gatesV1"] as? Bool, gates {
+                supportsGatesV1 = true
+                if let planJson = latestGatePlanJson, portConnected {
+                    deliverToPage(planJson)
                 }
             }
             markFirstFrameVisible(renderer: obj["renderer"] as? String)
@@ -1116,7 +1176,8 @@ final class CycleKit3dViewportController: NSObject, WKNavigationDelegate, WKScri
           if (ev && ev.data && (ev.data === 'cyclekit-3d-boot-ready' || ev.data.type === 'boot_ready')) {
             window.webkit.messageHandlers.cyclekit3dOut.postMessage(JSON.stringify({
               type: 'boot_ready',
-              fastPose: typeof window.__p3dPose === 'function'
+              fastPose: typeof window.__p3dPose === 'function',
+              gatesV1: Boolean(ev.data && ev.data.gatesV1)
             }));
           }
         } catch (_) {}

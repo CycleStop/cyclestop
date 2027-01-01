@@ -13,9 +13,12 @@ import {
   normalizeCameraMode,
   normalizeLaoshanSummer,
   normalizeLongjingSpring,
+  normalizeSayramSeason,
   normalizeQualityTier,
   serializeOutboundMessage,
   type ConfigMessage,
+  type GatePlanMessage,
+  type GateStepMessage,
   type MobileQualityTier,
   type PoseMessage,
   type OutboundMessage
@@ -36,6 +39,8 @@ type CycleKitMobile3dGlobal = {
   setCamera: (cameraMode: CameraMode) => Promise<void>
   setFpsCap: (fps: number) => void
   setHudBottomInset: (fraction: number) => void
+  pushGatePlan: (plan: GatePlanMessage) => boolean
+  pushGateStep: (step: GateStepMessage) => boolean
   flushRenderSummary: () => Promise<void>
   rebuild: () => Promise<void>
   simulateContextLoss?: () => Promise<void>
@@ -127,6 +132,7 @@ export function readBootParams(
   const basePresetRaw = params.get('basePreset')
   const laoshanSummer = normalizeLaoshanSummer(params.get('laoshanSummer'))
   const longjingSpring = normalizeLongjingSpring(params.get('longjingSpring'))
+  const sayramSeason = normalizeSayramSeason(params.get('sayramSeason'))
   const platformRaw = params.get('platform')
   const appVersion = params.get('appVersion')?.trim() || undefined
   const buildNumber = params.get('buildNumber')?.trim() || undefined
@@ -147,6 +153,7 @@ export function readBootParams(
     ...(presetRaw ? { preset: normalizeGraphicsPreset(presetRaw) } : {}),
     ...(basePresetRaw ? { basePreset: normalizeBaseGraphicsPreset(basePresetRaw) } : {}),
     ...(laoshanSummer === 'sunny' || laoshanSummer === 'shower' ? { laoshanSummer } : {}),
+    ...(sayramSeason ? { sayramSeason } : {}),
     ...(longjingSpring === 'clear' || longjingSpring === 'after' ? { longjingSpring } : {}),
     ...(platformRaw === 'ipados' || platformRaw === 'android' ? { platform: platformRaw } : {}),
     ...(appVersion ? { appVersion } : {}),
@@ -169,7 +176,7 @@ export function emitBootReady(
   targetWindow: Pick<Window, 'webkit'>,
   bridge: Pick<ReturnType<typeof createMobilePortBridge>, 'send'>
 ): void {
-  const message: OutboundMessage = { type: 'boot_ready' }
+  const message: OutboundMessage = { type: 'boot_ready', gatesV1: true }
   const iosOut = targetWindow.webkit?.messageHandlers?.cyclekit3dOut
   if (iosOut && typeof iosOut.postMessage === 'function') {
     try {
@@ -289,6 +296,10 @@ export function bootMobile3DViewport(host?: {
         void controller.handleControl(message.action, message.cameraMode)
       } else if (message.type === 'squad_peers') {
         controller.updateSquadPeers(message)
+      } else if (message.type === 'gatePlan') {
+        controller.updateGatePlan(message)
+      } else if (message.type === 'gateStep') {
+        controller.updateGateStep(message)
       }
     },
     onInvalidMessage: () => {
@@ -402,6 +413,8 @@ export function bootMobile3DViewport(host?: {
     setCamera: nextCamera => controller.handleControl('setCamera', nextCamera),
     setFpsCap: fps => controller.setFpsCap(fps),
     setHudBottomInset: fraction => controller.setHudBottomInset(fraction),
+    pushGatePlan: plan => controller.updateGatePlan(plan),
+    pushGateStep: step => controller.updateGateStep(step),
     flushRenderSummary: () => controller.handleControl('flushRenderSummary'),
     rebuild: () => controller.handleControl('rebuild'),
     pause: () => controller.handleControl('pause'),

@@ -160,5 +160,11 @@ export function createWater(
       leave()
     }
   }
-  return { material: surface, draw, prepare, get reflections() { return reflections }, dispose: () => target?.dispose() }
+  // 按需向表面材质提供无波纹的镜像，仍然只创建和绘制原始目标。
+  function undistortedReflection() {
+    if (!target) return
+    const coords = vec2(screenUV.x, screenUV.y.oneMinus()).clamp(.004, .996)
+    return mix(vec3(.26, .52, .79), texture(target.texture, coords).rgb, active)
+  }
+  return { material: surface, draw, prepare, undistortedReflection, get reflections() { return reflections }, dispose: () => target?.dispose() }
 }

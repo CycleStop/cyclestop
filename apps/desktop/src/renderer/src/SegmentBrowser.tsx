@@ -2,6 +2,11 @@ import { InfoTip } from './components/InfoTip'
 import { startWithIntro, type BeginIntro } from './activity/ActivityIntroOverlay'
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { climbCategoryLabels, segmentDistanceLabels, segmentSortLabels, type CatalogSegment, type SegmentCatalogQuery } from '../../shared/segmentContracts'
+import {
+  getSceneChoiceSpec,
+  resolveSceneChoiceWireParams,
+  type SceneChoiceId
+} from '../../shared/sceneWeather'
 import { resolveEffectiveFtp } from '../../shared/effectiveFtp'
 import type { ProductRuntime } from './App'
 import type { ActivitySession } from './ActivityPage'
@@ -152,6 +157,18 @@ export function SegmentSetupDrawer({ segment, catalog = [], account, runtime, on
 }) {
   const [warmupOverride, setWarmup] = useState<boolean>()
   const [difficultyOverride, setDifficulty] = useState<number>()
+  const weatherWorldInput = segment.worldBinding?.worldId ?? segment.id
+  const weatherSpec = getSceneChoiceSpec(weatherWorldInput)
+  const [selectedWeather, setSelectedWeather] = useState<SceneChoiceId | null>(() => weatherSpec?.defaultId ?? null)
+  useEffect(() => {
+    setSelectedWeather(weatherSpec?.defaultId ?? null)
+  }, [segment.id, weatherSpec?.wireKey, weatherSpec?.worldId])
+  const effectiveWeather: SceneChoiceId | null = weatherSpec
+    ? (selectedWeather && weatherSpec.options.some(opt => opt.id === selectedWeather)
+        ? selectedWeather
+        : weatherSpec.defaultId)
+    : null
+  const weatherWire = resolveSceneChoiceWireParams(weatherWorldInput, effectiveWeather)
   const warmup = warmupOverride ?? account.preferences.segmentWarmupEnabled ?? false
   const difficulty = difficultyOverride ?? account.preferences.trainerDifficultyPercent ?? 100
   const [notice, setNotice] = useState('')
@@ -180,7 +197,14 @@ export function SegmentSetupDrawer({ segment, catalog = [], account, runtime, on
         segment, title: segment.name,
         subtitle: `${(segment.metrics.distanceMeters / 1000).toFixed(1)} km · 爬升 ${Math.round(segment.metrics.totalAscentMeters)} m · 均坡 ${segment.metrics.avgGradePercent.toFixed(1)}%`
       }))
-      onStartActivity({ kind: 'segment_sim', segment, pairedSegment, ftp: ftp.watts, ftpSource: ftp.source })
+      onStartActivity({
+        kind: 'segment_sim',
+        segment,
+        pairedSegment,
+        ftp: ftp.watts,
+        ftpSource: ftp.source,
+        ...weatherWire
+      })
     } catch (error) {
       setNotice(error instanceof Error && error.message.includes('ACCOUNT_SCOPE_CHANGED')
         ? '账号已变化，请重新选择赛段。' : '未能启动赛段，请检查骑行台连接后重试。')
@@ -221,6 +245,24 @@ export function SegmentSetupDrawer({ segment, catalog = [], account, runtime, on
           <output htmlFor="segment-difficulty">{difficulty}%</output>
         </div>
       </div>
+      {weatherSpec && (
+        <div className="setup-row" data-testid="segment-drawer-weather-row">
+          <div className="setup-row__label"><strong>{weatherSpec.wireKey === 'sayramSeason' ? '场景季节' : '场景天气'}</strong></div>
+          <div className="mode-switch" role="group" aria-label={weatherSpec.wireKey === 'sayramSeason' ? '场景季节' : '场景天气'}>
+            {weatherSpec.options.map(opt => (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={effectiveWeather === opt.id}
+                onClick={() => setSelectedWeather(opt.id)}
+                data-testid={`segment-drawer-weather-opt-${opt.id}`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </section>
     {notice && <p role="alert">{notice}</p>}
     {account.preferences.sceneDebugEnabled === true &&

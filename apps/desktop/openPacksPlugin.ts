@@ -229,6 +229,13 @@ export function loadOpenPacksIndex(options: OpenPacksPluginOptions = {}): OpenPa
     return enrichOutDirIndex(resolve(prebuiltOutDir.trim()))
   }
 
+  if (packMode === 'official') {
+    return {
+      schemaVersion: '0.1.0',
+      packs: []
+    }
+  }
+
   const scriptPath = options.prepareScriptPath
     ? resolve(options.prepareScriptPath)
     : resolve(repoRoot, 'scripts/prepare_demo_packs.py')

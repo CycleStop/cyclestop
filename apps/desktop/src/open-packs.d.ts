@@ -96,6 +96,7 @@ export interface OpenPacksIndex {
 declare global {
   interface ImportMetaEnv {
     readonly CYCLESTOP_PACK_MODE?: CycleStopPackMode
+    readonly CYCLESTOP_BUILD_NUMBER?: string
   }
 }
 

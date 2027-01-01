@@ -86,4 +86,48 @@ describe('SegmentCatalogService (public demo packs & JCS hash/provenance invaria
       await rm(work, { recursive: true, force: true })
     }
   })
+
+  it('excludes synthetic demo climbs in official mode while preserving official world-bound segments', async () => {
+    const work = await mkdtemp(join(tmpdir(), 'cs-official-no-synth-'))
+    try {
+      const stagedDir = join(work, 'out', 'open-packs')
+      stageOpenPacksToOut({ packMode: 'demo', outOpenPacksDir: stagedDir })
+
+      const demoHost = await OpenPacksHostService.create({
+        openPacksDir: stagedDir,
+        localPacksRoot: join(work, 'packs', 'local'),
+        mode: 'demo'
+      })
+      const demoSegments = demoHost.getSegments()
+      expect(demoSegments.map(s => s.id).sort()).toEqual([ALPINE_HAIRPINS_ID, SHORT_CLIMB_ID])
+
+      const officialWorldBound = structuredClone(demoSegments[0]!)
+      officialWorldBound.id = 'official-sample-route'
+      officialWorldBound.worldBinding = {
+        worldId: 'official-sample-world',
+        direction: 1,
+        leadInWorldMeters: 0,
+        startWorldMeters: officialWorldBound.trackBounds.segmentStartMeters,
+        endWorldMeters: officialWorldBound.trackBounds.segmentEndMeters
+      }
+
+      const officialCatalog = await loadSegmentCatalogWithOpenPacks({
+        officialDirectory: join(work, 'unused'),
+        openPackSegments: demoSegments,
+        packMode: 'official',
+        loadOfficial: async () =>
+          (await import('./segmentCatalogService')).SegmentCatalogService.fromSegments([
+            officialWorldBound,
+            ...demoSegments
+          ])
+      })
+
+      const ids = officialCatalog.query().map(s => s.id)
+      expect(ids).toEqual(['official-sample-route'])
+      expect(ids).not.toContain(SHORT_CLIMB_ID)
+      expect(ids).not.toContain(ALPINE_HAIRPINS_ID)
+    } finally {
+      await rm(work, { recursive: true, force: true })
+    }
+  })
 })

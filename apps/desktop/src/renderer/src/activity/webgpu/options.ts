@@ -1,6 +1,7 @@
 import type { RiderAppearancePreference, WorkoutDefinition } from '../../../../shared/contracts'
 import type { RiderPackSelection } from '../cyclist/proceduralRiderAssembler'
 import type { CameraMode } from '../cameraModes'
+import type { GatePlanMessage, GateStepMessage } from '../gateScheduler'
 import type { RideRenderMetricsCollector } from '../renderMetricsCollector'
 import type { SceneRoute } from '../routeModel'
 import type { QualityPreset } from '../sceneLandscape'
@@ -27,6 +28,10 @@ export type WebGpuSurfaceOptions = {
   spring?: 'clear' | 'after'
   /** 桌面高档春景默认启用精修。显式设为 false 时回到相同天气的 R1。 */
   springDetail?: boolean
+  /** 桌面按基础档、平板按宿主已确认的画质和像素预算放行，仍需实际 Core 设备。 */
+  worldDetail?: boolean
+  /** Optional single-ride seasonal scenery mode (`'spring' | 'winter'`). */
+  sayramSeason?: 'spring' | 'winter'
   disableWaterReflection?: boolean
   windParticles?: boolean
   antialias?: boolean
@@ -64,6 +69,8 @@ export type WebGpuRideOptions = WebGpuSurfaceOptions & RideMotionOptions & {
   peerStore?: Pick<SquadPeerStore, 'readPeers' | 'readSelfSlot' | 'isSquadActive'>
   pacerSeed(): number | undefined
   workoutDefinition?: WorkoutDefinition | null
+  gatePlan?(): GatePlanMessage | null
+  gateStep?(): GateStepMessage | null
   hdriUrl?: string | null
   /** Optional normalized bottom HUD occlusion fraction `[0, 0.36]` used to shift chase/scenic projection center upward cleanly without black bars. */
   hudBottomInsetFraction?(): number

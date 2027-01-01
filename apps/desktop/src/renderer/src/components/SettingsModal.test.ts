@@ -18,7 +18,7 @@ vi.mock('react', async () => {
 })
 
 import type { UpdateCheckState } from '../../../shared/contracts'
-import { AccountProfileSettingsCard, AppVersionAndUpdatesCard, DiagnosticsDashboard } from './SettingsModal'
+import { AccountProfileSettingsCard, AppVersionAndUpdatesCard, DiagnosticsDashboard, SceneDebugPreferences } from './SettingsModal'
 
 type AnyElement = ReactElement<Record<string, unknown>>
 
@@ -251,5 +251,66 @@ describe('DiagnosticsDashboard feedback & logs actions', () => {
 
     await (queryByTestId(tree, 'settings-diag-open-logs')?.props.onClick as () => Promise<void>)()
     expect(onRevealFile).toHaveBeenCalledWith({ target: 'logs_dir' })
+  })
+})
+
+describe('SceneDebugPreferences 3D roam diagnostic toggle', () => {
+  it('defaults to off when sceneDebugEnabled is unset or false and persists when toggled on', async () => {
+    const updatePreferences = vi.fn(async () => {})
+    const onWalkthrough = vi.fn()
+    const defaultAccount = {
+      scope: 'guest',
+      preferences: {},
+      updatePreferences
+    } as never
+
+    const offHtml = renderToStaticMarkup(
+      createElement(SceneDebugPreferences, {
+        account: defaultAccount,
+        active: false,
+        onWalkthrough
+      })
+    )
+    expect(offHtml).toContain('启用 3D 场景漫游调试入口')
+    expect(offHtml).not.toContain('data-testid="settings-scene-debug-launch"')
+
+    const offTree = SceneDebugPreferences({
+      account: defaultAccount,
+      active: false,
+      onWalkthrough
+    })
+    const toggle = queryByTestId(offTree, 'settings-scene-debug-toggle')
+    expect(toggle?.props.checked).toBe(false)
+    await (toggle?.props.onChange as (event: { currentTarget: { checked: boolean } }) => Promise<void>)({
+      currentTarget: { checked: true }
+    })
+    expect(updatePreferences).toHaveBeenCalledWith({ sceneDebugEnabled: true })
+  })
+
+  it('reveals walkthrough launch button when sceneDebugEnabled is true', () => {
+    const onWalkthrough = vi.fn()
+    const enabledAccount = {
+      scope: 'guest',
+      preferences: { sceneDebugEnabled: true },
+      updatePreferences: vi.fn(async () => {})
+    } as never
+
+    const onHtml = renderToStaticMarkup(
+      createElement(SceneDebugPreferences, {
+        account: enabledAccount,
+        active: false,
+        onWalkthrough
+      })
+    )
+    expect(onHtml).toContain('data-testid="settings-scene-debug-launch"')
+
+    const onTree = SceneDebugPreferences({
+      account: enabledAccount,
+      active: false,
+      onWalkthrough
+    })
+    expect(queryByTestId(onTree, 'settings-scene-debug-toggle')?.props.checked).toBe(true)
+    ;(queryByTestId(onTree, 'settings-scene-debug-launch')?.props.onClick as () => void)()
+    expect(onWalkthrough).toHaveBeenCalledOnce()
   })
 })

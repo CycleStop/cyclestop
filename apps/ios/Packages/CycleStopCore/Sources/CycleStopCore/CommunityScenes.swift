@@ -45,6 +45,7 @@ enum SceneDefaults {
     static let featured = [primary]
     static let turnaround: String? = nil
     static let worldAliases: [String: String] = [:]
+    static let extraWeatherSpecs: [String: WorldWeatherSpec] = [:]
     static let canonicalWorldMap: [String: String] = [
         "short-climb": "csp-synth-short-climb",
         "synthetic-short-climb": "csp-synth-short-climb",

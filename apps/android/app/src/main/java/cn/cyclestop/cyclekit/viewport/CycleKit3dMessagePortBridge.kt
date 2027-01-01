@@ -84,6 +84,7 @@ class CycleKit3dMessagePortBridge(
         buildNumber: String? = null,
         coastalSummer: String? = null,
         hillSpring: String? = null,
+        lakeSeason: String? = null,
         activeRiderPack: RiderPackRuntimeBinding? = null
     ): Boolean {
         if (qualityTier == CycleKit3dQualityTier.TIER_0_2D_HUD) return false
@@ -99,6 +100,7 @@ class CycleKit3dMessagePortBridge(
                 buildNumber = buildNumber,
                 coastalSummer = coastalSummer,
                 hillSpring = hillSpring,
+                lakeSeason = lakeSeason,
                 activeRiderPack = activeRiderPack
             ).toJsonString()
         )

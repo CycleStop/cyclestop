@@ -1,8 +1,16 @@
 import { CommunitySession } from './communitySession'
 import { communityOAuth } from './CommunityOAuthConfig'
-import { platformOriginDefault, buildIdentity, communityLabel } from '../shared/buildIdentity'
+import { appBuildNumber, platformOriginDefault, buildIdentity, communityLabel } from '../shared/buildIdentity'
 import { TRAINING_WINDOW_TRAFFIC_LIGHT_POSITION, windowsTrainingChrome } from './windowChrome'
-import { MinimalWindowController, parseMinimalWindowMode } from './minimalWindow'
+import { MinimalWindowController, NORMAL_WINDOW_MIN_SIZE, parseMinimalWindowMode, type WindowBounds } from './minimalWindow'
+import {
+  DEFAULT_TRAINING_WINDOW_SIZE,
+  readWindowBoundsState,
+  resolveInitialWindowBounds,
+  WindowBoundsPersistenceController,
+  writeWindowBoundsState,
+  type DisplayWorkAreaLike
+} from './windowBoundsStore'
 import {
   loadSegmentCatalogWithOpenPacks,
   resolveSegmentDirectory,
@@ -49,6 +57,7 @@ import {
   parseSquadKickRequest,
   parseSquadPacerUpsertRequest,
   parseSquadRoomCode,
+  parseSquadSetAtmosphereRequest,
   parseSquadSetReadyRequest,
   type DesktopEndRequest
 } from './ipcValidation'
@@ -151,6 +160,7 @@ const trainingUrl = process.env.ELECTRON_RENDERER_URL
   : pathToFileURL(trainingPath)
 let trainingWindow: BrowserWindow | null = null
 let trainingWindowController: MinimalWindowController | null = null
+let trainingWindowBoundsPersistence: WindowBoundsPersistenceController | null = null
 let assistantWindow: BrowserWindow | null = null
 let assistantOpening: Promise<void> | null = null
 let assistantPageGeneration = 0
@@ -760,6 +770,10 @@ function registerIpc(): void {
     guardSquadCloud()
     return squadService.setReady(parseSquadSetReadyRequest(value))
   })
+  handleSquad('squad:set-atmosphere', (_event, value: unknown) => {
+    guardSquadCloud()
+    return squadService.setAtmosphere(parseSquadSetAtmosphereRequest(value))
+  })
   handleSquad('squad:pacer-upsert', (_event, value: unknown) => {
     guardSquadCloud()
     return squadService.upsertPacer(parseSquadPacerUpsertRequest(value))
@@ -890,6 +904,7 @@ function registerIpc(): void {
   const diagnosticsBundleService = new DiagnosticsBundleService({
     logsDir: desktopLogDir,
     appVersion: typeof app.getVersion === 'function' ? app.getVersion() : '0.9.0',
+    buildNumber: appBuildNumber,
     getDefaultExportDir: () => {
       try {
         return app.getPath('desktop')
@@ -1221,16 +1236,53 @@ function updateMacDockMenu(minimalActive: boolean): void {
   app.dock.setMenu(Menu.buildFromTemplate(items))
 }
 
+function readDisplayWorkAreas(): {
+  displays: DisplayWorkAreaLike[]
+  primaryWorkArea: WindowBounds
+} {
+  const fallback: WindowBounds = {
+    x: 0,
+    y: 0,
+    width: DEFAULT_TRAINING_WINDOW_SIZE.width,
+    height: DEFAULT_TRAINING_WINDOW_SIZE.height
+  }
+  const allDisplays =
+    typeof screen.getAllDisplays === 'function' ? screen.getAllDisplays() : []
+  const primaryDisplay =
+    typeof screen.getPrimaryDisplay === 'function'
+      ? screen.getPrimaryDisplay()
+      : allDisplays[0] ?? screen.getDisplayMatching?.(fallback)
+  const primaryWorkArea = primaryDisplay?.workArea ?? fallback
+  const displays = allDisplays.length > 0 ? allDisplays : [{ workArea: primaryWorkArea }]
+  return { displays, primaryWorkArea }
+}
+
 async function createWindow(): Promise<void> {
   if (!isCsAgentDemo) nativeTheme.themeSource = 'dark'
+
+  const windowBoundsPath = join(stateRoot, 'window-bounds.json')
+  const savedWindowState = isCsAgentDemo ? null : await readWindowBoundsState(windowBoundsPath)
+  const initialWindow = isCsAgentDemo
+    ? null
+    : resolveInitialWindowBounds({
+        saved: savedWindowState,
+        ...readDisplayWorkAreas(),
+        defaultSize: DEFAULT_TRAINING_WINDOW_SIZE,
+        minSize: NORMAL_WINDOW_MIN_SIZE
+      })
 
   const window = new BrowserWindow({
     ...(process.platform === 'win32' ? { autoHideMenuBar: true } : {}),
     ...windowsTrainingChrome(process.platform, isCsAgentDemo),
-    width: isCsAgentDemo ? 1320 : 1360,
-    height: isCsAgentDemo ? 850 : 860,
-    minWidth: isCsAgentDemo ? 960 : 1080,
-    minHeight: isCsAgentDemo ? 680 : 700,
+    resizable: true,
+    maximizable: true,
+    width: isCsAgentDemo ? 1320 : initialWindow!.bounds.width,
+    height: isCsAgentDemo ? 850 : initialWindow!.bounds.height,
+    ...(!isCsAgentDemo && initialWindow?.hasExplicitPosition
+      ? { x: initialWindow.bounds.x, y: initialWindow.bounds.y }
+      : {}),
+    minWidth: isCsAgentDemo ? 960 : NORMAL_WINDOW_MIN_SIZE.width,
+    minHeight: isCsAgentDemo ? 680 : NORMAL_WINDOW_MIN_SIZE.height,
     backgroundColor: isCsAgentDemo ? '#08110e' : '#031a18',
     ...(!isCsAgentDemo && process.platform === 'darwin' ? {
       titleBarStyle: 'hiddenInset',
@@ -1280,10 +1332,20 @@ async function createWindow(): Promise<void> {
       },
       onModeChanged: active => updateMacDockMenu(active)
     })
+    trainingWindowBoundsPersistence = new WindowBoundsPersistenceController({
+      host: window,
+      initialState: savedWindowState,
+      shouldIgnore: () => Boolean(trainingWindowController?.isMinimalOrTransitioning()),
+      writeState: state => writeWindowBoundsState(windowBoundsPath, state),
+      minSize: NORMAL_WINDOW_MIN_SIZE
+    })
+    if (initialWindow?.isMaximized && typeof window.maximize === 'function') {
+      window.maximize()
+    }
     if (process.platform === 'darwin') {
       updateMacDockMenu(false)
       const align = () => {
-        if (!trainingWindowController?.isActive()) alignTrainingWindowButtons(window)
+        if (!trainingWindowController?.isMinimalOrTransitioning()) alignTrainingWindowButtons(window)
       }
       window.on('resize', align)
       align()
@@ -1297,6 +1359,8 @@ async function createWindow(): Promise<void> {
     })
     window.once('closed', () => {
       if (trainingWindow === window) {
+        trainingWindowBoundsPersistence?.dispose()
+        trainingWindowBoundsPersistence = null
         trainingWindowController?.dispose()
         trainingWindow = null
         trainingWindowController = null
@@ -1771,6 +1835,7 @@ app.whenReady().then(async () => {
   desktopLogger.info('app.boot', {
     isPackaged: app.isPackaged,
     version: typeof app.getVersion === 'function' ? app.getVersion() : 'unknown',
+    ...(appBuildNumber ? { buildNumber: appBuildNumber } : {}),
     platform: process.platform,
     arch: process.arch,
     adapter: activeRuntimeAdapter,

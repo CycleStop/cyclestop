@@ -15,6 +15,24 @@ import { ownerDirectory } from './ownerScope'
 
 const FAVORITE_WORKOUT_ID_PATTERN = /^[A-Za-z0-9_-]{1,256}$/
 const MAX_FAVORITE_WORKOUT_IDS = 500
+const ATMOSPHERE_KEY_PATTERN = /^[a-z0-9_-]{1,128}$/
+const ATMOSPHERE_VALUE_PATTERN = /^[a-z0-9_-]{1,64}$/
+const MAX_ATMOSPHERE_PREFS = 64
+
+function parseSceneAtmospherePreferences(value: unknown): Record<string, string> | null {
+  const rec = object(value)
+  if (!rec) return null
+  const entries = Object.entries(rec)
+  if (entries.length > MAX_ATMOSPHERE_PREFS) return null
+  const out: Record<string, string> = {}
+  for (const [k, v] of entries) {
+    if (!ATMOSPHERE_KEY_PATTERN.test(k) || typeof v !== 'string' || !ATMOSPHERE_VALUE_PATTERN.test(v)) {
+      return null
+    }
+    out[k] = v
+  }
+  return out
+}
 
 function parseFavoriteWorkoutIds(value: unknown): string[] | null {
   if (!Array.isArray(value) || value.length > MAX_FAVORITE_WORKOUT_IDS) return null
@@ -69,6 +87,11 @@ function parse(value: unknown, legacyQualityFallback?: unknown): Partial<Prefere
       const selections = parseOpenPackSelectionState(value)
       if (!selections) throw new Error('INVALID_PREFERENCES')
       patch[key] = selections
+    }
+    else if (key === 'sceneAtmospherePreferences') {
+      const prefs = parseSceneAtmospherePreferences(value)
+      if (!prefs) throw new Error('INVALID_PREFERENCES')
+      patch[key] = prefs
     }
     else if (key === 'graphics') {
       if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('INVALID_PREFERENCES')

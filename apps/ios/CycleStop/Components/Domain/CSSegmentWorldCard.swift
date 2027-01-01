@@ -39,13 +39,29 @@ struct CSSegmentWorldCard: View {
             )
 
             VStack(alignment: .leading, spacing: 0) {
-                // Top Row: Climb Category Badge + Earned Medal Thumbnail
-                HStack(alignment: .top) {
+                // Top Row: Climb Category Badge + Optional Multi-Atmosphere Light Discovery Badge + Earned Medal Thumbnail
+                HStack(alignment: .top, spacing: 6) {
                     CSBadge(
                         text: group.climbCategoryLabel,
                         tone: .cockpitGold,
                         fontSize: 10
                     )
+                    if let spec = SceneWeatherCatalog.spec(forWorldId: group.sceneId),
+                       spec.options.count >= 2 {
+                        let highlightOpt = spec.options.first(where: { $0.id == spec.highlightOptionId }) ?? spec.options[0]
+                        HStack(spacing: 4) {
+                            AtmosphereVectorIcon(iconId: highlightOpt.iconId, size: 11, color: CycleStopCockpitColors.ink)
+                            Text(spec.l1BadgeSummaryZh)
+                                .csFont(.ui(10, weight: .bold))
+                                .foregroundStyle(CycleStopCockpitColors.ink)
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 7)
+                        .frame(height: 22)
+                        .background(Color(red: 15 / 255, green: 18 / 255, blue: 24 / 255).opacity(0.74))
+                        .clipShape(Capsule())
+                        .overlay(Capsule().stroke(Color.white.opacity(0.18), lineWidth: 1))
+                    }
                     Spacer()
                     if isEarned {
                         let badge = SceneVisualRegistry.badgeMedia(for: group.sceneId)

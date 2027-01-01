@@ -1,5 +1,6 @@
 import CycleStopCore
 import SwiftUI
+import UIKit
 
 /// Standalone 「关于 / 致谢与贡献者」 Sheet:
 /// - Displays verbatim `author`, `contributors[]`, `contributionNote`, `license`, optional HTTPS links,
@@ -13,6 +14,8 @@ struct AboutAcknowledgementsSheet: View {
 
     @Environment(\.cycleStopPalette) private var palette
     @State private var showThirdPartyNotices: Bool
+    @State private var copiedVersion: Bool = false
+    @State private var copyResetTask: Task<Void, Never>?
 
     init(
         openPackStore: OpenPackStore,
@@ -25,10 +28,30 @@ struct AboutAcknowledgementsSheet: View {
         _showThirdPartyNotices = State(initialValue: initialShowThirdPartyNotices)
     }
 
-    private var appVersionText: String {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.0"
-        let build = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "900"
-        return "v\(ver) (\(build))"
+    private var versionBundleInfo: (version: String, build: String?) {
+        CycleStopVersionFormatter.bundleVersionInfo()
+    }
+
+    private var fullVersionText: String {
+        let info = versionBundleInfo
+        return formatCycleStopVersion(info.version, build: info.build, format: .full, platform: "iPadOS")
+    }
+
+    private var copyableVersionText: String {
+        let info = versionBundleInfo
+        return formatCycleStopVersion(info.version, build: info.build, format: .copyable, platform: "iPadOS")
+    }
+
+    private func triggerCopyVersion() {
+        UIPasteboard.general.string = copyableVersionText
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        copiedVersion = true
+        copyResetTask?.cancel()
+        copyResetTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_800_000_000)
+            guard !Task.isCancelled else { return }
+            copiedVersion = false
+        }
     }
 
     var body: some View {
@@ -45,9 +68,37 @@ struct AboutAcknowledgementsSheet: View {
                         Text("关于 CycleStop · 致谢与贡献者")
                             .csFont(.editorialDisplay(22))
                             .foregroundStyle(palette.ink)
-                        Text("CycleStop \(appVersionText) · \(openPackStore.buildMode.labelZh) · support@cyclestop.cn")
-                            .csFont(.metric(12, weight: .semibold))
-                            .foregroundStyle(palette.ink2)
+                        HStack(spacing: 6) {
+                            Button {
+                                triggerCopyVersion()
+                            } label: {
+                                HStack(spacing: 5) {
+                                    if copiedVersion {
+                                        Text("已复制版本号 ✓")
+                                            .csFont(.ui(12, weight: .semibold))
+                                            .monospacedDigit()
+                                            .foregroundStyle(palette.ok)
+                                    } else {
+                                        Text(fullVersionText)
+                                            .csFont(.metric(12, weight: .semibold))
+                                            .monospacedDigit()
+                                            .foregroundStyle(palette.ink2)
+                                        CycleStopIcon(.copy, size: 12, color: palette.ink3.opacity(0.50))
+                                    }
+                                }
+                                .frame(minHeight: 32)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("复制版本号 \(fullVersionText)")
+                            Text("· \(openPackStore.buildMode.labelZh) · support@cyclestop.cn")
+                                .csFont(.metric(12, weight: .semibold))
+                                .foregroundStyle(palette.ink2)
+                                .lineLimit(1)
+                        }
+                        .onDisappear {
+                            copyResetTask?.cancel()
+                        }
                     }
                     Spacer()
                     CSCloseButton(accessibilityLabel: "关闭关于与致谢", action: requestDismiss)

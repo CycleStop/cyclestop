@@ -9,10 +9,15 @@ import {
   type SquadRouteIdentity
 } from '../../../../shared/squadContracts'
 import {
-  getWorldWeatherSpec,
-  resolveSceneWeatherWireParams,
-  type SceneWeatherId
+  getSceneChoiceSpec,
+  getWorldAtmosphereSpec,
+  resolveSceneChoiceWireParams,
+  resolveWorldAtmospherePreset,
+  type SceneChoiceId,
+  type WorldAtmosphereSpec
 } from '../../../../shared/sceneWeather'
+import { useSceneAtmospherePreferences } from '../../atmospherePreferences'
+import { AtmosphereIcon, SceneAtmospherePicker } from './SceneAtmospherePicker'
 import { resolveEffectiveFtp } from '../../../../shared/effectiveFtp'
 import {
   RIDER_KIT_SHORT_LABELS,
@@ -32,7 +37,8 @@ import {
   squadCreate,
   squadInspect,
   squadJoin,
-  squadLeave
+  squadLeave,
+  squadSetAtmosphere
 } from '../../api'
 import type { useAccountFacts } from '../accountFacts'
 import { ftpRangeWarning, ftpSourceLabel } from '../accountFacts'
@@ -170,7 +176,9 @@ export function LaunchModal({
   const [scrubStepIndex, setScrubStepIndex] = useState<number | null>(null)
   const [sceneTrayOpen, setSceneTrayOpen] = useState(false)
   const [sceneOverride, setSceneOverride] = useState<{ segment: CatalogSegment | null }>()
-  const [selectedSegmentId, setSelectedSegmentId] = useState<string | null>(null)
+  const [selectedSegmentId, setSelectedSegmentId] = useState<string | null>(
+    target?.kind === 'segment' ? target.initialSegmentId ?? null : null
+  )
   const [warmupOverride, setWarmupOverride] = useState<boolean>()
   const [difficultyOverride, setDifficultyOverride] = useState<number>()
   const [difficultyInput, setDifficultyInput] = useState<string | null>(null)
@@ -196,7 +204,13 @@ export function LaunchModal({
   const [quickWorkouts, setQuickWorkouts] = useState<CatalogWorkout[]>([])
   const [squadWorkout, setSquadWorkout] = useState<CatalogWorkout | null>(null)
   const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false)
-  const [selectedWeather, setSelectedWeather] = useState<SceneWeatherId | null>(null)
+  const { preferences: atmoPrefs, setWorldAtmosphere } = useSceneAtmospherePreferences(
+    account.preferences.sceneAtmospherePreferences,
+    next => {
+      void account.updatePreferences({ sceneAtmospherePreferences: next }).catch(() => undefined)
+    }
+  )
+  const [sceneChoiceOverride, setSceneChoiceOverride] = useState<{ key: string; id: SceneChoiceId } | null>(null)
 
   const roomCodeInputRef = useRef<HTMLInputElement | null>(null)
   const startWorkoutRef = useRef<() => Promise<void>>(async () => undefined)
@@ -419,7 +433,7 @@ export function LaunchModal({
     return segments.find(s => s.id === lateJoinTarget.routeId) ?? null
   }, [lateJoinTarget, segments])
 
-  const activeWeatherWorldInput = inStagingRoom
+  const sceneWorldInput = inStagingRoom
     ? (stagingRoomSegment?.worldBinding?.worldId ?? stagingRoomSegment?.id ?? null)
     : lateJoinTarget
       ? (lateJoinSegment?.worldBinding?.worldId ?? lateJoinSegment?.id ?? null)
@@ -429,7 +443,7 @@ export function LaunchModal({
           ? (activeSegment?.worldBinding?.worldId ?? activeSegment?.id ?? activeGroup?.sceneId ?? null)
           : null
 
-  const activeWeatherResetKey = inStagingRoom
+  const sceneSegmentKey = inStagingRoom
     ? (stagingRoomSegment?.id ?? squadView.routeId ?? '')
     : lateJoinTarget
       ? (lateJoinSegment?.id ?? lateJoinTarget.routeId)
@@ -439,27 +453,68 @@ export function LaunchModal({
           ? (activeSegment?.id ?? activeGroup?.sceneId ?? '')
           : ''
 
-  const weatherSpec = useMemo(
-    () => getWorldWeatherSpec(activeWeatherWorldInput),
-    [activeWeatherWorldInput]
+  const choiceSpec = getSceneChoiceSpec(sceneWorldInput)
+  const atmosphereSpec = useMemo<WorldAtmosphereSpec | null>(() => {
+    const rich = getWorldAtmosphereSpec(sceneWorldInput)
+    if (rich) return rich
+    if (!choiceSpec || choiceSpec.options.length < 2) return null
+    const isSeason = choiceSpec.wireKey === 'sayramSeason'
+    return {
+      worldId: choiceSpec.worldId ?? (sceneWorldInput ?? 'world'),
+      kind: isSeason ? 'season' : 'weather',
+      dimensionTitle: isSeason ? '场景季节' : '场景天气',
+      defaultId: choiceSpec.defaultId,
+      l1BadgeSummary: choiceSpec.options.map(o => o.label).join(' · '),
+      presets: choiceSpec.options.map(opt => ({
+        id: opt.id,
+        kind: isSeason ? 'season' : 'weather',
+        label: opt.label,
+        shortLabel: opt.label,
+        caption: '',
+        iconId: isSeason ? (opt.id === 'winter' ? 'snowflake' : 'sprout') : (opt.id === 'clear' || opt.id === 'sunny' ? 'sun' : 'rain_shower'),
+        accentTone: opt.id === 'winter' ? 'sky' : 'jade',
+        wireKey: choiceSpec.wireKey,
+        wireValue: opt.id
+      }))
+    }
+  }, [choiceSpec, sceneWorldInput])
+  const canonicalAtmosphereWorldKey = atmosphereSpec?.worldId ?? choiceSpec?.worldId ?? sceneWorldInput ?? ''
+  const isSquadHost = Boolean(
+    inStagingRoom && squadView.hostUserId && squadView.selfUserId && squadView.hostUserId === squadView.selfUserId
   )
-  const weatherWorldKey = weatherSpec?.worldId ?? null
+  const roomSyncedAtmosphereId =
+    inStagingRoom && typeof squadView.sceneAtmosphereId === 'string' && squadView.sceneAtmosphereId.length > 0
+      ? squadView.sceneAtmosphereId
+      : lateJoinTarget && typeof lateJoinTarget.sceneAtmosphereId === 'string' && lateJoinTarget.sceneAtmosphereId.length > 0
+        ? lateJoinTarget.sceneAtmosphereId
+        : null
+  const initialTargetAtmosphereId =
+    target?.kind === 'segment' && typeof target.initialAtmosphereId === 'string' ? target.initialAtmosphereId : null
 
-  // Ephemeral weather selection: always reset to the active world's default on modal open or world/segment switch.
-  useEffect(() => {
-    setSelectedWeather(weatherSpec?.defaultId ?? null)
-  }, [targetKey, activeWeatherResetKey, weatherWorldKey])
-
-  const effectiveWeather: SceneWeatherId | null = weatherSpec
-    ? (selectedWeather && weatherSpec.options.some(opt => opt.id === selectedWeather)
-        ? selectedWeather
-        : weatherSpec.defaultId)
-    : null
-
-  const weatherWire = useMemo(
-    () => resolveSceneWeatherWireParams(activeWeatherWorldInput, effectiveWeather),
-    [activeWeatherWorldInput, effectiveWeather]
+  const resolvedPreset = resolveWorldAtmospherePreset(
+    sceneWorldInput,
+    inStagingRoom
+      ? (roomSyncedAtmosphereId ??
+          (sceneChoiceOverride?.key === canonicalAtmosphereWorldKey ? sceneChoiceOverride.id : null))
+      : lateJoinTarget
+        ? roomSyncedAtmosphereId
+        : (sceneChoiceOverride?.key === canonicalAtmosphereWorldKey ? sceneChoiceOverride.id : initialTargetAtmosphereId),
+    atmoPrefs
   )
+  const choice: SceneChoiceId | null = (resolvedPreset?.id as SceneChoiceId | undefined) ?? choiceSpec?.defaultId ?? null
+  const sceneWire = useMemo(
+    () => resolveSceneChoiceWireParams(sceneWorldInput, choice),
+    [sceneWorldInput, choice]
+  )
+  const effectiveGraphicsQuality =
+    account.preferences.graphics?.preset === 'low' || account.preferences.qualityPreset === 'low'
+      ? 'low'
+      : account.preferences.graphics?.preset === 'standard' || account.preferences.qualityPreset === 'standard'
+        ? 'standard'
+        : 'high'
+  const isConstrainedGraphicsRuntime =
+    account.preferences.graphics?.renderEngine === 'webgpu_compat' ||
+    account.preferences.graphicsRuntime?.effectiveEngine === 'webgpu_compat'
 
   // Background profile sync NEVER overwrites user-adjusted FTP (ftpOverride stays sticky!)
   const parsedOverrideFtp = ftpOverride === '' ? null : Number(ftpOverride)
@@ -492,7 +547,7 @@ export function LaunchModal({
         ftp: clampRuntimeFtp(ftp.watts),
         ftpSource: ftp.source,
         difficulty: clampRuntimeDifficulty(difficulty),
-        ...weatherWire
+        ...sceneWire
       })
       return
     }
@@ -509,7 +564,7 @@ export function LaunchModal({
         mode,
         sceneSegment: stagingRoomSegment,
         pairedSceneSegment: stagingRoomSegment ? findPairedSegment(stagingRoomSegment, segments) : null,
-        ...weatherWire
+        ...sceneWire
       })
     }
   }, [
@@ -527,7 +582,7 @@ export function LaunchModal({
     intensity,
     mode,
     target,
-    weatherWire,
+    sceneWire,
     onSquadLaunchConfigChange
   ])
 
@@ -718,7 +773,7 @@ export function LaunchModal({
       controlMode: mode,
       sceneSegment: companionSegment,
       pairedSceneSegment: companionSegment ? findPairedSegment(companionSegment, segments) : null,
-      ...weatherWire
+      ...sceneWire
     }
     try {
       const in3D = (account.preferences.defaultViewMode ?? '3d') === '3d'
@@ -818,7 +873,7 @@ export function LaunchModal({
           pairedSegment,
           ftp: safeFtp,
           ftpSource: ftp.source,
-          ...weatherWire
+          ...sceneWire
         },
         undefined,
         pacerSelection
@@ -881,7 +936,8 @@ export function LaunchModal({
       await squadCreate({
         ...resolveRouteIdentity(createRoomSegment),
         trainerReady: initialTrainerReady,
-        rideKind: createRoomInitialRideKind
+        rideKind: createRoomInitialRideKind,
+        ...(choice ? { sceneAtmosphereId: choice } : {})
       })
     } catch (err) {
       const parsed = parseSquadError(err)
@@ -1054,7 +1110,7 @@ export function LaunchModal({
             pairedSegment,
             ftp: safeFtp,
             ftpSource: ftp.source,
-            ...weatherWire
+            ...sceneWire
           },
           undefined,
           null
@@ -1068,7 +1124,7 @@ export function LaunchModal({
           controlMode: mode,
           sceneSegment: lateJoinSegment,
           pairedSceneSegment: lateJoinSegment ? findPairedSegment(lateJoinSegment, segments) : null,
-          ...weatherWire
+          ...sceneWire
         }
         const in3D = (account.preferences.defaultViewMode ?? '3d') === '3d'
         await startWithIntro(
@@ -1140,32 +1196,49 @@ export function LaunchModal({
   const companionName = companionSegment?.name ?? DEFAULT_WORKOUT_SCENE_NAME
   const companionArt = getSceneArt(companionSegment?.worldBinding?.worldId ?? companionSegment?.id ?? 'default-loop')
 
-  // Reusable world-driven weather selector (automatically hidden for single-weather worlds; never persisted)
-  const renderWeatherRow = () => {
-    if (!weatherSpec) return null
+  const handleSelectAtmosphere = (presetId: string) => {
+    setSceneChoiceOverride({ key: canonicalAtmosphereWorldKey, id: presetId as SceneChoiceId })
+    setWorldAtmosphere(sceneWorldInput, presetId)
+    if (inStagingRoom && isSquadHost) {
+      void squadSetAtmosphere(presetId).catch(() => undefined)
+    }
+  }
+
+  const renderSceneChoiceRow = (modeContext: 'default' | 'staging' | 'companion' = 'default') => {
+    if (!atmosphereSpec || atmosphereSpec.presets.length < 2) return null
+    const testIdPrefix = atmosphereSpec.kind === 'season' ? 'launch-season' : 'launch-weather'
+    if (modeContext === 'staging' && !isSquadHost) {
+      return (
+        <div className="wb-param-row cs-staging-atmosphere-readonly" data-testid={`${testIdPrefix}-row`}>
+          <div>
+            <div className="wb-param-title">{atmosphereSpec.dimensionTitle}</div>
+            <div className="wb-param-hint">8 秒倒数齐发后，全队以同一场景氛围进入 3D 画面</div>
+          </div>
+          <SceneAtmospherePicker
+            spec={atmosphereSpec}
+            selectedId={choice}
+            variant="readonlyBadge"
+            readOnlySuffix="房主设定"
+            testIdPrefix="staging-atmosphere"
+          />
+        </div>
+      )
+    }
     return (
-      <div className="wb-param-row" data-testid="launch-weather-row">
-        <div>
-          <div className="wb-param-title">场景天气</div>
-          <div className="wb-param-hint">仅作用于本次骑行，每次打开恢复默认</div>
-        </div>
-        <div className="wb-seg-ctrl wb-weather-ctrl" role="group" aria-label="场景天气">
-          {weatherSpec.options.map(opt => {
-            const isOn = effectiveWeather === opt.id
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                className={isOn ? 'wb-seg-opt wb-seg-opt--weather wb-seg-opt--on' : 'wb-seg-opt wb-seg-opt--weather'}
-                aria-pressed={isOn}
-                onClick={() => setSelectedWeather(opt.id)}
-                data-testid={`launch-weather-opt-${opt.id}`}
-              >
-                {opt.label}
-              </button>
-            )
-          })}
-        </div>
+      <div
+        className={modeContext === 'companion' ? 'cs-companion-atmosphere' : 'wb-param-row cs-launch-atmosphere-row'}
+        data-testid={`${testIdPrefix}-row`}
+      >
+        <SceneAtmospherePicker
+          spec={atmosphereSpec}
+          selectedId={choice}
+          onSelect={preset => handleSelectAtmosphere(preset.id)}
+          variant="compact"
+          qualityPreset={effectiveGraphicsQuality}
+          isConstrainedRuntime={isConstrainedGraphicsRuntime}
+          showMemoryHint={modeContext !== 'staging'}
+          testIdPrefix={testIdPrefix}
+        />
       </div>
     )
   }
@@ -1293,6 +1366,7 @@ export function LaunchModal({
             onIntensityChange={setIntensity}
             workoutMode={mode}
             onWorkoutModeChange={setMode}
+            weatherSlot={renderSceneChoiceRow('staging')}
             onRequestLeave={triggerGuardedLeave}
             onOpenDevicePopover={() => onOpenDevicePopover(null)}
           />
@@ -1413,7 +1487,7 @@ export function LaunchModal({
                   </div>
                 )}
 
-                {renderWeatherRow()}
+                {renderSceneChoiceRow()}
 
                 <button
                   type="button"
@@ -1674,10 +1748,18 @@ export function LaunchModal({
                   {/* In-flow Zero-Occlusion Companion Scenery Horizontal Shelf */}
                   <div className="cs-companion-box" data-testid="launch-companion-box">
                     <div className="cs-companion-box__head">
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
                         <img src={companionArt} alt={companionName} className="cs-companion-thumb" />
-                        <div>
-                          <div className="wb-param-title">伴骑 3D 风景 · {companionName}</div>
+                        <div style={{ minWidth: 0 }}>
+                          <div className="wb-param-title cs-companion-box__title-line">
+                            <span>伴骑 3D 风景 · {companionName}</span>
+                            {atmosphereSpec && atmosphereSpec.presets.length >= 2 && resolvedPreset && (
+                              <span className={`cs-atmo-inline-tag is-tone-${resolvedPreset.accentTone}`} data-testid="companion-atmosphere-pill">
+                                <AtmosphereIcon iconId={resolvedPreset.iconId} size={11} />
+                                <span>{resolvedPreset.label}</span>
+                              </span>
+                            )}
+                          </div>
                           <div className="wb-param-hint">仅用于视觉沉浸，不改变 ERG / FreeRide 控阻</div>
                         </div>
                       </div>
@@ -1714,6 +1796,7 @@ export function LaunchModal({
 
                         {sceneGroups.map(sc => {
                           const isOn = companionSegment?.id === sc.defaultSegment.id
+                          const scSpec = getWorldAtmosphereSpec(sc.defaultSegment.worldBinding?.worldId ?? sc.sceneId)
                           return (
                             <button
                               key={sc.sceneId}
@@ -1724,6 +1807,11 @@ export function LaunchModal({
                             >
                               <div className="cs-companion-card__img">
                                 <img src={getSceneArt(sc.sceneId)} alt={sc.fullName} />
+                                {scSpec && scSpec.presets.length >= 2 && (
+                                  <span className="cs-companion-card__atmo-dot" title={`${scSpec.presets.length} 种氛围可选`}>
+                                    {scSpec.presets.length} 种
+                                  </span>
+                                )}
                                 {isOn && (
                                   <span className="cs-companion-card__check">
                                     <IconCheck size={11} />
@@ -1737,9 +1825,9 @@ export function LaunchModal({
                         })}
                       </div>
                     )}
-                  </div>
 
-                  {renderWeatherRow()}
+                    {renderSceneChoiceRow('companion')}
+                  </div>
 
                   {onOpenRiderGarage && (() => {
                     const appearance = resolveRiderAppearancePreference(account.preferences.riderAppearance)
@@ -1900,7 +1988,6 @@ export function LaunchModal({
                               className={isOn ? 'wb-chip wb-chip--on' : 'wb-chip'}
                               onClick={() => {
                                 setSelectedSegmentId(seg.id)
-                                setSelectedWeather(null)
                               }}
                               data-testid={`start-point-${seg.id}`}
                             >
@@ -1912,7 +1999,7 @@ export function LaunchModal({
                     </div>
                   )}
 
-                  {renderWeatherRow()}
+                  {renderSceneChoiceRow()}
 
                   {/* Param 1: Grade Difficulty 0–100% (Slider + Keyboard + Stepper) */}
                   <div className="wb-param-row">

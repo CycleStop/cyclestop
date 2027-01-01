@@ -3,6 +3,10 @@ import { mkdir, open, unlink, writeFile } from 'node:fs/promises'
 import { release as osReleaseFn } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import {
+  formatDiagnosticsAppVersion,
+  normalizeCycleStopBuildNumber
+} from '../shared/buildIdentity'
+import {
   FEEDBACK_CLIENT_CONTEXT_LIMITS,
   FEEDBACK_DESKTOP_LOG_MAX_CHARS,
   FEEDBACK_MAX_UPLOAD_BYTES,
@@ -250,14 +254,19 @@ export function buildSanitizedDeviceSummary(
 
 export function buildSanitizedClientContext(options: {
   appVersion: string
+  buildNumber?: string | null
   platform?: string
   arch?: string
   osRelease?: string
   snapshot: RuntimeSnapshot | null
   bindings: DeviceBindings | null
 }): FeedbackClientContext {
+  const normalizedBuild = normalizeCycleStopBuildNumber(options.buildNumber)
+  const formattedVersion = options.appVersion
+    ? formatDiagnosticsAppVersion(options.appVersion, normalizedBuild)
+    : 'unknown'
   const appVersion = truncateText(
-    redactSensitiveText(options.appVersion || 'unknown'),
+    redactSensitiveText(formattedVersion),
     FEEDBACK_CLIENT_CONTEXT_LIMITS.appVersion
   )
   const platform = truncateText(
@@ -276,6 +285,7 @@ export function buildSanitizedClientContext(options: {
 
   return {
     appVersion,
+    ...(normalizedBuild ? { buildNumber: normalizedBuild } : {}),
     platform,
     arch,
     osRelease,
@@ -700,6 +710,7 @@ export function buildDiagnosticsBundleFileName(now = new Date()): string {
 export type DiagnosticsBundleServiceOptions = {
   logsDir: string
   appVersion: string
+  buildNumber?: string | null
   platform?: string
   arch?: string
   osRelease?: string
@@ -786,6 +797,7 @@ export class DiagnosticsBundleService {
 
     const clientContext = buildSanitizedClientContext({
       appVersion: this.options.appVersion,
+      buildNumber: this.options.buildNumber,
       platform: this.options.platform,
       arch: this.options.arch,
       osRelease: this.options.osRelease,
@@ -815,6 +827,7 @@ export class DiagnosticsBundleService {
       }
     }
 
+    const normalizedBuild = normalizeCycleStopBuildNumber(this.options.buildNumber)
     const stateSnapshot = buildSanitizedStateSnapshot({
       runtimeStatus: this.options.getRuntimeStatus(),
       runtimeHealth,
@@ -824,6 +837,9 @@ export class DiagnosticsBundleService {
       addonPathExists,
       recentRenderSummaries: this.recentRenderSummaries
     })
+    if (normalizedBuild) {
+      stateSnapshot.buildNumber = normalizedBuild
+    }
 
     const diagnostics: FeedbackDiagnosticsPayload = {
       ...(runtimeLogTail !== undefined ? { runtimeLogTail } : {}),
@@ -845,6 +861,7 @@ export class DiagnosticsBundleService {
 
     const clientContext = buildSanitizedClientContext({
       appVersion: this.options.appVersion,
+      buildNumber: this.options.buildNumber,
       platform: this.options.platform,
       arch: this.options.arch,
       osRelease: this.options.osRelease,

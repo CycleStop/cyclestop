@@ -1,9 +1,20 @@
-import { communityLabel } from '../../../../shared/buildIdentity'
-import { useEffect, useState } from 'react'
+import {
+  appBuildNumber,
+  communityLabel,
+  formatCycleStopVersion,
+  resolveDesktopVersionPlatform
+} from '../../../../shared/buildIdentity'
+import { useEffect, useRef, useState } from 'react'
 import { OPEN_PACK_TYPES, type PackType } from '../../../../shared/openPacks'
 import type { OpenPacksHostController } from '../../openPacks/useOpenPacksHost'
-import { IconX } from '../workbench/WorkbenchIcons'
+import { IconCopy, IconX } from '../workbench/WorkbenchIcons'
 import { PackAttributionDetail } from './PackAttributionBlock'
+
+async function copyAboutVersion(text: string): Promise<void> {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text)
+  }
+}
 
 const DOMAIN_LABELS: Readonly<Record<PackType, string>> = {
   scene: '场景 Scene 资产包',
@@ -15,13 +26,43 @@ const DOMAIN_LABELS: Readonly<Record<PackType, string>> = {
 export function AboutCreditsContent({
   openPacks,
   appVersion = '0.9.0',
+  buildNumber = appBuildNumber,
+  platform,
+  onCopyVersion = copyAboutVersion,
   defaultNoticesExpanded = true
 }: {
   openPacks: OpenPacksHostController
   appVersion?: string
+  buildNumber?: string | null
+  platform?: string
+  onCopyVersion?: (text: string) => Promise<void> | void
   defaultNoticesExpanded?: boolean
 }) {
   const [noticesOpen, setNoticesOpen] = useState(defaultNoticesExpanded)
+  const [copiedVersion, setCopiedVersion] = useState(false)
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+    }
+  }, [])
+  const platformLabel = resolveDesktopVersionPlatform(
+    platform ?? (typeof navigator !== 'undefined' && /win/i.test(navigator.userAgent) ? 'win32' : 'darwin')
+  )
+  const fullVersionText = formatCycleStopVersion(appVersion, buildNumber, { format: 'full' })
+  const copyableVersionText = formatCycleStopVersion(appVersion, buildNumber, {
+    format: 'copyable',
+    platform: platformLabel
+  })
+  const handleCopyVersion = () => {
+    void Promise.resolve(onCopyVersion(copyableVersionText)).catch(() => undefined)
+    setCopiedVersion(true)
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+    copyTimerRef.current = setTimeout(() => {
+      setCopiedVersion(false)
+      copyTimerRef.current = null
+    }, 1800)
+  }
   const allPacks = openPacks.loaded.allVerified
   const rawNotices = openPacks.thirdPartyNoticesText
   const noticesLoaded = rawNotices.trim().length > 0
@@ -38,7 +79,25 @@ export function AboutCreditsContent({
             <h3>CycleStop · 开放资产与贡献者致谢</h3>
             {communityLabel && <p>{communityLabel}</p>}
             <p className="wb-settings-hint">
-              CycleStop v{appVersion} · 运行模式：{openPacks.mode === 'demo' ? '公开示范模式 (demo)' : '官方模式 (official)'} · 联系入口：support@cyclestop.cn
+              <button
+                type="button"
+                className={copiedVersion ? 'av-ver-btn is-copied' : 'av-ver-btn'}
+                style={{ padding: 0, minHeight: 'auto', fontSize: 'inherit' }}
+                title="点击复制版本号"
+                aria-label={`复制版本号 ${fullVersionText}`}
+                onClick={handleCopyVersion}
+                data-testid="about-credits-version-btn"
+              >
+                {copiedVersion ? (
+                  <span className="tnum">已复制版本号 ✓</span>
+                ) : (
+                  <>
+                    <span className="tnum">{fullVersionText}</span>
+                    <IconCopy size={12} className="av-ver-copy-icon" />
+                  </>
+                )}
+              </button>
+              {' · '}运行模式：{openPacks.mode === 'demo' ? '公开示范模式 (demo)' : '官方模式 (official)'} · 联系入口：support@cyclestop.cn
             </p>
           </div>
           <span className="wb-settings-pill wb-settings-pill--ok">Apache-2.0 规范</span>
@@ -114,11 +173,15 @@ export function AboutCreditsModal({
   open,
   openPacks,
   appVersion = '0.9.0',
+  buildNumber = appBuildNumber,
+  platform,
   onClose
 }: {
   open: boolean
   openPacks: OpenPacksHostController
   appVersion?: string
+  buildNumber?: string | null
+  platform?: string
   onClose(): void
 }) {
   useEffect(() => {
@@ -158,7 +221,13 @@ export function AboutCreditsModal({
           </button>
         </header>
         <div className="cs-about-modal__body">
-          <AboutCreditsContent openPacks={openPacks} appVersion={appVersion} defaultNoticesExpanded />
+          <AboutCreditsContent
+            openPacks={openPacks}
+            appVersion={appVersion}
+            buildNumber={buildNumber}
+            platform={platform}
+            defaultNoticesExpanded
+          />
         </div>
       </div>
     </div>

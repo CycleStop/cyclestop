@@ -10,6 +10,7 @@ import {
   isSquadRoomPhase,
   MAX_ROOM_MEMBERS,
   serializeSquadIpcError,
+  SQUAD_ATMOSPHERE_ID_PATTERN,
   SQUAD_HASH_PATTERN,
   SQUAD_PACER_MAX_WKG,
   SQUAD_PACER_MIN_WKG,
@@ -30,6 +31,7 @@ import {
   type SquadRideKind,
   type SquadRideStartedPayload,
   type SquadRoomPhase,
+  type SquadSetAtmosphereRequest,
   type SquadSetReadyRequest,
   type SquadStatePayload,
   type SquadTickPayload,
@@ -387,13 +389,20 @@ export class SquadService {
         routeRevision: req.routeRevision,
         contentHash: req.contentHash,
         trainerReady,
-        rideKind
+        rideKind,
+        ...(req.sceneAtmosphereId ? { sceneAtmosphereId: req.sceneAtmosphereId } : {})
       })
       if (gen !== this.generation) {
         channel.close()
         return this.getState()
       }
-      this.enterJoinedState(joined, { trainerReady, rideKind })
+      this.enterJoinedState(
+        {
+          ...joined,
+          sceneAtmosphereId: joined.sceneAtmosphereId ?? req.sceneAtmosphereId ?? null
+        },
+        { trainerReady, rideKind }
+      )
       return this.getState()
     } catch (error) {
       this.handleActionFailure(error, gen)
@@ -479,6 +488,32 @@ export class SquadService {
       trainerReady: Boolean(req.trainerReady),
       rideKind: req.rideKind
     })
+    return this.getState()
+  }
+
+  async setAtmosphere(req: SquadSetAtmosphereRequest): Promise<SquadViewSnapshot> {
+    const channel = this.requireActiveChannel()
+    if (
+      req.sceneAtmosphereId !== null &&
+      (typeof req.sceneAtmosphereId !== 'string' || !SQUAD_ATMOSPHERE_ID_PATTERN.test(req.sceneAtmosphereId))
+    ) {
+      throw new SquadProtocolError('INVALID_FRAME', 'Invalid sceneAtmosphereId')
+    }
+    this.updateState({
+      ...this.state,
+      sceneAtmosphereId: req.sceneAtmosphereId
+    })
+    if (channel.setAtmosphere) {
+      try {
+        await channel.setAtmosphere({ sceneAtmosphereId: req.sceneAtmosphereId })
+      } catch (error) {
+        // Backward compatibility: older servers without `squad.set_atmosphere` return INVALID_FRAME;
+        // retain the host's local selection without breaking staging.
+        if (!(error instanceof SquadProtocolError && error.code === 'INVALID_FRAME')) {
+          throw error
+        }
+      }
+    }
     return this.getState()
   }
 
@@ -704,6 +739,10 @@ export class SquadService {
       typeof joined.goAtServerMs === 'number' && Number.isFinite(joined.goAtServerMs)
         ? joined.goAtServerMs
         : null
+    const sceneAtmosphereId =
+      typeof joined.sceneAtmosphereId === 'string' && joined.sceneAtmosphereId.length > 0
+        ? joined.sceneAtmosphereId
+        : null
     const pacers = Array.isArray(joined.pacers) ? joined.pacers.map(pacer => ({ ...pacer })) : []
 
     this.activeRoom = {
@@ -726,6 +765,7 @@ export class SquadService {
       roomPhase,
       hostUserId,
       goAtServerMs,
+      sceneAtmosphereId,
       pacers,
       members: joined.members.map(member => ({ ...member })),
       lastServerTsMs: joined.serverTsMs,
@@ -754,12 +794,15 @@ export class SquadService {
           ? null
           : this.state.goAtServerMs
     const pacers = Array.isArray(tick.pacers) ? tick.pacers.map(pacer => ({ ...pacer })) : this.state.pacers
+    const sceneAtmosphereId =
+      tick.sceneAtmosphereId !== undefined ? tick.sceneAtmosphereId : (this.state.sceneAtmosphereId ?? null)
 
     this.state = {
       ...this.state,
       roomPhase,
       hostUserId,
       goAtServerMs,
+      sceneAtmosphereId,
       pacers,
       members: tick.members.map(member => ({ ...member })),
       lastServerTsMs: tick.serverTsMs,
@@ -771,6 +814,7 @@ export class SquadService {
       roomPhase,
       hostUserId: hostUserId ?? '',
       goAtServerMs,
+      sceneAtmosphereId,
       pacers: pacers.map(pacer => ({ ...pacer }))
     })
   }

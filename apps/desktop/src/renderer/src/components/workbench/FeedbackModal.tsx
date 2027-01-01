@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { appBuildNumber, formatCycleStopVersion } from '../../../../shared/buildIdentity'
 import {
   FEEDBACK_CATEGORIES,
   FEEDBACK_CATEGORY_LABELS,
@@ -127,7 +128,7 @@ export function FeedbackModal({
     descriptionOverLimit ||
     (touched && summaryEmpty)
 
-  const envPreviewText = `${formatDiagnosticsPlatformLabel(platform)} · v${appVersion} · ${devicePreview}`
+  const envPreviewText = `${formatDiagnosticsPlatformLabel(platform)} · ${formatCycleStopVersion(appVersion, appBuildNumber, { format: 'compact' })} · ${devicePreview}`
 
   const handleSubmit = async () => {
     if (busy) return

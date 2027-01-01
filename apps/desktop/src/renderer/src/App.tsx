@@ -11,6 +11,7 @@ import type { AssistantDevices } from './assistantDevices'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { HistoryPage } from './components/HistoryPage'
 import { buildPendingLocalRides, resolveLocalRideTitle } from './components/workbench/pendingLocalRides'
+import { SceneDebugWalkthrough } from './SceneDebugWalkthrough'
 import { SettingsModal } from './components/SettingsModal'
 import { ftpRangeWarning, ftpSourceLabel, useAccountFacts } from './components/accountFacts'
 import { isValidFtp, resolveEffectiveFtp } from '../../shared/effectiveFtp'
@@ -801,7 +802,7 @@ export default function App({
   const [dismissedEndedSessionId, setDismissedEndedSessionId] = useState<string | null>(null)
   const [restoreAttempt, setRestoreAttempt] = useState(0)
   const loadDebugSegments = useCallback(() => segmentCatalogClient.query({}), [])
-  const [debugScene, setDebugScene] = useState<{ segment: CatalogSegment | null } | null>(null)
+  const [debugScene, setDebugScene] = useState<{ segment: CatalogSegment | null; atmosphereId?: string | null } | null>(null)
   const account = useAccountFacts()
   const { favoriteIds, toggleFavorite } = useCoursePlazaFavorites(account)
   const platform = resolveDesktopPlatform()
@@ -1158,11 +1159,12 @@ export default function App({
       )
     : null
   const sceneDebugActivityActive = Boolean(activity && activity.state !== 'ended')
-  const openSceneDebug = (segment: CatalogSegment | null) => {
+  const openSceneDebug = (segment: CatalogSegment | null, atmosphereId?: string | null) => {
     const live = telemetryStore.readLatest()?.snapshot ?? runtime.snapshot
     if (sceneDebugActivityActive || (live?.activity && live.activity.state !== 'ended')) return
     setSettingsOpen(false)
-    setDebugScene({ segment })
+    setLaunchModal(null)
+    setDebugScene({ segment, atmosphereId: atmosphereId ?? null })
   }
   useEffect(() => {
     if (sceneDebugActivityActive) setDebugScene(null)
@@ -1331,7 +1333,8 @@ export default function App({
           ftp: config.ftp,
           ftpSource: config.ftpSource,
           ...(config.laoshanSummer ? { laoshanSummer: config.laoshanSummer } : {}),
-          ...(config.longjingSpring ? { longjingSpring: config.longjingSpring } : {})
+          ...(config.longjingSpring ? { longjingSpring: config.longjingSpring } : {}),
+          ...(config.sayramSeason ? { sayramSeason: config.sayramSeason } : {})
         }
         setActivePlannedWorkoutId(null)
         activitySessionRef.current = session
@@ -1353,7 +1356,8 @@ export default function App({
           sceneSegment: config.sceneSegment,
           pairedSceneSegment: config.pairedSceneSegment,
           ...(config.laoshanSummer ? { laoshanSummer: config.laoshanSummer } : {}),
-          ...(config.longjingSpring ? { longjingSpring: config.longjingSpring } : {})
+          ...(config.longjingSpring ? { longjingSpring: config.longjingSpring } : {}),
+          ...(config.sayramSeason ? { sayramSeason: config.sayramSeason } : {})
         }
         setActivePlannedWorkoutId(config.plannedWorkoutId ?? null)
         activitySessionRef.current = session
@@ -2338,7 +2342,8 @@ export default function App({
     setFeedbackModalPreset(preset)
   }
 
-  const feedbackAppVersion = updateState?.currentVersion ?? runtime.health?.runtime_version ?? '0.9.0'
+  // Strictly isolate App version from Rust core runtime_version (never fallback to runtime.health?.runtime_version).
+  const feedbackAppVersion = updateState?.currentVersion ?? '0.9.0'
   const feedbackDevicePreview = (() => {
     const trainerConn = runtime.snapshot?.devices.trainer_connection
     const trainerLabel = runtime.snapshot?.devices.trainer?.label ?? runtime.bindings?.trainer?.label
@@ -2561,9 +2566,30 @@ export default function App({
                   openPacks={openPacks}
                   launchModalOpen={Boolean(launchModal)}
                   medalsSheetOpen={medalsSheetOpen}
+                  activityActive={sceneDebugActivityActive}
+                  qualityPreset={
+                    account.preferences.graphics?.preset === 'low' || account.preferences.qualityPreset === 'low'
+                      ? 'low'
+                      : account.preferences.graphics?.preset === 'standard' || account.preferences.qualityPreset === 'standard'
+                        ? 'standard'
+                        : 'high'
+                  }
+                  isConstrainedGraphicsRuntime={
+                    account.preferences.graphics?.renderEngine === 'webgpu_compat' ||
+                    account.preferences.graphicsRuntime?.effectiveEngine === 'webgpu_compat'
+                  }
+                  atmospherePreferences={account.preferences.sceneAtmospherePreferences}
+                  onPersistAtmospherePreferences={next => {
+                    void account.updatePreferences({ sceneAtmospherePreferences: next }).catch(() => undefined)
+                  }}
                   onOpenMedalsSheet={() => setMedalsSheetOpen(true)}
-                  onSelectScene={(sceneId: SceneBadgeId, initialSegmentId?: string) =>
-                    setLaunchModal({ kind: 'segment', sceneId, initialSegmentId })
+                  onSelectScene={(sceneId: SceneBadgeId, initialSegmentId?: string, initialAtmosphereId?: string | null) =>
+                    setLaunchModal({ kind: 'segment', sceneId, initialSegmentId, initialAtmosphereId })
+                  }
+                  onRoamSegment={
+                    account.preferences.sceneDebugEnabled === true
+                      ? (segment, atmosphereId) => openSceneDebug(segment, atmosphereId)
+                      : undefined
                   }
                 />
               )}
@@ -2737,6 +2763,7 @@ export default function App({
           updateState={updateState}
           cloudState={cloudState}
           appVersion={feedbackAppVersion}
+          platform={platform}
           onClose={() => setAvatarSheetOpen(false)}
           onLogin={() => void window.cycleStopDesktop?.identityLogin?.().catch(() => undefined)}
           onRefreshIdentity={() => void window.cycleStopDesktop?.identityRefresh?.().catch(() => undefined)}
@@ -2761,6 +2788,7 @@ export default function App({
           open={aboutCreditsOpen}
           openPacks={openPacks}
           appVersion={feedbackAppVersion}
+          platform={platform}
           onClose={() => setAboutCreditsOpen(false)}
         />
 
@@ -2834,7 +2862,37 @@ export default function App({
           />
         )}
 
-        
+        {debugScene && showSceneDebug && (
+          <SceneDebugWalkthrough
+            segments={effectiveSegments}
+            loadSegments={loadDebugSegments}
+            segment={debugScene.segment}
+            weightKg={weightKg}
+            initialQuality={
+              account.preferences.graphics?.preset === 'low' || account.preferences.qualityPreset === 'low'
+                ? 'low'
+                : account.preferences.graphics?.preset === 'standard' || account.preferences.qualityPreset === 'standard'
+                  ? 'standard'
+                  : 'high'
+            }
+            initialAtmosphereId={debugScene.atmosphereId ?? null}
+            atmospherePreferences={account.preferences.sceneAtmospherePreferences}
+            onPersistAtmospherePreferences={next => {
+              void account.updatePreferences({ sceneAtmospherePreferences: next }).catch(() => undefined)
+            }}
+            riderAppearance={account.preferences.riderAppearance}
+            onLaunchSegment={(seg, atmosphereId) => {
+              setDebugScene(null)
+              setLaunchModal({
+                kind: 'segment',
+                sceneId: resolveSceneVisualId(seg.worldBinding?.worldId ?? seg.id),
+                initialSegmentId: seg.id,
+                initialAtmosphereId: atmosphereId ?? null
+              })
+            }}
+            onExit={() => setDebugScene(null)}
+          />
+        )}
       </div>
 
       {pendingGuardedExit && (

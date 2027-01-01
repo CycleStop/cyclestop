@@ -477,6 +477,11 @@
   background: var(--cs-bg);
 }
 
+.wb-main[hidden],
+.cs-stage[hidden] {
+  display: none !important;
+}
+
 .wb-main--embedded {
   overflow: hidden;
   background: var(--cs-bg);
@@ -4705,6 +4710,7 @@
 
 .wb-nickname-modal {
   width: min(460px, calc(100vw - 40px));
+  max-height: min(86vh, 560px);
   padding: 0;
   margin: auto;
   border: 1px solid var(--cs-border-strong);

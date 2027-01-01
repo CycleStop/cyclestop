@@ -2,6 +2,8 @@ package cn.cyclestop.cyclekit.viewport
 
 import cn.cyclestop.cyclekit.Distribution
 
+import cn.cyclestop.cyclekit.catalog.CatalogRoute
+import cn.cyclestop.cyclekit.catalog.CatalogWorkoutStep
 import cn.cyclestop.cyclekit.packs.RiderPackRuntimeBinding
 import cn.cyclestop.cyclekit.squad.SquadPeer3d
 import cn.cyclestop.cyclekit.ui.theme.EngineCapabilities
@@ -81,6 +83,7 @@ data class CycleKit3dConfigMessage(
     val buildNumber: String? = null,
     val coastalSummer: String? = null,
     val hillSpring: String? = null,
+    val lakeSeason: String? = null,
     val activeRiderPack: RiderPackRuntimeBinding? = null
 ) {
     fun toJsonString(): String = JSONObject().apply {
@@ -111,7 +114,7 @@ data class CycleKit3dConfigMessage(
         if (graphics != null) {
             // P1-11: Use canonical `preset` key matching mobile-3d/protocol.ts 1:1.
             put("preset", graphics.preset.storageValue)
-            put("basePreset", graphics.basePreset.storageValue)
+            put("basePreset", (resolvedPlan?.basePreset ?: graphics.basePreset).storageValue)
             put("resolutionPreset", graphics.resolutionPreset.storageValue)
             put("showFps", graphics.showFps)
         }
@@ -120,6 +123,9 @@ data class CycleKit3dConfigMessage(
         }
         if (hillSpring == "clear" || hillSpring == "after") {
             put(Distribution.SPRING, hillSpring)
+        }
+        if (lakeSeason == "spring" || lakeSeason == "winter") {
+            put(Distribution.SEASON, lakeSeason)
         }
         if (!appVersion.isNullOrBlank()) put("appVersion", appVersion)
         if (!buildNumber.isNullOrBlank()) put("buildNumber", buildNumber)
@@ -171,6 +177,7 @@ sealed class CycleKit3dInboundMessage {
         val tier: Int,
         val renderer: String,
         val availableWorlds: List<String>,
+        val supportsGatesV1: Boolean = false,
         val requestedEngine: String = "auto",
         val effectiveEngine: String? = null,
         val engineFallbackTriggered: Boolean = false,
@@ -182,6 +189,8 @@ sealed class CycleKit3dInboundMessage {
         val effectiveFpsCap: Int? = null,
         val restrictionReasons: List<String> = emptyList()
     ) : CycleKit3dInboundMessage()
+
+    data class BootReady(val supportsGatesV1: Boolean = false) : CycleKit3dInboundMessage()
 
     data class Stats(val stats: CycleKit3dStats) : CycleKit3dInboundMessage()
 
@@ -250,7 +259,8 @@ object CycleKit3dProtocol {
         appVersion: String? = null,
         buildNumber: String? = null,
         coastalSummer: String? = null,
-        hillSpring: String? = null
+        hillSpring: String? = null,
+        lakeSeason: String? = null
     ): String {
         val safeWorld = worldId.trim().ifEmpty { DEFAULT_WORLD_ID }
         val encodedWorld = URLEncoder.encode(safeWorld, StandardCharsets.UTF_8.name())
@@ -263,6 +273,9 @@ object CycleKit3dProtocol {
         }
         if (hillSpring == "clear" || hillSpring == "after") {
             sb.append("&${Distribution.SPRING}=").append(hillSpring)
+        }
+        if (lakeSeason == "spring" || lakeSeason == "winter") {
+            sb.append("&${Distribution.SEASON}=").append(lakeSeason)
         }
         if (resolvedPlan != null || graphics != null) {
             sb.append("&platform=android")
@@ -282,7 +295,7 @@ object CycleKit3dProtocol {
         }
         if (graphics != null) {
             sb.append("&preset=").append(graphics.preset.storageValue)
-            sb.append("&basePreset=").append(graphics.basePreset.storageValue)
+            sb.append("&basePreset=").append((resolvedPlan?.basePreset ?: graphics.basePreset).storageValue)
             sb.append("&resPreset=").append(graphics.resolutionPreset.storageValue)
         }
         if (!appVersion.isNullOrBlank()) {
@@ -400,6 +413,10 @@ object CycleKit3dProtocol {
     fun parseInboundMessage(rawJson: String): CycleKit3dInboundMessage? {
         val obj = runCatching { JSONObject(rawJson) }.getOrNull() ?: return null
         return when (obj.optString("type")) {
+            "boot_ready" -> CycleKit3dInboundMessage.BootReady(
+                supportsGatesV1 = obj.optBoolean("gatesV1", false)
+            )
+
             "ready" -> {
                 val arr = obj.optJSONArray("availableWorlds")
                 val worlds = buildList {
@@ -415,6 +432,7 @@ object CycleKit3dProtocol {
                     tier = obj.optInt("tier", 3),
                     renderer = obj.optString("renderer", "unknown"),
                     availableWorlds = worlds,
+                    supportsGatesV1 = obj.optBoolean("gatesV1", false),
                     requestedEngine = obj.optString("requestedEngine", "auto"),
                     effectiveEngine = obj.optString("effectiveEngine", "").ifBlank { null },
                     engineFallbackTriggered = obj.optBoolean("engineFallbackTriggered", false),
@@ -479,5 +497,237 @@ object CycleKit3dProtocol {
 
             else -> null
         }
+    }
+}
+
+data class CycleKit3dGatePlanMessage(
+    val sessionEpoch: String,
+    val seq: Int,
+    val routeId: String,
+    val routeRevision: String,
+    val leg: Int = 0,
+    val effort: Int = 1,
+    val startM: Double,
+    val endM: Double,
+    val sectorEndsM: List<Double>
+) {
+    fun toJsonString(): String = JSONObject().apply {
+        put("v", 1)
+        put("type", "gatePlan")
+        put("sessionEpoch", sessionEpoch)
+        put("seq", seq.coerceAtLeast(0))
+        put("routeId", routeId)
+        put("routeRevision", routeRevision)
+        put("leg", leg.coerceAtLeast(0))
+        put("effort", effort.coerceAtLeast(1))
+        put("startM", startM.coerceAtLeast(0.0))
+        put("endM", endM.coerceAtLeast(startM + 1.0))
+        val arr = JSONArray()
+        var prev = startM.coerceAtLeast(0.0)
+        for (s in sectorEndsM) {
+            if (s.isFinite() && s > prev + 0.5 && s <= endM + 0.5) {
+                arr.put(s)
+                prev = s
+            }
+        }
+        put("sectorEndsM", arr)
+    }.toString()
+}
+
+data class CycleKit3dGateStepMessage(
+    val sessionEpoch: String,
+    val seq: Int,
+    val poseSeq: Long,
+    val ageMs: Int = 0,
+    val workoutRevision: String,
+    val stepOrdinal: Int,
+    val occurrence: Int = 0,
+    val durationMs: Int,
+    val remainingMs: Int,
+    val running: Boolean,
+    val nextKind: String,
+    val phase: String,
+    val targetRatio: Double?,
+    val rampEndRatio: Double? = null,
+    val transitionId: String? = null,
+    val transitionRideM: Double? = null,
+    val cause: String? = null
+) {
+    fun toJsonString(): String = JSONObject().apply {
+        put("v", 1)
+        put("type", "gateStep")
+        put("sessionEpoch", sessionEpoch)
+        put("seq", seq.coerceAtLeast(0))
+        put("poseSeq", poseSeq.coerceAtLeast(0L))
+        put("ageMs", ageMs.coerceAtLeast(0))
+        put("workoutRevision", workoutRevision)
+        put("stepOrdinal", stepOrdinal.coerceAtLeast(0))
+        put("occurrence", occurrence.coerceAtLeast(0))
+        put("durationMs", durationMs.coerceAtLeast(0))
+        put("remainingMs", remainingMs.coerceAtLeast(0))
+        put("running", running)
+        put("nextKind", nextKind)
+        put("phase", phase)
+        put("targetRatio", targetRatio ?: JSONObject.NULL)
+        if (rampEndRatio != null && rampEndRatio.isFinite() && rampEndRatio >= 0.0) {
+            put("rampEndRatio", rampEndRatio)
+        }
+        if (!transitionId.isNullOrBlank()) {
+            put("transitionId", transitionId)
+        }
+        if (transitionRideM != null && transitionRideM.isFinite() && transitionRideM >= 0.0) {
+            put("transitionRideM", transitionRideM)
+        }
+        if (!cause.isNullOrBlank()) {
+            put("cause", cause)
+        }
+    }.toString()
+}
+
+object CycleKit3dGateProtocolBuilder {
+    fun buildGatePlan(
+        sessionEpoch: String,
+        seq: Int,
+        route: CatalogRoute,
+        leg: Int = 0,
+        effort: Int = 1
+    ): CycleKit3dGatePlanMessage {
+        val startM = route.segmentStartMeters.coerceAtLeast(0.0)
+        val endM = if (route.segmentEndMeters > startM) {
+            route.segmentEndMeters
+        } else {
+            startM + route.distanceMeters.coerceAtLeast(100.0)
+        }
+        val sectors = route.sectors.sortedBy { it.index }.map { it.endMeters }
+        return CycleKit3dGatePlanMessage(
+            sessionEpoch = sessionEpoch,
+            seq = seq,
+            routeId = route.segmentId.ifBlank { route.id },
+            routeRevision = route.revision.coerceAtLeast(1).toString(),
+            leg = leg,
+            effort = effort,
+            startM = startM,
+            endM = endM,
+            sectorEndsM = sectors
+        )
+    }
+
+    fun inferGatePhase(
+        rawPhase: String,
+        name: String,
+        stepIndex: Int,
+        totalSteps: Int,
+        startRatio: Double,
+        endRatio: Double
+    ): String {
+        val p = rawPhase.trim().lowercase(Locale.US)
+        val n = name.trim().lowercase(Locale.US)
+        if (p.contains("warm") || n.contains("warm") || n.contains("热身")) return "warmup"
+        if (p.contains("cool") || n.contains("cool") || n.contains("冷身") || n.contains("放松")) return "cooldown"
+        if (p.contains("free") || n.contains("free") || n.contains("自由")) return "free"
+        if (p.contains("recover") || p.contains("rest") || n.contains("recover") || n.contains("rest") || n.contains("恢复")) {
+            return "recovery"
+        }
+        if (stepIndex == 0 && endRatio > startRatio + 0.05) return "warmup"
+        if (stepIndex == totalSteps - 1 && endRatio < startRatio - 0.05) return "cooldown"
+        return if (startRatio <= 0.62 && endRatio <= 0.62) "recovery" else "work"
+    }
+
+    fun buildGateStep(
+        sessionEpoch: String,
+        seq: Int,
+        poseSeq: Long,
+        workoutId: String,
+        steps: List<CatalogWorkoutStep>,
+        stepIndex: Int,
+        remainingS: Double,
+        running: Boolean,
+        intensityPercent: Int = 100,
+        ageMs: Int = 0,
+        transitionId: String? = null,
+        transitionRideM: Double? = null,
+        cause: String? = null
+    ): CycleKit3dGateStepMessage? {
+        if (stepIndex < 0 || stepIndex >= steps.size) return null
+        val current = steps[stepIndex]
+        val durSec = current.durationSeconds.coerceAtLeast(1)
+        val clampedRem = if (remainingS.isFinite()) remainingS.coerceIn(0.0, durSec.toDouble()) else 0.0
+        val scale = if (intensityPercent > 0) intensityPercent / 100.0 else 1.0
+        val rev = if (workoutId.isBlank()) "workout:1" else "$workoutId:1"
+
+        if (stepIndex + 1 >= steps.size) {
+            return CycleKit3dGateStepMessage(
+                sessionEpoch = sessionEpoch,
+                seq = seq,
+                poseSeq = poseSeq,
+                ageMs = ageMs,
+                workoutRevision = rev,
+                stepOrdinal = stepIndex,
+                durationMs = durSec * 1000,
+                remainingMs = Math.round(clampedRem * 1000.0).toInt(),
+                running = running,
+                nextKind = "end",
+                phase = "complete",
+                targetRatio = null,
+                transitionId = transitionId,
+                transitionRideM = transitionRideM,
+                cause = cause
+            )
+        }
+
+        val next = steps[stepIndex + 1]
+        val mode = next.modePreset?.trim()?.lowercase(Locale.US).orEmpty()
+        val isFree = mode == "free_ride" || mode == "free" || next.phase.uppercase(Locale.US) == "FREE_RIDE"
+        if (isFree) {
+            return CycleKit3dGateStepMessage(
+                sessionEpoch = sessionEpoch,
+                seq = seq,
+                poseSeq = poseSeq,
+                ageMs = ageMs,
+                workoutRevision = rev,
+                stepOrdinal = stepIndex,
+                durationMs = durSec * 1000,
+                remainingMs = Math.round(clampedRem * 1000.0).toInt(),
+                running = running,
+                nextKind = "free",
+                phase = "free",
+                targetRatio = null,
+                transitionId = transitionId,
+                transitionRideM = transitionRideM,
+                cause = cause
+            )
+        }
+
+        val startRaw = next.rampStartFraction ?: next.targetPowerFraction
+        val endRaw = next.rampEndFraction ?: startRaw
+        val startRatio = (startRaw * scale).coerceAtLeast(0.0)
+        val endRatio = (endRaw * scale).coerceAtLeast(0.0)
+        val hasRamp = kotlin.math.abs(endRatio - startRatio) > 0.005
+        val phase = inferGatePhase(
+            rawPhase = next.phase,
+            name = next.name,
+            stepIndex = stepIndex + 1,
+            totalSteps = steps.size,
+            startRatio = startRatio,
+            endRatio = endRatio
+        )
+        return CycleKit3dGateStepMessage(
+            sessionEpoch = sessionEpoch,
+            seq = seq,
+            poseSeq = poseSeq,
+            ageMs = ageMs,
+            workoutRevision = rev,
+            stepOrdinal = stepIndex,
+            durationMs = durSec * 1000,
+            remainingMs = Math.round(clampedRem * 1000.0).toInt(),
+            running = running,
+            nextKind = "target",
+            phase = phase,
+            targetRatio = startRatio,
+            rampEndRatio = if (hasRamp) endRatio else null,
+            transitionId = transitionId,
+            transitionRideM = transitionRideM,
+            cause = cause
+        )
     }
 }

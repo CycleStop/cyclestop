@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   applyRendererBackingSize,
   computeEffectiveDpr,
+  createCoalescedResizeScheduler,
   extractDevicePixelBox,
   HIGH_MAX_PIXEL_BUDGET,
   observeDevicePixelRatioChanges,
@@ -9,6 +10,7 @@ import {
   resolveQualityPixelBudget,
   STANDARD_MAX_PIXEL_BUDGET
 } from './displayScale'
+import { computeResolutionTierEstimates, DESKTOP_PIXEL_BUDGETS } from '../../../shared/graphicsPreferences'
 import { qualityPresets } from './sceneLandscape'
 
 describe('3D displayScale DPR presets, pixel budget, and physical pixel alignment', () => {
@@ -178,5 +180,80 @@ describe('3D displayScale DPR presets, pixel budget, and physical pixel alignmen
 
     // Sanity check computeEffectiveDpr with explicit mobile cap
     expect(computeEffectiveDpr({ devicePixelRatio: 2, dprCap: 1.25 })).toBe(1.25)
+  })
+
+  it('keeps 34-inch 21:9 ultrawide crisp while enforcing desktop pixel budgets at 1x and 2x DPR', () => {
+    const native1x = computeResolutionTierEstimates({
+      viewportWidth: 3440,
+      viewportHeight: 1440,
+      devicePixelRatio: 1,
+      platform: 'desktop',
+      activeBasePreset: 'high'
+    })
+    expect(native1x.crisp.width).toBe(3440)
+    expect(native1x.crisp.height).toBe(1440)
+    expect(native1x.crisp.width * native1x.crisp.height).toBeLessThanOrEqual(DESKTOP_PIXEL_BUDGETS.crisp)
+    expect(native1x.balanced.width * native1x.balanced.height).toBeLessThanOrEqual(DESKTOP_PIXEL_BUDGETS.balanced)
+    expect(native1x.power_saver.width * native1x.power_saver.height).toBeLessThanOrEqual(DESKTOP_PIXEL_BUDGETS.power_saver)
+
+    const hidpi2x = computeResolutionTierEstimates({
+      viewportWidth: 1720,
+      viewportHeight: 720,
+      devicePixelRatio: 2,
+      platform: 'desktop',
+      activeBasePreset: 'high'
+    })
+    expect(hidpi2x.crisp.width).toBe(3440)
+    expect(hidpi2x.crisp.height).toBe(1440)
+
+    // 2560x1080 @ 2x (5120x2160 = 11.06M px) must stay strictly <= 8.29M crisp cap while preserving 21:9 aspect
+    const superUltrawide2x = resolveCanvasBackingSize({
+      cssWidth: 2560,
+      cssHeight: 1080,
+      devicePixelRatio: 2,
+      dprCap: 2,
+      maxPixels: DESKTOP_PIXEL_BUDGETS.crisp
+    })
+    expect(superUltrawide2x).not.toBeNull()
+    expect(superUltrawide2x!.pixelWidth * superUltrawide2x!.pixelHeight).toBeLessThanOrEqual(
+      DESKTOP_PIXEL_BUDGETS.crisp
+    )
+    expect(superUltrawide2x!.pixelWidth / superUltrawide2x!.pixelHeight).toBeCloseTo(2560 / 1080, 2)
+  })
+
+  it('coalesces bursty resize events into one animation frame and cancels cleanly', () => {
+    const callbacks: Array<() => void> = []
+    let nextId = 1
+    const cancelled = new Set<number>()
+    vi.stubGlobal('requestAnimationFrame', (cb: () => void) => {
+      const id = nextId++
+      callbacks.push(() => {
+        if (!cancelled.has(id)) cb()
+      })
+      return id
+    })
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => {
+      cancelled.add(id)
+    })
+
+    const onResize = vi.fn()
+    const scheduler = createCoalescedResizeScheduler(onResize)
+
+    scheduler.runNow()
+    expect(onResize).toHaveBeenCalledTimes(1)
+
+    scheduler.schedule()
+    scheduler.schedule()
+    scheduler.schedule()
+    expect(callbacks).toHaveLength(1)
+    expect(onResize).toHaveBeenCalledTimes(1)
+
+    callbacks.shift()?.()
+    expect(onResize).toHaveBeenCalledTimes(2)
+
+    scheduler.schedule()
+    scheduler.cancel()
+    callbacks.shift()?.()
+    expect(onResize).toHaveBeenCalledTimes(2)
   })
 })

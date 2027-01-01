@@ -97,8 +97,9 @@ final class AppShellStore: ObservableObject {
         set { setSheet(.companionScene, open: newValue) }
     }
 
-    // Fullscreen 3D Ride Cockpit & Settlement State
+    // Fullscreen 3D Ride Cockpit, Roam & Settlement State
     @Published var activeRideSession: ActiveRideSessionConfig?
+    @Published var activeRoamSession: SceneRoamSessionConfig?
     private weak var rideAuth: OAuthSessionManager?
     private var rideOwner: String?
     var pendingSquadSceneWeatherId: String? = nil
@@ -984,7 +985,8 @@ final class AppShellStore: ObservableObject {
             selfUserId: host.userId,
             hostUserId: host.userId,
             members: [host],
-            pacers: [defaultPacer]
+            pacers: [defaultPacer],
+            sceneAtmosphereId: pendingSquadSceneWeatherId
         )
         sheetStack.replace(.launchPreparation, with: .squadStaging)
         syncOverlayStackFromSheets()
@@ -1021,7 +1023,8 @@ final class AppShellStore: ObservableObject {
             selfUserId: selfMember.userId,
             hostUserId: host.userId,
             members: [host, selfMember],
-            pacers: []
+            pacers: [],
+            sceneAtmosphereId: pendingSquadSceneWeatherId
         )
         sheetStack.replace(.launchPreparation, with: .squadStaging)
         syncOverlayStackFromSheets()

@@ -1231,8 +1231,8 @@ button {
 }
 
 .device-discovery-modal {
-  width: 760px;
-  height: 670px;
+  width: min(760px, calc(100vw - 48px));
+  height: min(670px, calc(100vh - 48px));
   display: grid;
   grid-template-rows: auto 1fr auto;
   overflow: hidden;

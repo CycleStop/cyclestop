@@ -962,7 +962,14 @@ export async function loadOpenPacksHost(options: LoadOpenPacksHostOptions): Prom
     }
   }
 
-  const demoSegments = loaded.scenes.listSegments()
+  const demoSegments =
+    options.mode === 'official'
+      ? loaded.scenes
+          .list()
+          .filter(pack => pack.source !== 'demo' && !pack.segmentId?.startsWith('csp-synth-'))
+          .map(pack => pack.segment)
+          .filter((seg): seg is CatalogSegment => Boolean(seg))
+      : loaded.scenes.listSegments()
 
   return {
     snapshot: {

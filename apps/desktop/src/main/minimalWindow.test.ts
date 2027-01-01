@@ -435,4 +435,32 @@ describe('MinimalWindowController', () => {
     ])
     expect(mock.isResizable()).toBe(false)
   })
+
+  it('restores custom 34-inch 21:9 resized window bounds losslessly after minimal mode and marks transitioning before synthetic resizes', () => {
+    const ultrawideWorkArea = { x: 0, y: 25, width: 3440, height: 1415 }
+    const customUltrawideBounds = { x: 240, y: 110, width: 2560, height: 1080 }
+    const mock = createMockHost('darwin', customUltrawideBounds, ultrawideWorkArea)
+    const transitioningSnapshots: boolean[] = []
+    const origSetContentSize = mock.host.setContentSize
+    mock.host.setContentSize = vi.fn((w: number, h: number) => {
+      transitioningSnapshots.push(controller.isMinimalOrTransitioning())
+      origSetContentSize(w, h)
+    })
+
+    const controller = new MinimalWindowController(mock.host)
+    expect(controller.isMinimalOrTransitioning()).toBe(false)
+
+    controller.applyMode({ active: true, layout: 'compact', alwaysOnTop: true })
+    expect(transitioningSnapshots).toEqual([true])
+    expect(controller.isMinimalOrTransitioning()).toBe(true)
+
+    controller.applyMode({ active: false })
+    expect(controller.isMinimalOrTransitioning()).toBe(false)
+    expect(mock.getBounds()).toEqual(customUltrawideBounds)
+    expect(mock.host.setResizable).toHaveBeenLastCalledWith(true)
+    expect(mock.host.setMinimumSize).toHaveBeenLastCalledWith(
+      NORMAL_WINDOW_MIN_SIZE.width,
+      NORMAL_WINDOW_MIN_SIZE.height
+    )
+  })
 })

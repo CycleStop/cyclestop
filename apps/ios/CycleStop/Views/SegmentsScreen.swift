@@ -19,6 +19,10 @@ struct SegmentsScreen: View {
     let onConsumeFocusedScene: () -> Void
     let onOpenMedalsWall: () -> Void
     let onLaunchSegment: (SceneGroup, String) -> Void
+    var onRoamSegment: ((SceneGroup, String) -> Void)? = nil
+    var atmospherePreferences: [String: String] = [:]
+    var onPersistAtmosphere: ((String, String) -> Void)? = nil
+    var isLowQuality: Bool = false
     let onOpenPulseSheet: () -> Void
     let onOpenDevicesSheet: () -> Void
     let onDetailOverlayChanged: (Bool) -> Void
@@ -26,6 +30,7 @@ struct SegmentsScreen: View {
     var onMeasuredDetailLaunchBar: ((CGRect, CGRect) -> Void)? = nil
 
     @Environment(\.cycleStopPalette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.csBottomSafeInset) private var bottomSafeInset
     @State private var viewMode: SegmentExploreMode = .spatial
     @State private var terrainFilter: SegmentTerrainCategory = .all
@@ -248,6 +253,40 @@ struct SegmentsScreen: View {
                             Text(group.fullName)
                                 .csFont(.editorialDisplay(18))
                                 .foregroundStyle(palette.ink)
+                            if let spec = SceneWeatherCatalog.spec(forWorldId: group.sceneId),
+                               spec.options.count >= 2,
+                               let resolvedOpt = SceneWeatherCatalog.resolvedOption(
+                                   forWorldId: group.sceneId,
+                                   preferences: atmospherePreferences
+                               ) {
+                                let hasSaved = atmospherePreferences[spec.worldId] != nil
+                                let targetOpt = hasSaved
+                                    ? resolvedOpt
+                                    : (spec.options.first(where: { $0.id == spec.highlightOptionId }) ?? resolvedOpt)
+                                let tone = SceneAtmosphereToneStyle.accentColor(targetOpt.accentTone, isDark: colorScheme == .dark)
+                                Button {
+                                    onPersistAtmosphere?(spec.worldId, targetOpt.id)
+                                    openDetail(group)
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        AtmosphereVectorIcon(iconId: targetOpt.iconId, size: 12, color: tone)
+                                        Text(
+                                            hasSaved
+                                                ? "上次：\(resolvedOpt.labelZh) · \(spec.options.count) 种可选"
+                                                : "\(targetOpt.labelZh) · \(spec.options.count) 种可选"
+                                        )
+                                        .csFont(.ui(11, weight: .bold))
+                                        .foregroundStyle(tone)
+                                        .lineLimit(1)
+                                    }
+                                    .padding(.horizontal, 9)
+                                    .frame(height: 24)
+                                    .background(palette.subtle)
+                                    .clipShape(Capsule())
+                                    .overlay(Capsule().stroke(tone.opacity(0.34), lineWidth: 1))
+                                }
+                                .buttonStyle(.plain)
+                            }
                             Text("\(group.region) · \(group.biome)")
                                 .csFont(.ui(11.5, weight: .medium))
                                 .foregroundStyle(palette.ink2)
@@ -269,7 +308,7 @@ struct SegmentsScreen: View {
                     }
 
                     CSButton(
-                        title: "查看赛段",
+                        title: "赛段详情",
                         trailingIcon: .arrowRight,
                         variant: .primary,
                         size: .compact
@@ -511,30 +550,79 @@ struct SegmentsScreen: View {
                 }
             }
 
+            let detailSpec = SceneWeatherCatalog.spec(forWorldId: group.sceneId)
+            let detailActiveAtmosphere = SceneWeatherCatalog.resolvedOption(
+                forWorldId: group.sceneId,
+                preferences: atmospherePreferences
+            )
+            let hasMultiAtmosphere = (detailSpec?.options.count ?? 0) >= 2
+            let adjustedPosterHeight = hasMultiAtmosphere ? max(142, posterHeight - 10) : posterHeight
+
             // World Poster (uses pack's own preview.png in demo/open-pack mode; Design v2 art in official mode)
             ZStack(alignment: .bottomLeading) {
                 if group.previewImageURL != nil || group.packSource == .demo || group.packSource == .local {
                     OpenPackLocalPreviewImage(fileURL: group.previewImageURL, accentColor: Color(csHex: group.accentHex))
-                        .frame(height: posterHeight)
+                        .frame(height: adjustedPosterHeight)
                         .clipped()
                 } else {
                     DesignV2AssetImage(subpath: SceneVisualRegistry.sceneArtSubpath(for: group.sceneId))
-                        .frame(height: posterHeight)
+                        .frame(height: adjustedPosterHeight)
                         .clipped()
+                }
+                if let activeOpt = detailActiveAtmosphere, hasMultiAtmosphere {
+                    SceneAtmosphereToneStyle.posterMoodVeil(for: activeOpt)
+                        .animation(.easeOut(duration: 0.24), value: activeOpt.id)
                 }
                 LinearGradient(colors: [.clear, palette.overlay], startPoint: .center, endPoint: .bottom)
                 VStack(alignment: .leading, spacing: 3) {
+                    if let activeOpt = detailActiveAtmosphere, hasMultiAtmosphere {
+                        HStack {
+                            Spacer()
+                            let tone = SceneAtmosphereToneStyle.accentColor(activeOpt.accentTone, isDark: true, cockpit: true)
+                            HStack(spacing: 4) {
+                                AtmosphereVectorIcon(iconId: activeOpt.iconId, size: 12, color: tone)
+                                Text(activeOpt.labelZh)
+                                    .csFont(.ui(11, weight: .bold))
+                                    .foregroundStyle(tone)
+                            }
+                            .padding(.horizontal, 9)
+                            .frame(height: 24)
+                            .background(Color(red: 14 / 255, green: 20 / 255, blue: 32 / 255).opacity(0.84))
+                            .clipShape(Capsule())
+                            .overlay(Capsule().stroke(tone.opacity(0.5), lineWidth: 1))
+                        }
+                    }
+                    Spacer(minLength: 0)
                     Text(group.fullName)
                         .csFont(.editorialDisplay(20))
                         .foregroundStyle(palette.anchorInk)
-                    Text(group.tagline)
-                        .csFont(.ui(11.5, weight: .medium))
-                        .foregroundStyle(palette.anchorMuted)
+                    Text(
+                        hasMultiAtmosphere && !(detailActiveAtmosphere?.captionZh.isEmpty ?? true)
+                            ? (detailActiveAtmosphere?.captionZh ?? group.tagline)
+                            : group.tagline
+                    )
+                    .csFont(.ui(11.5, weight: .medium))
+                    .foregroundStyle(palette.anchorMuted)
+                    .lineLimit(1)
                 }
                 .padding(14)
             }
-            .frame(height: posterHeight)
+            .frame(height: adjustedPosterHeight)
             .clipShape(RoundedRectangle(cornerRadius: CycleStopRadii.lg))
+
+            if let detailSpec, detailSpec.options.count >= 2 {
+                SceneAtmospherePicker(
+                    spec: detailSpec,
+                    selectedId: detailActiveAtmosphere?.id,
+                    variant: .compact,
+                    isLowQuality: isLowQuality,
+                    showMemoryHint: true
+                ) { option in
+                    onPersistAtmosphere?(detailSpec.worldId, option.id)
+                }
+                .padding(10)
+                .csCardSurface(.solid, radius: CycleStopRadii.md)
+            }
 
             Text("包含赛段（\(group.segments.count) 条）")
                 .csFont(.ui(12, weight: .bold))
@@ -586,6 +674,17 @@ struct SegmentsScreen: View {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
                         CSBadge(text: route.climbCategoryLabel, tone: .anchor, fontSize: 11)
+                        if let detailSpec = SceneWeatherCatalog.spec(forWorldId: group.sceneId),
+                           detailSpec.options.count >= 2 {
+                            SceneAtmospherePicker(
+                                spec: detailSpec,
+                                selectedId: SceneWeatherCatalog.resolvedOption(
+                                    forWorldId: group.sceneId,
+                                    preferences: atmospherePreferences
+                                )?.id,
+                                variant: .readonlyBadge
+                            )
+                        }
                         CSBadge(text: "最佳 \(bestTime)", tone: .neutral, fontSize: 11)
                         if !group.keyClimbHighlight.isEmpty {
                             Text(group.keyClimbHighlight)
@@ -679,6 +778,17 @@ struct SegmentsScreen: View {
                 dockMetric(label: "预估训练量", value: SegmentsCatalogModel.formatEstimatedLoad(route.estimatedLoad))
 
                 Spacer()
+
+                if let onRoamSegment {
+                    CSButton(
+                        title: "3D 漫游",
+                        icon: .sparkles,
+                        variant: .secondary,
+                        size: .regular
+                    ) {
+                        onRoamSegment(group, route.segmentId)
+                    }
+                }
 
                 CSButton(
                     title: "发车准备",

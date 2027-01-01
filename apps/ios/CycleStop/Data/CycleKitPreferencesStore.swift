@@ -41,6 +41,8 @@ final class CycleKitPreferencesStore: ObservableObject {
         static let localRecords = "cs.pref.localRecords"
         static let graphics = "cs.pref.graphics"
         static let graphicsRuntime = "cs.runtime.graphicsSnapshot"
+        static let sceneAtmospheres = SceneWeatherCatalog.preferencesStorageKey
+        static let sceneRoamEnabled = "cs.pref.sceneRoamEnabled"
     }
 
     private let defaults: UserDefaults
@@ -128,6 +130,22 @@ final class CycleKitPreferencesStore: ObservableObject {
         }
     }
 
+    @Published var sceneAtmospherePreferences: [String: String] {
+        didSet {
+            let snapshot = sceneAtmospherePreferences
+            nonisolated(unsafe) let store = defaults
+            persistQueue.async {
+                if let data = try? JSONEncoder().encode(snapshot) {
+                    store.set(data, forKey: Keys.sceneAtmospheres)
+                }
+            }
+        }
+    }
+
+    @Published var sceneRoamEnabled: Bool {
+        didSet { defaults.set(sceneRoamEnabled, forKey: Keys.sceneRoamEnabled) }
+    }
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         let memBytes = ProcessInfo.processInfo.physicalMemory
@@ -175,6 +193,29 @@ final class CycleKitPreferencesStore: ObservableObject {
             self.graphicsRuntime = decoded
         } else {
             self.graphicsRuntime = GraphicsRuntimeSnapshot(resolvedAutoPreset: autoPreset)
+        }
+        if let atmoData = defaults.data(forKey: Keys.sceneAtmospheres),
+           let decoded = try? JSONDecoder().decode([String: String].self, from: atmoData) {
+            self.sceneAtmospherePreferences = decoded
+        } else {
+            self.sceneAtmospherePreferences = [:]
+        }
+        self.sceneRoamEnabled = defaults.bool(forKey: Keys.sceneRoamEnabled)
+    }
+
+    func atmosphereId(forWorldId worldOrSegmentId: String?) -> String? {
+        SceneWeatherCatalog.resolvedOption(
+            forWorldId: worldOrSegmentId,
+            preferences: sceneAtmospherePreferences
+        )?.id
+    }
+
+    func setAtmosphereId(_ presetId: String, forWorldId worldOrSegmentId: String?) {
+        guard let canonical = SceneWeatherCatalog.canonicalWorldKey(forWorldId: worldOrSegmentId) else { return }
+        let normalized = presetId.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !normalized.isEmpty else { return }
+        if sceneAtmospherePreferences[canonical] != normalized {
+            sceneAtmospherePreferences[canonical] = normalized
         }
     }
 
