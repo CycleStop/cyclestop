@@ -432,4 +432,35 @@ describe('ActivityTelemetryStore 20Hz TelemetryDelta merging', () => {
     expect(speedLeaf).toHaveBeenCalled()
     expect(store.readSpeedDisplay()).toBe('40.0')
   })
+
+  test('setSceneLoading(true) suppresses non-semantic 20Hz HUD notifications while keeping latest fresh and flushing on ready', () => {
+    const store = new ActivityTelemetryStore()
+    store.push(frame(1))
+    const hud = vi.fn()
+    store.subscribeThrottled(hud)
+    store.setSceneLoading(true)
+
+    for (let i = 2; i <= 12; i++) {
+      vi.advanceTimersByTime(50)
+      store.push(frame(i))
+    }
+    expect(store.readLatest()?.snapshot.runtime.sequence).toBe(12)
+    expect(hud).not.toHaveBeenCalled()
+
+    // Semantic transition (e.g. trainer disconnect) still notifies immediately during loading.
+    const disconnected = frame(13)
+    disconnected.devices.trainer_connection = 'disconnected'
+    store.push(disconnected)
+    expect(hud).toHaveBeenCalledTimes(1)
+
+    // Non-semantic push while loading defers until setSceneLoading(false) flushes once.
+    vi.advanceTimersByTime(50)
+    const afterReconnect = frame(14)
+    afterReconnect.devices.trainer_connection = 'disconnected'
+    store.push(afterReconnect)
+    expect(hud).toHaveBeenCalledTimes(1)
+
+    store.setSceneLoading(false)
+    expect(hud).toHaveBeenCalledTimes(2)
+  })
 })

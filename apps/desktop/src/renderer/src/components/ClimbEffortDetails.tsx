@@ -12,13 +12,13 @@ export function ClimbEffortDetails({ efforts }: { efforts?: readonly SegmentComp
     <h2>爬坡趟次明细</h2>
     <div className="climb-efforts__scroll" role="region" aria-label="爬坡成绩表" tabIndex={0}>
       <table>
-        <thead><tr>{['趟次', '净用时', '均功', '均心率', '最大功率', 'VAM', '均速', '纯净'].map(label =>
+        <thead><tr>{['趟次', '净用时', '均功', '均心率', '最大功率', '爬升率', '均速', '纯净'].map(label =>
           <th key={label} scope="col">{label}</th>)}</tr></thead>
         <tbody>{efforts.map(({ effortIndex, segmentName, lockedFinish: finish }) => <tr key={effortIndex}>
           <th scope="row">第 {effortIndex} 趟 · {segmentName}</th>
           <td>{segmentClock(finish.timer_seconds, true)}</td>
           <td>{segmentPower(finish.avg_power_watts)}</td>
-          <td className="segment-heart">{finish.avg_heart_rate_bpm == null ? '—' : `${segmentHeart(finish.avg_heart_rate_bpm)} bpm`}</td>
+          <td className="segment-heart">{finish.avg_heart_rate_bpm == null ? '—' : segmentHeart(finish.avg_heart_rate_bpm)}</td>
           <td>{segmentPower(finish.max_power_watts)}</td>
           <td>{Math.round(finish.vam_m_per_h)} m/h</td>
           <td>{finish.avg_speed_kmh.toFixed(1)} km/h</td>

@@ -275,20 +275,20 @@ describe('OAuthAuthService', () => {
     expect(params.get('client_id')).toBe('c-logout')
   })
 
-  it('re-registers a fresh client_id when loopback callback port changes on re-login', async () => {
+  it('persists and reuses DCR client_id across dynamic loopback ports and restarts, scoped by apiOrigin', async () => {
     const store = new OAuthTokenStore(root, createMockSecretStorage())
     const registeredRedirectUris: string[] = []
     let dcrSeq = 0
 
     const mockFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-      if (url === 'https://example.invalid/oauth/register') {
+      if (url.endsWith('/oauth/register')) {
         const body = JSON.parse(String(init?.body)) as { redirect_uris: string[] }
         registeredRedirectUris.push(body.redirect_uris[0])
         dcrSeq += 1
         return Response.json({ client_id: `dcr-client-${dcrSeq}` }, { status: 201 })
       }
-      if (url === 'https://example.invalid/oauth/token') {
+      if (url.endsWith('/oauth/token')) {
         const params = new URLSearchParams(String(init?.body))
         return Response.json({
           access_token: `at-${params.get('client_id')}`,
@@ -300,27 +300,217 @@ describe('OAuthAuthService', () => {
     })
 
     const usedClientIds: string[] = []
+    const observedRedirectUris: string[] = []
+    const completeInBrowser = async (url: string) => {
+      const parsed = new URL(url)
+      usedClientIds.push(parsed.searchParams.get('client_id')!)
+      const redirectUri = parsed.searchParams.get('redirect_uri')!
+      observedRedirectUris.push(redirectUri)
+      const state = parsed.searchParams.get('state')!
+      await fetch(`${redirectUri}?code=code-${usedClientIds.length}&state=${encodeURIComponent(state)}`)
+    }
+
+    const service1 = new OAuthAuthService({
+      tokenStore: store,
+      fetch: mockFetch as typeof fetch,
+      openExternal: completeInBrowser
+    })
+    const first = await service1.login()
+    const second = await service1.login()
+    service1.dispose()
+
+    // Simulate app restart with a fresh token store and service instance against the same apiOrigin
+    const reloadedStore = new OAuthTokenStore(root, createMockSecretStorage())
+    const service2 = new OAuthAuthService({
+      tokenStore: reloadedStore,
+      fetch: mockFetch as typeof fetch,
+      openExternal: completeInBrowser
+    })
+    const third = await service2.login()
+    service2.dispose()
+
+    // Different apiOrigin must register its own separate client_id
+    const otherOriginService = new OAuthAuthService({
+      tokenStore: reloadedStore,
+      platformOrigin: 'https://other.invalid',
+      apiOrigin: 'https://api-other.invalid',
+      fetch: mockFetch as typeof fetch,
+      openExternal: completeInBrowser
+    })
+    const fourth = await otherOriginService.login()
+    otherOriginService.dispose()
+
+    expect(registeredRedirectUris).toHaveLength(2)
+    expect(observedRedirectUris[0]).not.toBe(observedRedirectUris[1])
+    expect(usedClientIds).toEqual(['dcr-client-1', 'dcr-client-1', 'dcr-client-1', 'dcr-client-2'])
+    expect(first.clientId).toBe('dcr-client-1')
+    expect(second.clientId).toBe('dcr-client-1')
+    expect(third.clientId).toBe('dcr-client-1')
+    expect(fourth.clientId).toBe('dcr-client-2')
+  })
+
+  it('evicts cached client_id and re-registers once when server returns invalid_client on callback or token exchange', async () => {
+    const store = new OAuthTokenStore(root, createMockSecretStorage())
+    const cacheKey = `https://example.invalid|/oauth/callback|${[...new Set(DEFAULT_OAUTH_SCOPES)].sort().join(' ')}`
+    await store.writeClientId(cacheKey, 'stale-client-callback')
+
+    let dcrCalls = 0
+    const mockFetchCallback = vi.fn(async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      if (url === 'https://example.invalid/oauth/register') {
+        dcrCalls += 1
+        return Response.json({ client_id: `fresh-client-${dcrCalls}` }, { status: 201 })
+      }
+      if (url === 'https://example.invalid/oauth/token') {
+        return Response.json({
+          access_token: 'at-recovered-1',
+          refresh_token: 'rt-recovered-1',
+          expires_in: 3600
+        })
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    const callbackService = new OAuthAuthService({
+      tokenStore: store,
+      fetch: mockFetchCallback as typeof fetch,
+      openExternal: async (url: string) => {
+        const parsed = new URL(url)
+        const cid = parsed.searchParams.get('client_id')!
+        const redirectUri = parsed.searchParams.get('redirect_uri')!
+        const state = parsed.searchParams.get('state')!
+        if (cid === 'stale-client-callback') {
+          await fetch(`${redirectUri}?error=invalid_client&error_description=Client+not+found&state=${encodeURIComponent(state)}`)
+          return
+        }
+        await fetch(`${redirectUri}?code=recovered-code&state=${encodeURIComponent(state)}`)
+      }
+    })
+
+    const rec1 = await callbackService.login()
+    expect(dcrCalls).toBe(1)
+    expect(rec1.clientId).toBe('fresh-client-1')
+    expect(await store.readClientId(cacheKey)).toBe('fresh-client-1')
+    callbackService.dispose()
+
+    // Now test invalid_client returned by /oauth/token exchange
+    await store.writeClientId(cacheKey, 'stale-client-token')
+    let tokenDcrCalls = 0
+    const mockFetchToken = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      if (url === 'https://example.invalid/oauth/register') {
+        tokenDcrCalls += 1
+        return Response.json({ client_id: `fresh-token-client-${tokenDcrCalls}` }, { status: 201 })
+      }
+      if (url === 'https://example.invalid/oauth/token') {
+        const params = new URLSearchParams(String(init?.body))
+        if (params.get('client_id') === 'stale-client-token') {
+          return Response.json({ error: 'invalid_client' }, { status: 400 })
+        }
+        return Response.json({
+          access_token: 'at-recovered-2',
+          refresh_token: 'rt-recovered-2',
+          expires_in: 3600
+        })
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    const tokenService = new OAuthAuthService({
+      tokenStore: store,
+      fetch: mockFetchToken as typeof fetch,
+      openExternal: async (url: string) => {
+        const parsed = new URL(url)
+        const redirectUri = parsed.searchParams.get('redirect_uri')!
+        const state = parsed.searchParams.get('state')!
+        await fetch(`${redirectUri}?code=token-code&state=${encodeURIComponent(state)}`)
+      }
+    })
+
+    const rec2 = await tokenService.login()
+    expect(tokenDcrCalls).toBe(1)
+    expect(rec2.clientId).toBe('fresh-token-client-1')
+    expect(await store.readClientId(cacheKey)).toBe('fresh-token-client-1')
+    tokenService.dispose()
+  })
+
+  it('throws OAUTH_RATE_LIMITED immediately on HTTP 429 without retrying DCR', async () => {
+    const store = new OAuthTokenStore(root, createMockSecretStorage())
+    let dcrCalls = 0
+    const mockFetch = vi.fn(async () => {
+      dcrCalls += 1
+      return new Response('rate limited', {
+        status: 429,
+        headers: { 'retry-after': '120' }
+      })
+    })
+
     const service = new OAuthAuthService({
       tokenStore: store,
       fetch: mockFetch as typeof fetch,
+      openExternal: async () => {}
+    })
+
+    await expect(service.login()).rejects.toMatchObject({
+      code: 'OAUTH_RATE_LIMITED',
+      message: expect.stringContaining('HTTP 429')
+    })
+    expect(dcrCalls).toBe(1)
+    service.dispose()
+  })
+
+  it('uses configured first-party static client_id without ever calling /oauth/register while preserving /oauth/callback', async () => {
+    const store = new OAuthTokenStore(root, createMockSecretStorage())
+    let dcrCalls = 0
+    const tokenClientIds: string[] = []
+    const tokenRedirectUris: string[] = []
+    const authorizeRedirectUris: string[] = []
+
+    const mockFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      if (url.endsWith('/oauth/register')) {
+        dcrCalls += 1
+        throw new Error('DCR must not be invoked when static client_id is configured')
+      }
+      if (url.endsWith('/oauth/token')) {
+        const params = new URLSearchParams(String(init?.body))
+        tokenClientIds.push(params.get('client_id')!)
+        tokenRedirectUris.push(params.get('redirect_uri')!)
+        return Response.json({
+          access_token: `at-static-${tokenClientIds.length}`,
+          refresh_token: `rt-static-${tokenClientIds.length}`,
+          expires_in: 3600,
+          scope: DEFAULT_OAUTH_SCOPES.join(' ')
+        })
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    const service = new OAuthAuthService({
+      tokenStore: store,
+      clientId: 'first-party-static-desktop-client',
+      fetch: mockFetch as typeof fetch,
       openExternal: async (url: string) => {
         const parsed = new URL(url)
-        usedClientIds.push(parsed.searchParams.get('client_id')!)
+        expect(parsed.searchParams.get('client_id')).toBe('first-party-static-desktop-client')
         const redirectUri = parsed.searchParams.get('redirect_uri')!
+        expect(redirectUri).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/oauth\/callback$/)
+        authorizeRedirectUris.push(redirectUri)
         const state = parsed.searchParams.get('state')!
-        await fetch(`${redirectUri}?code=code-${dcrSeq}&state=${encodeURIComponent(state)}`)
+        await fetch(`${redirectUri}?code=static-code-${authorizeRedirectUris.length}&state=${encodeURIComponent(state)}`)
       }
     })
 
     const first = await service.login()
     const second = await service.login()
-
-    expect(registeredRedirectUris).toHaveLength(2)
-    expect(registeredRedirectUris[0]).not.toBe(registeredRedirectUris[1])
-    expect(usedClientIds).toEqual(['dcr-client-1', 'dcr-client-2'])
-    expect(first.clientId).toBe('dcr-client-1')
-    expect(second.clientId).toBe('dcr-client-2')
     service.dispose()
+
+    expect(dcrCalls).toBe(0)
+    expect(first.clientId).toBe('first-party-static-desktop-client')
+    expect(second.clientId).toBe('first-party-static-desktop-client')
+    expect(tokenClientIds).toEqual(['first-party-static-desktop-client', 'first-party-static-desktop-client'])
+    expect(authorizeRedirectUris[0]).not.toBe(authorizeRedirectUris[1])
+    expect(tokenRedirectUris).toEqual(authorizeRedirectUris)
   })
 
   it('cancels an active login immediately via cancelActiveLogin() with OAUTH_CALLBACK_CANCELLED', async () => {
@@ -345,5 +535,229 @@ describe('OAuthAuthService', () => {
     expect(service.cancelActiveLogin()).toBe(false)
     await expect(loginPromise).rejects.toMatchObject({ code: 'OAUTH_CALLBACK_CANCELLED' })
     service.dispose()
+  })
+
+  it('retries DCR once on transient HTTP 503 cold-start and wraps repeated TimeoutError as OAUTH_DCR_FAILED', async () => {
+    const store = new OAuthTokenStore(root, createMockSecretStorage())
+    let dcrCalls = 0
+    const mockFetch = vi.fn(async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      if (url === 'https://example.invalid/oauth/register') {
+        dcrCalls += 1
+        if (dcrCalls === 1) {
+          return new Response('cold starting', { status: 503 })
+        }
+        return Response.json({ client_id: 'c-retry-ok' }, { status: 201 })
+      }
+      if (url === 'https://example.invalid/oauth/token') {
+        return Response.json({
+          access_token: 'at-retry',
+          refresh_token: 'rt-retry',
+          expires_in: 3600
+        })
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    const service = new OAuthAuthService({
+      tokenStore: store,
+      fetch: mockFetch as typeof fetch,
+      openExternal: async (url: string) => {
+        const parsed = new URL(url)
+        await fetch(
+          `${parsed.searchParams.get('redirect_uri')!}?code=ok-code&state=${encodeURIComponent(parsed.searchParams.get('state')!)}`
+        )
+      }
+    })
+    const rec = await service.login()
+    expect(dcrCalls).toBe(2)
+    expect(rec.clientId).toBe('c-retry-ok')
+    service.dispose()
+
+    const timeoutStore = new OAuthTokenStore(join(root, 'timeout-case'), createMockSecretStorage())
+    const timeoutFetch = vi.fn(async () => {
+      throw new DOMException('The operation was aborted due to timeout', 'TimeoutError')
+    })
+    const timeoutService = new OAuthAuthService({
+      tokenStore: timeoutStore,
+      fetch: timeoutFetch as typeof fetch,
+      openExternal: async () => {}
+    })
+    await expect(timeoutService.login()).rejects.toMatchObject({ code: 'OAUTH_DCR_FAILED' })
+    expect(timeoutFetch).toHaveBeenCalledTimes(2)
+    timeoutService.dispose()
+  })
+
+  it('cancels an in-flight DCR request when a newer login() starts', async () => {
+    const store = new OAuthTokenStore(root, createMockSecretStorage())
+    let callNum = 0
+    let firstAborted = false
+    const mockFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      if (url === 'https://example.invalid/oauth/register') {
+        callNum += 1
+        if (callNum === 1) {
+          return await new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => {
+              firstAborted = true
+              reject(new DOMException('Aborted', 'AbortError'))
+            })
+          })
+        }
+        return Response.json({ client_id: 'c-second' }, { status: 201 })
+      }
+      if (url === 'https://example.invalid/oauth/token') {
+        return Response.json({
+          access_token: 'at-second',
+          refresh_token: 'rt-second',
+          expires_in: 3600
+        })
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    const service = new OAuthAuthService({
+      tokenStore: store,
+      fetch: mockFetch as typeof fetch,
+      openExternal: async (url: string) => {
+        const parsed = new URL(url)
+        await fetch(
+          `${parsed.searchParams.get('redirect_uri')!}?code=second-code&state=${encodeURIComponent(parsed.searchParams.get('state')!)}`
+        )
+      }
+    })
+
+    const first = service.login()
+    await vi.waitFor(() => expect(callNum).toBe(1))
+    const second = service.login()
+
+    await expect(first).rejects.toMatchObject({ code: 'OAUTH_CALLBACK_CANCELLED' })
+    expect(firstAborted).toBe(true)
+    const secondRecord = await second
+    expect(secondRecord.clientId).toBe('c-second')
+    service.dispose()
+  })
+
+  it('retries OIDC discovery on transient 503 cold-start and uses discovered authorization_endpoint once healthy', async () => {
+    const store = new OAuthTokenStore(root, createMockSecretStorage())
+    let discoveryCalls = 0
+    let openedUrl = ''
+
+    const mockFetch = vi.fn(async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      if (url === 'https://api.example.invalid/oauth/.well-known/openid-configuration') {
+        discoveryCalls += 1
+        if (discoveryCalls < 3) {
+          return new Response('Service Unavailable', { status: 503 })
+        }
+        return Response.json({
+          issuer: 'https://api.example.invalid',
+          authorization_endpoint: 'https://web.example.invalid/oauth/authorize'
+        })
+      }
+      if (url === 'https://api.example.invalid/oauth/token') {
+        return Response.json({
+          access_token: 'at-oidc-ok',
+          refresh_token: 'rt-oidc-ok',
+          expires_in: 3600,
+          scope: DEFAULT_OAUTH_SCOPES.join(' ')
+        })
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    const service = new OAuthAuthService({
+      tokenStore: store,
+      clientId: 'static-test-client',
+      platformOrigin: 'https://api.example.invalid',
+      webOrigin: 'https://web.example.invalid',
+      apiOrigin: 'https://api.example.invalid',
+      discoveryRetryDelaysMs: [5, 5],
+      fetch: mockFetch as typeof fetch,
+      openExternal: async (url: string) => {
+        openedUrl = url
+        const parsed = new URL(url)
+        await fetch(
+          `${parsed.searchParams.get('redirect_uri')!}?code=ok-code&state=${encodeURIComponent(parsed.searchParams.get('state')!)}`
+        )
+      }
+    })
+
+    const record = await service.login()
+    expect(discoveryCalls).toBe(3)
+    expect(new URL(openedUrl).origin).toBe('https://web.example.invalid')
+    expect(new URL(openedUrl).pathname).toBe('/oauth/authorize')
+    expect(record.accessToken).toBe('at-oidc-ok')
+    service.dispose()
+  })
+
+  it('falls back strictly to webOrigin/oauth/authorize (never apiOrigin) when OIDC discovery fails with 503/timeout, and aborts cleanly on cancel', async () => {
+    const store = new OAuthTokenStore(root, createMockSecretStorage())
+    let discoveryCalls = 0
+    let openedUrl = ''
+
+    const mockFetch = vi.fn(async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      if (url === 'https://api.example.invalid/oauth/.well-known/openid-configuration') {
+        discoveryCalls += 1
+        return new Response('cold start 503', { status: 503 })
+      }
+      if (url === 'https://api.example.invalid/oauth/token') {
+        return Response.json({
+          access_token: 'at-fallback-ok',
+          refresh_token: 'rt-fallback-ok',
+          expires_in: 3600,
+          scope: DEFAULT_OAUTH_SCOPES.join(' ')
+        })
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    const service = new OAuthAuthService({
+      tokenStore: store,
+      clientId: 'static-test-client',
+      platformOrigin: 'https://api.example.invalid',
+      webOrigin: 'https://web.example.invalid',
+      apiOrigin: 'https://api.example.invalid',
+      discoveryRetryDelaysMs: [1, 1],
+      fetch: mockFetch as typeof fetch,
+      openExternal: async (url: string) => {
+        openedUrl = url
+        const parsed = new URL(url)
+        await fetch(
+          `${parsed.searchParams.get('redirect_uri')!}?code=fb-code&state=${encodeURIComponent(parsed.searchParams.get('state')!)}`
+        )
+      }
+    })
+
+    const record = await service.login()
+    expect(discoveryCalls).toBe(3)
+    const parsedAuth = new URL(openedUrl)
+    expect(parsedAuth.origin).toBe('https://web.example.invalid')
+    expect(parsedAuth.pathname).toBe('/oauth/authorize')
+    expect(parsedAuth.origin).not.toBe('https://api.example.invalid')
+    expect(record.accessToken).toBe('at-fallback-ok')
+    service.dispose()
+
+    // Cancelling during discovery backoff aborts immediately with OAUTH_CALLBACK_CANCELLED
+    const cancelStore = new OAuthTokenStore(join(root, 'cancel-discovery'), createMockSecretStorage())
+    let firstHit = false
+    const slowBackoffService = new OAuthAuthService({
+      tokenStore: cancelStore,
+      clientId: 'static-test-client',
+      webOrigin: 'https://web.example.invalid',
+      apiOrigin: 'https://api.example.invalid',
+      discoveryRetryDelaysMs: [10_000],
+      fetch: (async () => {
+        firstHit = true
+        return new Response('503', { status: 503 })
+      }) as typeof fetch,
+      openExternal: async () => {}
+    })
+    const loginPromise = slowBackoffService.login()
+    await vi.waitFor(() => expect(firstHit).toBe(true))
+    expect(slowBackoffService.cancelActiveLogin()).toBe(true)
+    await expect(loginPromise).rejects.toMatchObject({ code: 'OAUTH_CALLBACK_CANCELLED' })
+    slowBackoffService.dispose()
   })
 })

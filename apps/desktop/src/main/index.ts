@@ -23,10 +23,16 @@ import {
 } from './openPacksHost'
 import { resolveDesktopCloudConfig, type ResolvedDesktopCloudConfig } from './cloudConfig'
 import { installNoCloudGuestHost, type NoCloudGuestHost } from './noCloudHost'
-import { isSafeHttpsUrl } from '../shared/openPacks'
+import {
+  PackLoader,
+  buildPackSelectionAnalyticsPayload,
+  isSafeHttpsUrl,
+  resolveAllPackSelections,
+  type PackSelectionKey
+} from '../shared/openPacks'
 import { parseSegmentId, parseSegmentIntent, parseSegmentQuery } from './segmentIpc'
 import { isTrainerDifficulty } from '../shared/segmentContracts'
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, screen, session, shell, systemPreferences, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, screen, session, shell, systemPreferences, type IpcMainInvokeEvent } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { join, resolve, isAbsolute } from 'node:path'
@@ -383,18 +389,46 @@ const updateCheckService = new UpdateCheckService({
   }
 })
 const historyStore = new ActivityResultStore(stateRoot)
+let currentWindowTheme: 'light' | 'dark' = nativeTheme.shouldUseDarkColors ? 'dark' : 'light'
+let currentWindowBgHex: string = nativeTheme.shouldUseDarkColors ? '#0F1218' : '#F6F5F0'
+const electronNetFetch: typeof fetch = (input, init) =>
+  typeof net?.fetch === 'function'
+    ? net.fetch(input as Parameters<typeof net.fetch>[0], init as Parameters<typeof net.fetch>[1])
+    : fetch(input, init)
 const fitUpload = new FitUploadService({
   community: Boolean(community),
   canUpload: () => !community || community.canUpload,
-  fetch: community?.request,
+  fetch: community?.request ?? electronNetFetch,
   root: stateRoot,
   currentOwner,
+  resolvePackSelection: async () => {
+    const snap = openPacksHost?.getSnapshot()
+    if (!snap) return null
+    const prefs = await preferencesStore.get(currentOwner()).catch(() => null)
+    const loaded = PackLoader.load({
+      mode: snap.mode,
+      entries: snap.packs,
+      trustedOfficialDigests: new Set(snap.trustedOfficialDigests),
+      preDiagnostics: snap.diagnostics
+    })
+    const resolved = resolveAllPackSelections(loaded, prefs?.openPackSelections, currentWindowTheme)
+    return buildPackSelectionAnalyticsPayload({
+      skinId: resolved.skin?.manifest.id ?? null,
+      skinSource: resolved.skin?.source ?? null,
+      hudId: resolved.hud?.manifest.id ?? null,
+      hudSource: resolved.hud?.source ?? null
+    })
+  },
   openExternal: url => shell.openExternal(url),
   publish: value => {
     sendToTraining('history:upload-updated', value)
     if (value.status === 'uploaded') {
       void todayStatusService.refresh().catch(() => {})
     }
+  },
+  logger: {
+    info: (event, data) => desktopLogger.info(event, data),
+    warn: (event, data) => desktopLogger.warn(event, data)
   }
 })
 const intervalsPush = new IntervalsPushService()
@@ -526,7 +560,30 @@ function registerIpc(): void {
     trainingWindowController?.setImmersiveChrome(immersive)
   })
   handle('window:set-theme', (_event, value: unknown) => {
-    const theme = parseEmbeddedWebTheme(value)
+    const isObj = Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+    const rawTheme = isObj ? (value as Record<string, unknown>).theme : value
+    const theme = parseEmbeddedWebTheme(rawTheme)
+    currentWindowTheme = theme
+    const rawSource = isObj ? (value as Record<string, unknown>).themeSource : undefined
+    const themeSource =
+      rawSource === 'system' || rawSource === 'light' || rawSource === 'dark'
+        ? rawSource
+        : theme
+    if (!isCsAgentDemo) {
+      nativeTheme.themeSource = themeSource
+    }
+    const rawBg = isObj ? (value as Record<string, unknown>).backgroundColor : undefined
+    const bgHex =
+      typeof rawBg === 'string' && /^#[0-9a-fA-F]{6}$/.test(rawBg)
+        ? rawBg
+        : theme === 'dark'
+          ? '#0F1218'
+          : '#F6F5F0'
+    currentWindowBgHex = bgHex
+    if (trainingWindow && !trainingWindow.isDestroyed() && typeof trainingWindow.setBackgroundColor === 'function') {
+      trainingWindow.setBackgroundColor(bgHex)
+    }
+    embeddedWebViewManager?.setThemeState(theme, bgHex)
     trainingWindowController?.setTheme(theme)
   })
   handle('window:set-minimal-mode', (_event, value: unknown) => {
@@ -625,7 +682,17 @@ function registerIpc(): void {
   )
   handle('activity:workout', (_event, id: unknown) => typeof id === 'string' ? activityArchive.pinnedWorkout(id) : null)
   handle('devices:get-bindings', () => getBindingStore().read())
-  handle('devices:scan', () => requireClient().scan())
+  handle('devices:scan', (_event, rawOptions?: unknown) => {
+    if (rawOptions && typeof rawOptions === 'object' && !Array.isArray(rawOptions)) {
+      const rec = rawOptions as Record<string, unknown>
+      const kind = rec.kind === 'heart_rate' || rec.kind === 'trainer' ? rec.kind : undefined
+      const timeoutSeconds = typeof rec.timeoutSeconds === 'number' && Number.isFinite(rec.timeoutSeconds)
+        ? rec.timeoutSeconds
+        : undefined
+      return requireClient().scan({ kind, timeoutSeconds })
+    }
+    return requireClient().scan()
+  })
   handle('devices:connect', (_event, value: unknown) => handlers.connectDevice(value))
   handle('devices:reconnect', (_event, value: unknown) => handlers.reconnectDevice(value))
   handle('devices:disconnect', (_event, value: unknown) => handlers.disconnectDevice(value))
@@ -674,6 +741,29 @@ function registerIpc(): void {
     })
   })
   handle('openPacks:notices', () => openPacksHost?.getNotices() ?? { text: '', sourcePath: null })
+  handle('openPacks:skin-hero-asset', async (_event, rawKey: unknown) => {
+    if (!openPacksHost || !rawKey || typeof rawKey !== 'object' || Array.isArray(rawKey)) {
+      return null
+    }
+    const rec = rawKey as Record<string, unknown>
+    if (
+      (rec.source !== 'demo' && rec.source !== 'official' && rec.source !== 'local') ||
+      rec.type !== 'skin' ||
+      typeof rec.id !== 'string' ||
+      typeof rec.version !== 'string' ||
+      typeof rec.digest !== 'string'
+    ) {
+      return null
+    }
+    const key: PackSelectionKey = {
+      source: rec.source,
+      type: 'skin',
+      id: rec.id,
+      version: rec.version,
+      digest: rec.digest
+    }
+    return openPacksHost.readVerifiedSkinHeroAsset(key)
+  })
   handle('openPacks:open-external-url', async (_event, rawUrl: unknown) => {
     if (!isSafeHttpsUrl(rawUrl)) {
       throw new Error('INVALID_EXTERNAL_URL')
@@ -811,7 +901,22 @@ function registerIpc(): void {
         : dialog.showSaveDialog(options)
     }),
     uploadStatus: (id) => fitUpload.getStatus(id),
-    uploadFit: (id, title, plannedWorkoutId) => fitUpload.upload(id, title, plannedWorkoutId),
+    uploadFit: (id, title, plannedWorkoutId, packSelection) => {
+      const normalizedPackSelection =
+        packSelection && typeof packSelection === 'object' && !Array.isArray(packSelection)
+          ? buildPackSelectionAnalyticsPayload({
+              skinId:
+                typeof (packSelection as Record<string, unknown>).ui_skin_id === 'string'
+                  ? ((packSelection as Record<string, unknown>).ui_skin_id as string)
+                  : null,
+              hudId:
+                typeof (packSelection as Record<string, unknown>).cockpit_hud_id === 'string'
+                  ? ((packSelection as Record<string, unknown>).cockpit_hud_id as string)
+                  : null
+            })
+          : undefined
+      return fitUpload.upload(id, title, plannedWorkoutId, normalizedPackSelection)
+    },
     openCloudActivity: (id) => fitUpload.openCloudActivity(id)
   })
   const executeHistoryDeleteAndSync = async (id: unknown) => {
@@ -835,11 +940,11 @@ function registerIpc(): void {
   handle('history:fit-status', (_event, id: unknown) => history.fitStatus(id))
   handle('history:export-fit', (_event, id: unknown, suggestedName?: unknown) => history.exportFit(id, suggestedName))
   handle('history:upload-status', (_event, id: unknown) => history.uploadStatus(id))
-  handle('history:upload-fit', (_event, id: unknown, title?: unknown, plannedWorkoutId?: unknown) => {
+  handle('history:upload-fit', (_event, id: unknown, title?: unknown, plannedWorkoutId?: unknown, packSelection?: unknown) => {
     if (!desktopCloudConfig.state.capabilities.fitUpload && !community?.canUpload) {
       throw new Error('CLOUD_FIT_UPLOAD_DISABLED')
     }
-    return history.uploadFit(id, title, plannedWorkoutId)
+    return history.uploadFit(id, title, plannedWorkoutId, packSelection)
   })
   handle('history:open-cloud-activity', (_event, id: unknown) => {
     if (!desktopCloudConfig.state.capabilities.fitUpload) {
@@ -1079,7 +1184,12 @@ function registerIpc(): void {
     captureAndOcclude: (occluded) => embeddedWebViewManager ? embeddedWebViewManager.captureAndOcclude(occluded) : (!desktopCloudConfig.state.capabilities.embeddedWeb ? Promise.resolve(null) : requireEmbeddedWebManager().captureAndOcclude(occluded)),
     pushShellContext: (snapshot) => embeddedWebViewManager ? embeddedWebViewManager.pushShellContext(snapshot) : (!desktopCloudConfig.state.capabilities.embeddedWeb ? undefined : requireEmbeddedWebManager().pushShellContext(snapshot)),
     reload: () => requireEmbeddedWebManager().reload(),
-    syncTheme: (theme) => embeddedWebViewManager ? embeddedWebViewManager.syncTheme(theme) : (!desktopCloudConfig.state.capabilities.embeddedWeb ? undefined : requireEmbeddedWebManager().syncTheme(theme)),
+    syncTheme: (theme) =>
+      embeddedWebViewManager
+        ? embeddedWebViewManager.syncTheme(theme, theme === currentWindowTheme ? currentWindowBgHex : undefined)
+        : (!desktopCloudConfig.state.capabilities.embeddedWeb
+            ? undefined
+            : requireEmbeddedWebManager().syncTheme(theme, theme === currentWindowTheme ? currentWindowBgHex : undefined)),
     getStatus: () => embeddedWebViewManager?.getStatus() ?? { state: 'idle', tab: null }
   })
   handle('embeddedWeb:show', (_event, req: unknown) => embeddedWeb.show(req))
@@ -1258,7 +1368,7 @@ function readDisplayWorkAreas(): {
 }
 
 async function createWindow(): Promise<void> {
-  if (!isCsAgentDemo) nativeTheme.themeSource = 'dark'
+  if (!isCsAgentDemo) nativeTheme.themeSource = 'system'
 
   const windowBoundsPath = join(stateRoot, 'window-bounds.json')
   const savedWindowState = isCsAgentDemo ? null : await readWindowBoundsState(windowBoundsPath)
@@ -1283,7 +1393,7 @@ async function createWindow(): Promise<void> {
       : {}),
     minWidth: isCsAgentDemo ? 960 : NORMAL_WINDOW_MIN_SIZE.width,
     minHeight: isCsAgentDemo ? 680 : NORMAL_WINDOW_MIN_SIZE.height,
-    backgroundColor: isCsAgentDemo ? '#08110e' : '#031a18',
+    backgroundColor: isCsAgentDemo ? '#08110e' : (nativeTheme.shouldUseDarkColors ? '#0F1218' : '#F6F5F0'),
     ...(!isCsAgentDemo && process.platform === 'darwin' ? {
       titleBarStyle: 'hiddenInset',
       trafficLightPosition: { ...TRAINING_WINDOW_TRAFFIC_LIGHT_POSITION }
@@ -2022,6 +2132,7 @@ app.whenReady().then(async () => {
           }
         : {}),
       getParentWindow: () => (trainingWindow && !trainingWindow.isDestroyed() ? trainingWindow : null),
+      getWindowAppearance: () => ({ theme: currentWindowTheme, backgroundColor: currentWindowBgHex }),
       onBeforeOAuthLogin: clearOAuthAuthSessionOnly,
       onOAuthLoginSuccess: async () => {
         const activeTabToReload = embeddedWebViewManager?.resetSession() ?? null
@@ -2143,6 +2254,8 @@ app.whenReady().then(async () => {
       platformOrigin: desktopAgent?.platformOrigin ?? process.env.CYCLESTOP_PLATFORM_ORIGIN ?? platformOriginDefault,
       preloadPath: join(__dirname, '../preload/embeddedWeb.cjs'),
       openExternal: (url) => shell.openExternal(url),
+      initialTheme: currentWindowTheme,
+      initialBackgroundColor: currentWindowBgHex,
       onStatusChange: (status) => sendToTraining('embeddedWeb:status', status)
     })
   }

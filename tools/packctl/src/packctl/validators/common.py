@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 
-from .. import SPEC_VERSION_PREFIX, SUPPORTED_SPEC_MAX_PATCH
+from .. import SUPPORTED_SPEC_SERIES
 from ..binary_inspect import (
     GlbInspection,
     ImageInspection,
@@ -21,9 +21,12 @@ from ..constants import (
     ALLOWED_EXTENSIONS_BY_MEDIA_TYPE,
     FORBIDDEN_EXECUTABLE_OR_FONT_EXTENSIONS,
     PACK_SIZE_LIMITS_BYTES,
+    SKIN_V2_HERO_MEDIA_TYPES,
+    SKIN_V2_WITH_ARTWORK_SIZE_LIMITS,
     SUPPORTED_HOST_ENGINE_API,
     SUPPORTED_HOST_ENGINE_API_STR,
     TYPE_CAPABILITIES_WHITELIST,
+    TYPE_CAPABILITIES_WHITELIST_V2,
     TYPE_ENTRY_MAP,
 )
 from ..container import PackContainer
@@ -58,6 +61,9 @@ class CommonValidationResult:
     file_digests: Dict[str, str]
     images: Dict[str, ImageInspection] = field(default_factory=dict)
     glbs: Dict[str, GlbInspection] = field(default_factory=dict)
+    spec_series: str = "v0.1"
+    file_bytes: Dict[str, int] = field(default_factory=dict)
+    file_media_types: Dict[str, str] = field(default_factory=dict)
 
 
 def _is_int(val: Any) -> bool:
@@ -134,39 +140,54 @@ def _scan_json_for_forbidden_strings(
             _scan_json_for_forbidden_strings(item, rel_path, ctx, is_manifest=is_manifest, pointer=f"{pointer}/{idx}")
 
 
-def _check_spec_version(version_str: Any, rel_path: str, ctx: ValidationContext) -> None:
+def _detect_spec_series(version_str: Any) -> Optional[str]:
     if not isinstance(version_str, str):
-        return
-    if not version_str.startswith(SPEC_VERSION_PREFIX):
-        ctx.add_error(
-            "SPEC_VERSION_UNSUPPORTED",
-            "schema",
-            f"Unsupported schemaVersion {version_str!r}; expected {SPEC_VERSION_PREFIX}x",
-            path=rel_path,
-            json_pointer="/schemaVersion",
-        )
-        return
+        return None
     parts = version_str.split(".")
-    if len(parts) != 3 or not parts[2].isdigit():
+    if len(parts) != 3 or not all(p.isdigit() for p in parts):
+        return None
+    major, minor = int(parts[0]), int(parts[1])
+    if (major, minor) in SUPPORTED_SPEC_SERIES:
+        return f"v{major}.{minor}"
+    return None
+
+
+def _check_spec_version(version_str: Any, rel_path: str, ctx: ValidationContext) -> Optional[str]:
+    if not isinstance(version_str, str):
+        return None
+    parts = version_str.split(".")
+    if len(parts) != 3 or not all(p.isdigit() for p in parts):
         ctx.add_error(
             "SPEC_VERSION_UNSUPPORTED",
             "schema",
-            f"Invalid schemaVersion patch in {version_str!r}",
+            f"Invalid schemaVersion {version_str!r}; expected 0.1.x or 0.2.x",
             path=rel_path,
             json_pointer="/schemaVersion",
         )
-        return
-    patch = int(parts[2])
-    if patch > SUPPORTED_SPEC_MAX_PATCH:
+        return None
+    major, minor, patch = int(parts[0]), int(parts[1]), int(parts[2])
+    if (major, minor) not in SUPPORTED_SPEC_SERIES:
+        ctx.add_error(
+            "SPEC_VERSION_UNSUPPORTED",
+            "schema",
+            f"Unsupported schemaVersion {version_str!r}; expected 0.1.x or 0.2.x",
+            path=rel_path,
+            json_pointer="/schemaVersion",
+        )
+        return None
+    max_patch = SUPPORTED_SPEC_SERIES[(major, minor)]
+    if patch > max_patch:
         ctx.add_error(
             "SPEC_VERSION_PATCH_TOO_NEW",
             "schema",
-            f"schemaVersion {version_str} exceeds validator max supported patch 0.1.{SUPPORTED_SPEC_MAX_PATCH}",
+            f"schemaVersion {version_str} exceeds validator max supported patch {major}.{minor}.{max_patch}",
             path=rel_path,
             json_pointer="/schemaVersion",
             measured=patch,
-            limit=SUPPORTED_SPEC_MAX_PATCH,
+            limit=max_patch,
         )
+        return None
+    return f"v{major}.{minor}"
 
 
 def _check_engine_api(engine_api: Any, ctx: ValidationContext) -> None:
@@ -262,8 +283,9 @@ def validate_common(
                 json_pointer=f"/{self_key}",
             )
 
-    # 3. Validate manifest against manifest.schema.json (strict type & structure gate)
-    manifest_schema = load_schema_validator("manifest.schema.json", spec_dir=spec_dir)
+    # 3. Detect spec series (v0.1 or v0.2) and validate manifest against matching manifest.schema.json
+    detected_series = _detect_spec_series(manifest.get("schemaVersion")) or "v0.1"
+    manifest_schema = load_schema_validator("manifest.schema.json", spec_dir=spec_dir, spec_series=detected_series)
     for viol in manifest_schema.validate(manifest):
         ctx.add_error(
             viol.rule_id,
@@ -296,7 +318,7 @@ def validate_common(
         "rights": manifest.get("rights") if isinstance(manifest.get("rights"), list) else [],
     }
 
-    _check_spec_version(manifest.get("schemaVersion"), "manifest.json", ctx)
+    manifest_series = _check_spec_version(manifest.get("schemaVersion"), "manifest.json", ctx) or detected_series
     _check_engine_api(manifest.get("engineApi"), ctx)
 
     # Scan manifest strings for forbidden payloads
@@ -478,6 +500,14 @@ def validate_common(
     # 5. Per-pack-type size limits, entry matching, and capability whitelist (type-safe!)
     if isinstance(safe_pack_type, str) and safe_pack_type in PACK_SIZE_LIMITS_BYTES:
         max_comp, max_uncomp = PACK_SIZE_LIMITS_BYTES[safe_pack_type]
+        if safe_pack_type == "skin" and manifest_series == "v0.2":
+            raw_files = manifest.get("files")
+            has_hero_media = isinstance(raw_files, list) and any(
+                isinstance(f, dict) and f.get("mediaType") in SKIN_V2_HERO_MEDIA_TYPES
+                for f in raw_files
+            )
+            if has_hero_media:
+                max_comp, max_uncomp = SKIN_V2_WITH_ARTWORK_SIZE_LIMITS
         ctx.metrics["compressedBytes"] = container.compressed_bytes
         ctx.metrics["uncompressedBytes"] = container.uncompressed_bytes
         ctx.metrics["compressedLimitBytes"] = max_comp
@@ -512,7 +542,8 @@ def validate_common(
                 json_pointer="/entry",
             )
 
-        allowed_caps = TYPE_CAPABILITIES_WHITELIST[safe_pack_type]
+        cap_table = TYPE_CAPABILITIES_WHITELIST_V2 if manifest_series == "v0.2" else TYPE_CAPABILITIES_WHITELIST
+        allowed_caps = cap_table[safe_pack_type]
         caps = manifest.get("capabilities")
         if isinstance(caps, list):
             for idx, cap in enumerate(caps):
@@ -528,6 +559,8 @@ def validate_common(
     # 6. Inventory completeness, byte-exact checksums, mediaType/magic/binary inspection
     declared_files: Dict[str, Dict[str, Any]] = {}
     file_digests: Dict[str, str] = {}
+    file_bytes: Dict[str, int] = {}
+    file_media_types: Dict[str, str] = {}
     images: Dict[str, ImageInspection] = {}
     glbs: Dict[str, GlbInspection] = {}
     valid_text_files: Set[str] = set()
@@ -584,6 +617,9 @@ def validate_common(
             actual_bytes = len(raw)
             actual_sha = sha256_hex(raw)
             file_digests[fpath] = actual_sha
+            file_bytes[fpath] = actual_bytes
+            if isinstance(frec.get("mediaType"), str):
+                file_media_types[fpath] = frec["mediaType"]
 
             declared_bytes = frec.get("bytes")
             if _is_int(declared_bytes) and declared_bytes != actual_bytes:
@@ -755,7 +791,15 @@ def validate_common(
         ctx.add_error("ENTRY_NOT_OBJECT", "schema", f"Entry descriptor {entry_path} must be a JSON object", path=entry_path)
         return None
 
-    _check_spec_version(entry_data.get("schemaVersion"), entry_path, ctx)
+    entry_series = _check_spec_version(entry_data.get("schemaVersion"), entry_path, ctx)
+    if entry_series is not None and entry_series != manifest_series:
+        ctx.add_error(
+            "SPEC_VERSION_SERIES_MISMATCH",
+            "schema",
+            f"Entry {entry_path} schemaVersion series ({entry_series}) does not match manifest ({manifest_series})",
+            path=entry_path,
+            json_pointer="/schemaVersion",
+        )
 
     return CommonValidationResult(
         manifest=manifest,
@@ -764,4 +808,7 @@ def validate_common(
         file_digests=file_digests,
         images=images,
         glbs=glbs,
+        spec_series=manifest_series,
+        file_bytes=file_bytes,
+        file_media_types=file_media_types,
     )

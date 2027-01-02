@@ -1,13 +1,20 @@
 import CycleStopCore
 import Foundation
+import UIKit
 
 /// Host-owned observable manager for the 4 Open Asset Pack registries (`SceneRegistry`,
 /// `RiderRegistry`, `ThemeRegistry`, `HudRegistry`) with UserDefaults persistence by
-/// `(source, type, id, version, digest)`, per-domain fallback, ride selection freeze,
-/// and built-in `open-packs/` + sandboxed local pack validation (zero Python dependency).
+/// `(source, type, id, version, digest)`, dual-slot light/dark skin bindings, per-domain
+/// fallback, ride selection freeze, and built-in `open-packs/` + sandboxed local pack validation.
 @MainActor
 final class OpenPackStore: ObservableObject {
     private static let selectionsDefaultsKey = "cs.openpack.selections.v1"
+    private static let skinSlotsDefaultsKey = "cs.openpack.skinSlots.v2"
+
+    private struct PersistedSkinSlots: Codable {
+        var light: OpenPackSelectionKey?
+        var dark: OpenPackSelectionKey?
+    }
 
     let buildMode: PackBuildMode
     let openPacksRootURL: URL?
@@ -16,6 +23,7 @@ final class OpenPackStore: ObservableObject {
     private let officialWhitelist: Set<OfficialPackWhitelistEntry>
 
     @Published private(set) var manager: OpenPackRegistryManager
+    @Published private(set) var resolvedDarkTheme: Bool = false
     @Published var lastSelectionNotice: String?
 
     var sceneRegistry: SceneRegistry { manager.sceneRegistry }
@@ -25,8 +33,24 @@ final class OpenPackStore: ObservableObject {
 
     var activeScenePack: ValidatedOpenPack? { manager.sceneRegistry.activePack }
     var activeRiderPack: ValidatedOpenPack? { manager.riderRegistry.activePack }
-    var activeSkinPack: ValidatedOpenPack? { manager.themeRegistry.activePack }
+    var boundLightSkinPack: ValidatedOpenPack? { manager.boundSkinPack(forDarkMode: false) }
+    var boundDarkSkinPack: ValidatedOpenPack? { manager.boundSkinPack(forDarkMode: true) }
+    var activeSkinPack: ValidatedOpenPack? { manager.boundSkinPack(forDarkMode: resolvedDarkTheme) }
     var activeHudPack: ValidatedOpenPack? { manager.hudRegistry.activePack }
+
+    var activeSkinPresentation: ResolvedSkinV2Presentation? {
+        guard let skin = activeSkinPack else { return nil }
+        return ResolvedSkinV2Presentation.resolve(from: skin)
+    }
+
+    var packSelectionAnalyticsPayload: PackTelemetryAnalytics.SelectionPayload {
+        PackTelemetryAnalytics.buildPayload(
+            skinId: activeSkinPack?.packId,
+            skinSource: activeSkinPack?.source,
+            hudId: activeHudPack?.packId,
+            hudSource: activeHudPack?.source
+        )
+    }
 
     /// Runtime `riderPack` binding passed to mobile-3d `config`:
     /// - In `.demo` mode: binds the active validated & viewport-supported rider pack.
@@ -91,14 +115,19 @@ final class OpenPackStore: ObservableObject {
             return false
         }
         let persisted = loadPersistedSelections()
+        let persistedSlots = loadPersistedSkinSlots()
         var bundledPacks: [ValidatedOpenPack] = []
         var allDiagnostics: [OpenPackDiagnostic] = []
         var noticesText: String?
 
         if let root = openPacksRootURL, FileManager.default.fileExists(atPath: root.path) {
+            let trustedDigests: Set<String> = buildMode == .official
+                ? OpenAssetPackLoader.loadTrustedOfficialDigests(openPacksRootURL: root)
+                : []
             let bundledResult = OpenAssetPackLoader.loadBundledOpenPacks(
                 openPacksRootURL: root,
-                officialWhitelist: officialWhitelist
+                officialWhitelist: officialWhitelist,
+                trustedOfficialDigests: trustedDigests
             )
             bundledPacks = bundledResult.packs
             allDiagnostics.append(contentsOf: bundledResult.diagnostics)
@@ -114,12 +143,21 @@ final class OpenPackStore: ObservableObject {
             localPacks: localResult.packs,
             initialDiagnostics: allDiagnostics,
             persistedSelections: persisted,
+            persistedLightSkin: persistedSlots?.light,
+            persistedDarkSkin: persistedSlots?.dark,
             thirdPartyNoticesText: noticesText
         )
         manager = nextManager
         savePersistedSelections(nextManager.persistedSelectionsMap)
+        savePersistedSkinSlots(light: nextManager.lightSkinKey, dark: nextManager.darkSkinKey)
         syncTypographyPolicy()
         return true
+    }
+
+    func setResolvedDarkTheme(_ isDark: Bool) {
+        guard resolvedDarkTheme != isDark else { return }
+        resolvedDarkTheme = isDark
+        syncTypographyPolicy()
     }
 
     @discardableResult
@@ -133,6 +171,7 @@ final class OpenPackStore: ObservableObject {
         manager = next
         lastSelectionNotice = nil
         savePersistedSelections(next.persistedSelectionsMap)
+        savePersistedSkinSlots(light: next.lightSkinKey, dark: next.darkSkinKey)
         syncTypographyPolicy()
         return true
     }
@@ -148,8 +187,38 @@ final class OpenPackStore: ObservableObject {
         manager = next
         lastSelectionNotice = nil
         savePersistedSelections(next.persistedSelectionsMap)
+        savePersistedSkinSlots(light: next.lightSkinKey, dark: next.darkSkinKey)
         syncTypographyPolicy()
         return true
+    }
+
+    @discardableResult
+    func selectSkinForSlot(isDarkSlot: Bool, key: OpenPackSelectionKey) -> Bool {
+        var next = manager
+        if let diag = next.selectSkinForSlot(isDarkSlot: isDarkSlot, key: key) {
+            manager = next
+            lastSelectionNotice = diag.messageZh
+            return false
+        }
+        manager = next
+        lastSelectionNotice = nil
+        savePersistedSelections(next.persistedSelectionsMap)
+        savePersistedSkinSlots(light: next.lightSkinKey, dark: next.darkSkinKey)
+        syncTypographyPolicy()
+        return true
+    }
+
+    @discardableResult
+    func selectPackById(_ packId: String, domain: OpenPackType, isDarkSlot: Bool? = nil) -> Bool {
+        guard let pack = manager.registry(for: domain).packs.first(where: { $0.packId == packId }) else {
+            return false
+        }
+        if domain == .skin {
+            let polarity = SkinPackPolarity.infer(for: pack)
+            let targetDark = isDarkSlot ?? (polarity == .dark ? true : (polarity == .light ? false : resolvedDarkTheme))
+            return selectSkinForSlot(isDarkSlot: targetDark, key: pack.selectionKey)
+        }
+        return selectPack(pack.selectionKey)
     }
 
     func setRideSelectionFrozen(_ frozen: Bool) {
@@ -166,10 +235,24 @@ final class OpenPackStore: ObservableObject {
     }
 
     func resolvedPalette(isDark: Bool) -> CycleStopPalette {
-        if buildMode == .official, activeSkinPack == nil {
+        let skin = manager.boundSkinPack(forDarkMode: isDark)
+        if buildMode == .official, skin == nil {
             return CycleStopPalette.resolve(isDark: isDark)
         }
-        return CycleStopPalette.resolve(isDark: isDark, skinPack: activeSkinPack)
+        return CycleStopPalette.resolve(isDark: isDark, skinPack: skin)
+    }
+
+    /// Resolves the solid UIKit window background color for the active skin under `isDark` polarity,
+    /// ensuring `WKWebView` backing, scroll view, and native host chrome stay 100% flush with zero white flash.
+    func activeSkinWindowUIColor(isDark: Bool) -> UIColor {
+        if let skin = manager.boundSkinPack(forDarkMode: isDark)?.skinEntry,
+           let hex = skin.tokens(forDarkMode: isDark)["window.background"],
+           let rgba = PackRgbaColor.parse(hex) {
+            return UIColor(red: rgba.r, green: rgba.g, blue: rgba.b, alpha: 1.0)
+        }
+        return isDark
+            ? UIColor(red: 15.0 / 255.0, green: 18.0 / 255.0, blue: 24.0 / 255.0, alpha: 1.0) // #0F1218
+            : UIColor(red: 246.0 / 255.0, green: 245.0 / 255.0, blue: 240.0 / 255.0, alpha: 1.0) // #F6F5F0
     }
 
     private func syncTypographyPolicy() {
@@ -177,7 +260,7 @@ final class OpenPackStore: ObservableObject {
         if buildMode == .demo || !hasBundledInter {
             let role = activeSkinPack?.skinEntry?.typography.systemFontRole ?? "system-sans"
             CSFont.configureSystemFontPolicy(useSystemFontsOnly: true, systemFontRole: role)
-        } else if let skin = activeSkinPack?.skinEntry {
+        } else if let pack = activeSkinPack, pack.source != .official, let skin = pack.skinEntry {
             CSFont.configureSystemFontPolicy(useSystemFontsOnly: true, systemFontRole: skin.typography.systemFontRole)
         } else {
             CSFont.configureSystemFontPolicy(useSystemFontsOnly: false, systemFontRole: "system-sans")
@@ -205,6 +288,21 @@ final class OpenPackStore: ObservableObject {
         }
         if let data = try? JSONEncoder().encode(rawMap) {
             defaults.set(data, forKey: Self.selectionsDefaultsKey)
+        }
+    }
+
+    private func loadPersistedSkinSlots() -> PersistedSkinSlots? {
+        guard let data = defaults.data(forKey: Self.skinSlotsDefaultsKey),
+              let slots = try? JSONDecoder().decode(PersistedSkinSlots.self, from: data) else {
+            return nil
+        }
+        return slots
+    }
+
+    private func savePersistedSkinSlots(light: OpenPackSelectionKey?, dark: OpenPackSelectionKey?) {
+        let slots = PersistedSkinSlots(light: light, dark: dark)
+        if let data = try? JSONEncoder().encode(slots) {
+            defaults.set(data, forKey: Self.skinSlotsDefaultsKey)
         }
     }
 

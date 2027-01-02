@@ -1,0 +1,42 @@
+{
+  "schemaVersion": "0.2.0",
+  "type": "skin",
+  "id": "cn.cyclestop.vector.skin-v2-bad-scrim",
+  "version": "0.2.0",
+  "engineApi": ">=1.0.0 <2.0.0",
+  "name": {
+    "zh-CN": "非法顺序蒙层停点皮肤",
+    "en": "Invalid Scrim Stops Skin"
+  },
+  "entry": "skin.json",
+  "targetZone": "community",
+  "capabilities": [
+    "skin.tokens.v1"
+  ],
+  "license": "Apache-2.0",
+  "author": {
+    "name": "CycleStop Contributors",
+    "id": "cyclestop-contributors",
+    "role": "maintainer"
+  },
+  "contributors": [],
+  "contributionNote": "CycleStop Open Asset Pack Spec v0.2 conformance test vector.",
+  "files": [
+    {
+      "path": "skin.json",
+      "mediaType": "application/json",
+      "bytes": 1495,
+      "sha256": "394655f7e0576fedd6f05d87cebec27b5c71c075cd2a4b04c2ef7dae92d4e8b0",
+      "rights": "r-main"
+    }
+  ],
+  "rights": [
+    {
+      "id": "r-main",
+      "source": "original",
+      "holder": "CycleStop Contributors",
+      "license": "Apache-2.0",
+      "redistributionScope": "open-source-tree"
+    }
+  ]
+}

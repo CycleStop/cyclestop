@@ -19,6 +19,10 @@ public enum OpenAssetPackLoader {
     public static let supportedHostEngineApi = (major: 1, minor: 0, patch: 0)
     public static let supportedSchemaMajor = 0
     public static let supportedSchemaMinor = 1
+    public static let supportedSchemaMinors: Set<Int> = [1, 2]
+    public static let skinV2HeroMaxBytes = 1_572_864 // 1.5 MiB
+    public static let skinV2HeroMaxEdgePx = 2048
+    public static let skinV2HeroMediaTypes: Set<String> = ["image/webp", "image/jpeg"]
 
     public static let maxIndexFileBytes = 4 * 1024 * 1024
     public static let maxManifestFileBytes = 512 * 1024
@@ -26,11 +30,11 @@ public enum OpenAssetPackLoader {
     public static let maxFilesPerPack = 1024
     public static let maxLocalEntriesPerDomain = 256
 
-    public static func maxUncompressedPackBytes(for domain: OpenPackType) -> Int {
+    public static func maxUncompressedPackBytes(for domain: OpenPackType, schemaMinor: Int = 1, hasSkinHeroArtwork: Bool = false) -> Int {
         switch domain {
         case .scene: return 64 * 1024 * 1024
         case .rider: return 24 * 1024 * 1024
-        case .skin: return 1 * 1024 * 1024
+        case .skin: return (schemaMinor == 2 && hasSkinHeroArtwork) ? (3 * 1024 * 1024) : (1 * 1024 * 1024)
         case .hud: return 1 * 1024 * 1024
         }
     }
@@ -83,7 +87,8 @@ public enum OpenAssetPackLoader {
         "demo", "cyclestop", "erg", "freeride", "sim", "sp", "hud",
         "power", "hr", "cadence", "speed", "grade", "time", "progress",
         "训练负荷", "标准功率", "功率", "心率", "踏频", "坡度", "速度",
-        "用时", "进度", "课程", "赛段", "示范", "自由骑行", "极简仪表", "仪表"
+        "用时", "进度", "课程", "赛段", "示范", "自由骑行", "极简仪表", "仪表",
+        "课程统一顶栏", "暗金矩阵", "统一顶栏", "无框地平线顶栏"
     ]
     private static let allowedHudEmptyFallbacks: Set<String> = [
         "--", "-", "—", "DEMO", "N/A"
@@ -229,9 +234,22 @@ public enum OpenAssetPackLoader {
 
     // MARK: - Bundled `open-packs/` Loader (Demo / Official Built-ins)
 
+    /// Loads trusted official SHA-256 digests from `<openPacksRootURL>/trusted-digests.json` if present.
+    public static func loadTrustedOfficialDigests(openPacksRootURL: URL) -> Set<String> {
+        let url = openPacksRootURL.appendingPathComponent("trusted-digests.json")
+        guard !isSymbolicLink(url),
+              case .success(let data) = readRegularFileBounded(at: url, maxBytes: 256 * 1024),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let list = obj["digests"] as? [String] else {
+            return []
+        }
+        return Set(list.filter { $0.hasPrefix("sha256:") && $0.count == 71 })
+    }
+
     public static func loadBundledOpenPacks(
         openPacksRootURL: URL,
-        officialWhitelist: Set<OfficialPackWhitelistEntry> = []
+        officialWhitelist: Set<OfficialPackWhitelistEntry> = [],
+        trustedOfficialDigests: Set<String> = []
     ) -> LoadResult {
         let fm = FileManager.default
         var packs: [ValidatedOpenPack] = []
@@ -302,7 +320,7 @@ public enum OpenAssetPackLoader {
         guard let rawRoot = try? JSONSerialization.jsonObject(with: indexData) as? [String: Any],
               let schemaVer = rawRoot["schemaVersion"] as? String,
               let parsedSchema = parseSemVer(schemaVer),
-              parsedSchema.major == supportedSchemaMajor && parsedSchema.minor == supportedSchemaMinor,
+              parsedSchema.major == supportedSchemaMajor && supportedSchemaMinors.contains(parsedSchema.minor),
               let rawEntries = rawRoot["packs"] as? [[String: Any]],
               rawEntries.count <= maxLocalEntriesPerDomain else {
             diagnostics.append(
@@ -353,7 +371,8 @@ public enum OpenAssetPackLoader {
                 source: source,
                 expectedDigest: expectedDigest,
                 segmentId: segmentId,
-                officialWhitelist: officialWhitelist
+                officialWhitelist: officialWhitelist,
+                trustedOfficialDigests: trustedOfficialDigests
             ) {
             case .success(let validated):
                 packs.append(validated)
@@ -510,7 +529,8 @@ public enum OpenAssetPackLoader {
         source: OpenPackSource,
         expectedDigest: String?,
         segmentId: String?,
-        officialWhitelist: Set<OfficialPackWhitelistEntry>
+        officialWhitelist: Set<OfficialPackWhitelistEntry>,
+        trustedOfficialDigests: Set<String> = []
     ) -> Result<ValidatedOpenPack, OpenPackDiagnostic> {
         let fm = FileManager.default
         let stdRoot = packDirURL.standardizedFileURL
@@ -594,9 +614,9 @@ public enum OpenAssetPackLoader {
             )
         }
 
-        // Validate schemaVersion, version, engineApi, entry, capabilities, attribution
+        // Validate schemaVersion (v0.1 or v0.2), version, engineApi, entry, capabilities, attribution
         guard let sv = parseSemVer(manifest.schemaVersion),
-              sv.major == supportedSchemaMajor && sv.minor == supportedSchemaMinor else {
+              sv.major == supportedSchemaMajor && supportedSchemaMinors.contains(sv.minor) && sv.patch == 0 else {
             return .failure(
                 OpenPackDiagnostic(
                     domain: manifest.type,
@@ -608,6 +628,7 @@ public enum OpenAssetPackLoader {
                 )
             )
         }
+        let manifestSchemaMinor = sv.minor
 
         guard parseSemVer(manifest.version) != nil else {
             return .failure(
@@ -697,9 +718,17 @@ public enum OpenAssetPackLoader {
             )
         }
 
-        let maxPackBytes = maxUncompressedPackBytes(for: manifest.type)
+        let hasSkinHeroMedia = manifest.type == .skin && manifestSchemaMinor == 2 && manifest.files.contains(where: {
+            skinV2HeroMediaTypes.contains($0.mediaType)
+        })
+        let maxPackBytes = maxUncompressedPackBytes(
+            for: manifest.type,
+            schemaMinor: manifestSchemaMinor,
+            hasSkinHeroArtwork: hasSkinHeroMedia
+        )
         let rightsIds = Set(manifest.rights.map(\.id))
         var declaredFileDigests: [String: String] = [:]
+        var cachedFileDataByPath: [String: Data] = [:]
         var foldedPaths: Set<String> = []
         var nfcPaths: Set<String> = []
         var hasEntryFile = false
@@ -830,6 +859,8 @@ public enum OpenAssetPackLoader {
             declaredFileDigests[file.path] = actualSha
             if file.path == manifest.entry {
                 cachedEntryData = data
+            } else if manifest.type == .skin && skinV2HeroMediaTypes.contains(file.mediaType) {
+                cachedFileDataByPath[file.path] = data
             }
         }
 
@@ -906,7 +937,7 @@ public enum OpenAssetPackLoader {
                 version: manifest.version,
                 digest: computedDigest
             )
-            guard officialWhitelist.contains(entryKey) else {
+            guard officialWhitelist.contains(entryKey) || trustedOfficialDigests.contains(computedDigest) else {
                 return .failure(
                     OpenPackDiagnostic(
                         domain: manifest.type,
@@ -960,12 +991,23 @@ public enum OpenAssetPackLoader {
             case .failure(let diag): return .failure(diag)
             }
         case .skin:
-            switch validateSkinEntry(data: entryData, manifest: manifest, source: source) {
+            switch validateSkinEntry(
+                data: entryData,
+                manifest: manifest,
+                source: source,
+                manifestSchemaMinor: manifestSchemaMinor,
+                cachedMediaData: cachedFileDataByPath
+            ) {
             case .success(let sk): validatedDomainEntry = .skin(sk)
             case .failure(let diag): return .failure(diag)
             }
         case .hud:
-            switch validateHudEntry(data: entryData, manifest: manifest, source: source) {
+            switch validateHudEntry(
+                data: entryData,
+                manifest: manifest,
+                source: source,
+                manifestSchemaMinor: manifestSchemaMinor
+            ) {
             case .success(let h): validatedDomainEntry = .hud(h)
             case .failure(let diag): return .failure(diag)
             }
@@ -1191,13 +1233,77 @@ public enum OpenAssetPackLoader {
         return .success(rider)
     }
 
+    /// Inspects raw image header bytes for WebP (VP8X/VP8L/VP8 ) or JPEG (SOF0..SOF3) and returns `(width, height)`.
+    public static func inspectHeroImageDimensions(data: Data, mediaType: String) -> (width: Int, height: Int)? {
+        let bytes = [UInt8](data)
+        if mediaType == "image/webp" {
+            guard bytes.count >= 30,
+                  bytes[0] == 0x52, bytes[1] == 0x49, bytes[2] == 0x46, bytes[3] == 0x46, // RIFF
+                  bytes[8] == 0x57, bytes[9] == 0x45, bytes[10] == 0x42, bytes[11] == 0x50 else { // WEBP
+                return nil
+            }
+            var offset = 12
+            while offset + 8 <= bytes.count {
+                let c0 = bytes[offset], c1 = bytes[offset + 1], c2 = bytes[offset + 2], c3 = bytes[offset + 3]
+                let chunkSize = Int(bytes[offset + 4])
+                    | (Int(bytes[offset + 5]) << 8)
+                    | (Int(bytes[offset + 6]) << 16)
+                    | (Int(bytes[offset + 7]) << 24)
+                let p = offset + 8
+                if c0 == 0x56 && c1 == 0x50 && c2 == 0x38 && c3 == 0x58 && p + 10 <= bytes.count { // VP8X
+                    let w = 1 + (Int(bytes[p + 4]) | (Int(bytes[p + 5]) << 8) | (Int(bytes[p + 6]) << 16))
+                    let h = 1 + (Int(bytes[p + 7]) | (Int(bytes[p + 8]) << 8) | (Int(bytes[p + 9]) << 16))
+                    return (w > 0 && h > 0) ? (w, h) : nil
+                } else if c0 == 0x56 && c1 == 0x50 && c2 == 0x38 && c3 == 0x4C && p + 5 <= bytes.count && bytes[p] == 0x2F { // VP8L
+                    let bits = UInt32(bytes[p + 1]) | (UInt32(bytes[p + 2]) << 8) | (UInt32(bytes[p + 3]) << 16) | (UInt32(bytes[p + 4]) << 24)
+                    let w = Int(bits & 0x3FFF) + 1
+                    let h = Int((bits >> 14) & 0x3FFF) + 1
+                    return (w > 0 && h > 0) ? (w, h) : nil
+                } else if c0 == 0x56 && c1 == 0x50 && c2 == 0x38 && c3 == 0x20 && p + 10 <= bytes.count && bytes[p + 3] == 0x9D && bytes[p + 4] == 0x01 && bytes[p + 5] == 0x2A { // VP8
+                    let w = (Int(bytes[p + 6]) | (Int(bytes[p + 7]) << 8)) & 0x3FFF
+                    let h = (Int(bytes[p + 8]) | (Int(bytes[p + 9]) << 8)) & 0x3FFF
+                    return (w > 0 && h > 0) ? (w, h) : nil
+                }
+                offset += 8 + chunkSize + (chunkSize % 2)
+            }
+            return nil
+        }
+        if mediaType == "image/jpeg" {
+            guard bytes.count >= 4, bytes[0] == 0xFF, bytes[1] == 0xD8 else { return nil }
+            var offset = 2
+            while offset + 2 <= bytes.count {
+                if bytes[offset] != 0xFF { offset += 1; continue }
+                while offset < bytes.count && bytes[offset] == 0xFF { offset += 1 }
+                guard offset < bytes.count else { break }
+                let marker = bytes[offset]
+                offset += 1
+                if marker == 0xD9 { break }
+                if marker == 0xD8 || marker == 0x01 || (marker >= 0xD0 && marker <= 0xD7) { continue }
+                guard offset + 2 <= bytes.count else { break }
+                let segLen = (Int(bytes[offset]) << 8) | Int(bytes[offset + 1])
+                guard segLen >= 2, offset + segLen <= bytes.count else { return nil }
+                if (marker == 0xC0 || marker == 0xC1 || marker == 0xC2 || marker == 0xC3), segLen >= 7 {
+                    let h = (Int(bytes[offset + 3]) << 8) | Int(bytes[offset + 4])
+                    let w = (Int(bytes[offset + 5]) << 8) | Int(bytes[offset + 6])
+                    return (w > 0 && h > 0) ? (w, h) : nil
+                }
+                offset += segLen
+            }
+            return nil
+        }
+        return nil
+    }
+
     private static func validateSkinEntry(
         data: Data,
         manifest: OpenPackManifest,
-        source: OpenPackSource
+        source: OpenPackSource,
+        manifestSchemaMinor: Int = 1,
+        cachedMediaData: [String: Data] = [:]
     ) -> Result<SkinPackEntry, OpenPackDiagnostic> {
         if let rawStr = String(data: data, encoding: .utf8)?.lowercased(),
-           rawStr.contains("data:") || rawStr.contains("base64") || rawStr.contains("<svg") || rawStr.contains("url(") {
+           rawStr.contains("data:") || rawStr.contains("base64") || rawStr.contains("<svg") || rawStr.contains("url(")
+            || rawStr.contains("http://") || rawStr.contains("https://") {
             return .failure(
                 OpenPackDiagnostic(
                     domain: .skin,
@@ -1216,10 +1322,139 @@ public enum OpenAssetPackLoader {
                     source: source,
                     packRef: manifest.id,
                     code: "SKIN_SCHEMA_INVALID",
-                    messageZh: "skin.json 结构不符合 v0.1 规范",
+                    messageZh: "skin.json 结构不符合 v0.1/v0.2 规范",
                     severity: .error
                 )
             )
+        }
+        guard let entryVer = parseSemVer(skin.schemaVersion),
+              entryVer.major == supportedSchemaMajor,
+              entryVer.minor == manifestSchemaMinor,
+              entryVer.patch == 0 else {
+            return .failure(
+                OpenPackDiagnostic(
+                    domain: .skin,
+                    source: source,
+                    packRef: manifest.id,
+                    code: "SKIN_SCHEMA_VERSION_MISMATCH",
+                    messageZh: "skin.json 规范版本与 manifest 不一致：\(skin.schemaVersion)",
+                    severity: .error
+                )
+            )
+        }
+        if manifestSchemaMinor == 1 && (skin.heroArtworkRef != nil || skin.scrimStops != nil) {
+            return .failure(
+                OpenPackDiagnostic(
+                    domain: .skin,
+                    source: source,
+                    packRef: manifest.id,
+                    code: "SKIN_V2_FIELD_IN_V1",
+                    messageZh: "v0.1 皮肤包不允许声明 heroArtworkRef 或 scrimStops",
+                    severity: .error
+                )
+            )
+        }
+        if let heroRef = skin.heroArtworkRef {
+            let lowRef = heroRef.lowercased()
+            let extValid = lowRef.hasSuffix(".webp") || lowRef.hasSuffix(".jpg") || lowRef.hasSuffix(".jpeg")
+            guard isSafeRelativePackPath(heroRef), extValid else {
+                return .failure(
+                    OpenPackDiagnostic(
+                        domain: .skin,
+                        source: source,
+                        packRef: manifest.id,
+                        code: "SKIN_HERO_ARTWORK_PATH_INVALID",
+                        messageZh: "heroArtworkRef 必须为包内合法 .webp/.jpg/.jpeg 相对路径：\(heroRef)",
+                        severity: .error
+                    )
+                )
+            }
+            guard let fileRec = manifest.files.first(where: { $0.path == heroRef }),
+                  skinV2HeroMediaTypes.contains(fileRec.mediaType) else {
+                return .failure(
+                    OpenPackDiagnostic(
+                        domain: .skin,
+                        source: source,
+                        packRef: manifest.id,
+                        code: "SKIN_HERO_ARTWORK_UNDECLARED",
+                        messageZh: "heroArtworkRef 未在 manifest.files[] 中以 image/webp 或 image/jpeg 声明：\(heroRef)",
+                        severity: .error
+                    )
+                )
+            }
+            guard fileRec.bytes <= skinV2HeroMaxBytes else {
+                return .failure(
+                    OpenPackDiagnostic(
+                        domain: .skin,
+                        source: source,
+                        packRef: manifest.id,
+                        code: "SKIN_HERO_ARTWORK_BYTES_EXCEEDED",
+                        messageZh: "heroArtworkRef 大小超出 1.5 MiB 上限：\(fileRec.bytes) 字节",
+                        severity: .error
+                    )
+                )
+            }
+            if let imgBytes = cachedMediaData[heroRef] {
+                guard let dims = inspectHeroImageDimensions(data: imgBytes, mediaType: fileRec.mediaType) else {
+                    return .failure(
+                        OpenPackDiagnostic(
+                            domain: .skin,
+                            source: source,
+                            packRef: manifest.id,
+                            code: "SKIN_HERO_ARTWORK_MAGIC_INVALID",
+                            messageZh: "heroArtworkRef 魔数与声明的 \(fileRec.mediaType) 不匹配",
+                            severity: .error
+                        )
+                    )
+                }
+                guard max(dims.width, dims.height) <= skinV2HeroMaxEdgePx else {
+                    return .failure(
+                        OpenPackDiagnostic(
+                            domain: .skin,
+                            source: source,
+                            packRef: manifest.id,
+                            code: "SKIN_HERO_ARTWORK_EDGE_EXCEEDED",
+                            messageZh: "heroArtworkRef 最长边 \(max(dims.width, dims.height))px 超出 2048px 上限",
+                            severity: .error
+                        )
+                    )
+                }
+            }
+        }
+        if let scrimStops = skin.scrimStops {
+            guard scrimStops.angleDeg.isFinite,
+                  (0.0...360.0).contains(scrimStops.angleDeg),
+                  (2...6).contains(scrimStops.stops.count) else {
+                return .failure(
+                    OpenPackDiagnostic(
+                        domain: .skin,
+                        source: source,
+                        packRef: manifest.id,
+                        code: "SKIN_SCRIM_STOPS_INVALID",
+                        messageZh: "scrimStops 角度须在 0..360 且包含 2..6 个停点",
+                        severity: .error
+                    )
+                )
+            }
+            var prevPos = -1.0
+            for stop in scrimStops.stops {
+                guard stop.position.isFinite,
+                      (0.0...1.0).contains(stop.position),
+                      stop.position >= prevPos,
+                      PackRgbaColor.parse(stop.color) != nil else {
+                    return .failure(
+                        OpenPackDiagnostic(
+                            domain: .skin,
+                            source: source,
+                            packRef: manifest.id,
+                            code: "SKIN_SCRIM_STOPS_INVALID",
+                            messageZh: "scrimStops 停点位置须单调递增于 0..1 且颜色合法",
+                            severity: .error
+                        )
+                    )
+                }
+                prevPos = stop.position
+            }
         }
         guard allowedSystemFontRoles.contains(skin.typography.systemFontRole),
               skin.typography.supportsTextScale,
@@ -1318,10 +1553,28 @@ public enum OpenAssetPackLoader {
         return .success(skin)
     }
 
+    private static let hudV1WidgetKinds: Set<String> = ["number", "ring", "bar", "label"]
+    private static let hudV2FallbackAllowlist: [String: Set<String>] = [
+        "display-number": ["number"],
+        "arc-gauge": ["ring"],
+        "diagonal-bar": ["bar"],
+        "inclinometer": ["number"],
+        "sparkline": ["bar", "number"]
+    ]
+    private static let hudV2BindAllowlist: [String: Set<String>] = [
+        "display-number": allowedHudTelemetryFields,
+        "arc-gauge": ["powerW", "cadenceRpm", "speedKmh"],
+        "diagonal-bar": ["speedKmh", "powerW", "cadenceRpm", "progress01"],
+        "inclinometer": ["gradePct"],
+        "sparkline": ["heartRateBpm", "powerW", "speedKmh"]
+    ]
+    private static let hudV2SweepAllowlist: Set<Int> = [180, 224, 243, 270]
+
     private static func validateHudEntry(
         data: Data,
         manifest: OpenPackManifest,
-        source: OpenPackSource
+        source: OpenPackSource,
+        manifestSchemaMinor: Int = 1
     ) -> Result<HudPackEntry, OpenPackDiagnostic> {
         guard let hud = try? JSONDecoder().decode(HudPackEntry.self, from: data) else {
             return .failure(
@@ -1330,7 +1583,22 @@ public enum OpenAssetPackLoader {
                     source: source,
                     packRef: manifest.id,
                     code: "HUD_SCHEMA_INVALID",
-                    messageZh: "hud.json 结构不符合 v0.1 规范",
+                    messageZh: "hud.json 结构不符合 v0.1/v0.2 规范",
+                    severity: .error
+                )
+            )
+        }
+        guard let entryVer = parseSemVer(hud.schemaVersion),
+              entryVer.major == supportedSchemaMajor,
+              entryVer.minor == manifestSchemaMinor,
+              entryVer.patch == 0 else {
+            return .failure(
+                OpenPackDiagnostic(
+                    domain: .hud,
+                    source: source,
+                    packRef: manifest.id,
+                    code: "HUD_SCHEMA_VERSION_MISMATCH",
+                    messageZh: "hud.json 规范版本与 manifest 不一致：\(hud.schemaVersion)",
                     severity: .error
                 )
             )
@@ -1406,6 +1674,7 @@ public enum OpenAssetPackLoader {
             )
         }
 
+        var hasElapsedSecWidget = false
         for widget in hud.widgets {
             guard widget.grid.col >= 0,
                   widget.grid.row >= 0,
@@ -1422,7 +1691,89 @@ public enum OpenAssetPackLoader {
                     )
                 )
             }
-            if widget.kind == "label" {
+            if let allowedFallbacks = hudV2FallbackAllowlist[widget.kind] {
+                guard manifestSchemaMinor == 2 else {
+                    return .failure(
+                        OpenPackDiagnostic(
+                            domain: .hud,
+                            source: source,
+                            packRef: manifest.id,
+                            code: "HUD_V2_WIDGET_IN_V1",
+                            messageZh: "v0.1 HUD 包不允许使用 v0.2 图元：\(widget.kind)",
+                            severity: .error
+                        )
+                    )
+                }
+                guard let fb = widget.fallbackKind, allowedFallbacks.contains(fb) else {
+                    return .failure(
+                        OpenPackDiagnostic(
+                            domain: .hud,
+                            source: source,
+                            packRef: manifest.id,
+                            code: "HUD_V2_FALLBACK_INVALID",
+                            messageZh: "v0.2 图元 \(widget.id) 缺少合法 fallbackKind",
+                            severity: .error
+                        )
+                    )
+                }
+                guard let bind = widget.bind,
+                      let allowedBinds = hudV2BindAllowlist[widget.kind],
+                      allowedBinds.contains(bind) else {
+                    return .failure(
+                        OpenPackDiagnostic(
+                            domain: .hud,
+                            source: source,
+                            packRef: manifest.id,
+                            code: "HUD_BINDING_FORBIDDEN",
+                            messageZh: "v0.2 图元 \(widget.id) 绑定了不允许的遥测字段",
+                            severity: .error
+                        )
+                    )
+                }
+                if bind == "elapsedSec" { hasElapsedSecWidget = true }
+                switch widget.kind {
+                case "arc-gauge":
+                    if let sweep = widget.sweepDeg, !hudV2SweepAllowlist.contains(sweep) {
+                        return .failure(OpenPackDiagnostic(domain: .hud, source: source, packRef: manifest.id, code: "HUD_V2_ARC_SWEEP_INVALID", messageZh: "arc-gauge sweepDeg 不在白名单 {180,224,243,270}", severity: .error))
+                    }
+                    if let tc = widget.tickCount, !(0...91).contains(tc) {
+                        return .failure(OpenPackDiagnostic(domain: .hud, source: source, packRef: manifest.id, code: "HUD_V2_ARC_TICK_COUNT", messageZh: "arc-gauge tickCount 超过 91 上限", severity: .error))
+                    }
+                case "diagonal-bar":
+                    if let skew = widget.skewDeg, !(-24.0...0.0).contains(skew) {
+                        return .failure(OpenPackDiagnostic(domain: .hud, source: source, packRef: manifest.id, code: "HUD_V2_DIAGONAL_SKEW_INVALID", messageZh: "diagonal-bar skewDeg 须在 -24..0", severity: .error))
+                    }
+                    if let segs = widget.segments, !(8...32).contains(segs) {
+                        return .failure(OpenPackDiagnostic(domain: .hud, source: source, packRef: manifest.id, code: "HUD_V2_DIAGONAL_SEGMENTS_INVALID", messageZh: "diagonal-bar segments 须在 8..32", severity: .error))
+                    }
+                case "inclinometer":
+                    if let cs = widget.colorScale, cs != "climbpro6" {
+                        return .failure(OpenPackDiagnostic(domain: .hud, source: source, packRef: manifest.id, code: "HUD_V2_INCLINOMETER_COLOR_SCALE", messageZh: "inclinometer colorScale 仅支持 climbpro6", severity: .error))
+                    }
+                    if let lo = widget.minGrade, let hi = widget.maxGrade, lo >= hi {
+                        return .failure(OpenPackDiagnostic(domain: .hud, source: source, packRef: manifest.id, code: "HUD_V2_INCLINOMETER_RANGE", messageZh: "inclinometer minGrade 必须小于 maxGrade", severity: .error))
+                    }
+                case "sparkline":
+                    if let s = widget.samples, !(8...32).contains(s) {
+                        return .failure(OpenPackDiagnostic(domain: .hud, source: source, packRef: manifest.id, code: "HUD_V2_SPARKLINE_SAMPLES", messageZh: "sparkline samples 须在 8..32", severity: .error))
+                    }
+                    if let w = widget.windowSec, !(30.0...120.0).contains(w) {
+                        return .failure(OpenPackDiagnostic(domain: .hud, source: source, packRef: manifest.id, code: "HUD_V2_SPARKLINE_WINDOW", messageZh: "sparkline windowSec 须在 30..120", severity: .error))
+                    }
+                    if let sw = widget.strokeWidthPx, !(1.5...3.0).contains(sw) {
+                        return .failure(OpenPackDiagnostic(domain: .hud, source: source, packRef: manifest.id, code: "HUD_V2_SPARKLINE_STROKE", messageZh: "sparkline strokeWidthPx 须在 1.5..3", severity: .error))
+                    }
+                    if let fa = widget.fillAlpha, !(0.0...0.35).contains(fa) {
+                        return .failure(OpenPackDiagnostic(domain: .hud, source: source, packRef: manifest.id, code: "HUD_V2_SPARKLINE_FILL_ALPHA", messageZh: "sparkline fillAlpha 须在 0..0.35", severity: .error))
+                    }
+                case "display-number":
+                    if let kl = widget.keylinePx, !(0.0...3.0).contains(kl) {
+                        return .failure(OpenPackDiagnostic(domain: .hud, source: source, packRef: manifest.id, code: "HUD_V2_DISPLAY_KEYLINE", messageZh: "display-number keylinePx 须在 0..3", severity: .error))
+                    }
+                default:
+                    break
+                }
+            } else if widget.kind == "label" {
                 let text = widget.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 let fallback = widget.emptyFallback?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 let textAllowed = text.isEmpty || Self.isSafeHudStaticLabel(text)
@@ -1439,7 +1790,7 @@ public enum OpenAssetPackLoader {
                         )
                     )
                 }
-            } else {
+            } else if hudV1WidgetKinds.contains(widget.kind) {
                 guard let bind = widget.bind, allowedHudTelemetryFields.contains(bind) else {
                     return .failure(
                         OpenPackDiagnostic(
@@ -1452,7 +1803,31 @@ public enum OpenAssetPackLoader {
                         )
                     )
                 }
+                if bind == "elapsedSec" { hasElapsedSecWidget = true }
+            } else {
+                return .failure(
+                    OpenPackDiagnostic(
+                        domain: .hud,
+                        source: source,
+                        packRef: manifest.id,
+                        code: "HUD_WIDGET_KIND_UNKNOWN",
+                        messageZh: "未知 HUD 图元类型：\(widget.kind)",
+                        severity: .error
+                    )
+                )
             }
+        }
+        if manifestSchemaMinor == 2 && !hasElapsedSecWidget {
+            return .failure(
+                OpenPackDiagnostic(
+                    domain: .hud,
+                    source: source,
+                    packRef: manifest.id,
+                    code: "HUD_ELAPSED_SEC_WIDGET_REQUIRED",
+                    messageZh: "v0.2 HUD 至少须有一个图元绑定 elapsedSec",
+                    severity: .error
+                )
+            )
         }
 
         return .success(hud)

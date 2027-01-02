@@ -123,6 +123,7 @@ class OkHttpFitUploadTransport(
     private val session: (() -> Pair<String, Long>)? = null,
     private val dataRoot: File? = null,
     private val uploadUrl: String = ExplicitFitUploadQueue.DEFAULT_UPLOAD_URL,
+    private val packSelectionProvider: (() -> cn.cyclestop.cyclekit.packs.PackTelemetryAnalytics.SelectionPayload?)? = null,
 ) : FitUploadTransport {
 
     override suspend fun upload(fitFile: File, rideTitle: String): FitUploadOutcome {
@@ -193,21 +194,13 @@ class OkHttpFitUploadTransport(
     ): RawUploadResult = withContext(Dispatchers.IO) {
         val sanitizedTitle = sanitizeTitle(rideTitle)
         val clientActivityId = extractValidClientActivityId(fitFile)
-        val bodyBuilder = MultipartBody.Builder()
-            .setType(MultipartBody.FORM)
-            .addFormDataPart(
-                name = "file",
-                filename = SANITIZED_WIRE_FILENAME,
-                body = fitFile.asRequestBody(FIT_MEDIA_TYPE),
-            )
-            .addFormDataPart("uploadSource", UPLOAD_SOURCE_CYCLEKIT)
-        if (clientActivityId != null) {
-            bodyBuilder.addFormDataPart("clientActivityId", clientActivityId)
-        }
-        if (sanitizedTitle != null) {
-            bodyBuilder.addFormDataPart("title", sanitizedTitle)
-        }
-        val multipartBody = bodyBuilder.build()
+        val packSelection = packSelectionProvider?.invoke()
+        val multipartBody = buildMultipartBody(
+            fitFile = fitFile,
+            clientActivityId = clientActivityId,
+            sanitizedTitle = sanitizedTitle,
+            packSelection = packSelection,
+        )
 
         val request = Request.Builder()
             .url(uploadUrl)
@@ -289,6 +282,39 @@ class OkHttpFitUploadTransport(
         internal fun extractValidClientActivityId(fitFile: File): String? {
             val stem = fitFile.nameWithoutExtension.trim()
             return stem.takeIf { UUID_REGEX.matches(it) }
+        }
+
+        /**
+         * Builds strict whitelisted multipart/form-data body including optional zero-PII normalized
+         * `ui_skin_id` and `cockpit_hud_id` fields aligned with `/platform/api/v1/main/activity-fit-uploads`.
+         */
+        internal fun buildMultipartBody(
+            fitFile: File,
+            clientActivityId: String?,
+            sanitizedTitle: String?,
+            packSelection: cn.cyclestop.cyclekit.packs.PackTelemetryAnalytics.SelectionPayload? = null,
+        ): MultipartBody {
+            val bodyBuilder = MultipartBody.Builder()
+                .setType(MultipartBody.FORM)
+                .addFormDataPart(
+                    name = "file",
+                    filename = SANITIZED_WIRE_FILENAME,
+                    body = fitFile.asRequestBody(FIT_MEDIA_TYPE),
+                )
+                .addFormDataPart("uploadSource", UPLOAD_SOURCE_CYCLEKIT)
+            if (clientActivityId != null) {
+                bodyBuilder.addFormDataPart("clientActivityId", clientActivityId)
+            }
+            if (sanitizedTitle != null) {
+                bodyBuilder.addFormDataPart("title", sanitizedTitle)
+            }
+            if (packSelection != null) {
+                val safeSkin = cn.cyclestop.cyclekit.packs.PackTelemetryAnalytics.normalizeUiSkinId(packSelection.uiSkinId)
+                val safeHud = cn.cyclestop.cyclekit.packs.PackTelemetryAnalytics.normalizeCockpitHudId(packSelection.cockpitHudId)
+                bodyBuilder.addFormDataPart("ui_skin_id", safeSkin)
+                bodyBuilder.addFormDataPart("cockpit_hud_id", safeHud)
+            }
+            return bodyBuilder.build()
         }
 
         internal fun extractErrorDetail(rawBody: String): String? {
@@ -805,6 +831,7 @@ class ExplicitFitUploadQueue(
             tokenRefresher: SingleFlightTokenRefresher,
             httpClient: OkHttpClient = defaultUploadHttpClient(),
             session: () -> Pair<String, Long>,
+            packSelectionProvider: (() -> cn.cyclestop.cyclekit.packs.PackTelemetryAnalytics.SelectionPayload?)? = null,
         ): ExplicitFitUploadQueue {
             val appContext = context.applicationContext
             val queueFile = File(appContext.filesDir, QUEUE_RELATIVE_PATH)
@@ -814,6 +841,7 @@ class ExplicitFitUploadQueue(
                 uploadUrl = DEFAULT_UPLOAD_URL,
                 session = session,
                 dataRoot = File(appContext.filesDir, Distribution.DATA),
+                packSelectionProvider = packSelectionProvider,
             )
             return ExplicitFitUploadQueue(
                 queueFile = queueFile,

@@ -8,7 +8,7 @@ import {
   normalizeGraphicsRuntimeSnapshot,
   toLegacyQualityPreset
 } from '../shared/graphicsPreferences'
-import { parseOpenPackSelectionState } from '../shared/openPacks'
+import { packSelectionKeyEquals, parseOpenPackSelectionState, type OpenPackSelectionState } from '../shared/openPacks'
 import { parseRiderAppearancePreference } from '../shared/riderAppearance'
 import { object, readLocalJson, writeLocalJson } from './localJson'
 import { ownerDirectory } from './ownerScope'
@@ -113,6 +113,34 @@ function parse(value: unknown, legacyQualityFallback?: unknown): Partial<Prefere
   return patch
 }
 
+function sameSelectionKey(
+  a: OpenPackSelectionState[keyof OpenPackSelectionState],
+  b: OpenPackSelectionState[keyof OpenPackSelectionState]
+): boolean {
+  if (!a && !b) return true
+  if (!a || !b) return false
+  return packSelectionKeyEquals(a, b)
+}
+
+/**
+ * During an active ride, only live HUD hot-switching (`openPackSelections.hud`) is allowed.
+ * Mutating `scene`, `rider`, `skin`, `lightSkin`, or `darkSkin` remains strictly locked.
+ */
+export function isInRideSafeOpenPackSelectionsPatch(
+  current: OpenPackSelectionState | undefined,
+  rawPatch: unknown
+): boolean {
+  const parsed = parseOpenPackSelectionState(rawPatch)
+  if (!parsed) return false
+  const prev = current ?? {}
+  if (Object.hasOwn(parsed, 'scene') && !sameSelectionKey(parsed.scene, prev.scene)) return false
+  if (Object.hasOwn(parsed, 'rider') && !sameSelectionKey(parsed.rider, prev.rider)) return false
+  if (Object.hasOwn(parsed, 'skin') && !sameSelectionKey(parsed.skin, prev.skin)) return false
+  if (Object.hasOwn(parsed, 'lightSkin') && !sameSelectionKey(parsed.lightSkin, prev.lightSkin)) return false
+  if (Object.hasOwn(parsed, 'darkSkin') && !sameSelectionKey(parsed.darkSkin, prev.darkSkin)) return false
+  return true
+}
+
 export class PreferencesStore {
   private pending = new Map<OwnerScope, Promise<Preferences>>()
   constructor(private readonly root: string) {}
@@ -131,6 +159,12 @@ export class PreferencesStore {
       const patch = parse(rawInput, current.qualityPreset)
       const resolvedAuto = patch.graphicsRuntime?.resolvedAutoPreset ?? current.graphicsRuntime?.resolvedAutoPreset ?? 'high'
       const merged: Preferences = { ...current, ...patch }
+      if (patch.openPackSelections) {
+        merged.openPackSelections = {
+          ...(current.openPackSelections ?? {}),
+          ...patch.openPackSelections
+        }
+      }
       if (patch.graphics) {
         merged.qualityPreset = toLegacyQualityPreset(patch.graphics, resolvedAuto)
       }

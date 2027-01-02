@@ -141,6 +141,7 @@ data class CompletedSectorMetrics(
     val timerSeconds: Double? = null,
     val avgPowerW: Int? = null,
     val avgHrBpm: Int? = null,
+    val avgCadenceRpm: Int? = null,
     val vamMPerH: Double? = null
 )
 
@@ -234,16 +235,8 @@ fun SegmentHeaderCapsule(
     val powerText = avgPower?.let { "${it.roundToInt()} W" } ?: "— W"
     val hrValText = avgHr?.let { "${it.roundToInt()}" } ?: "—"
     val speedStr = avgSpeedKmh?.let { String.format(Locale.US, "%.1f", it) } ?: "—"
-    val fifthLabel = if (climbing) {
-        "均速 $speedStr km/h"
-    } else {
-        "均速 · +${lapAscentM.roundToInt()} m"
-    }
-    val fifthValue = if (climbing) {
-        "${rideState.vamMPerH.roundToInt()} m/h"
-    } else {
-        "$speedStr km/h"
-    }
+    val fifthLabel = "均速 $speedStr km/h"
+    val fifthValue = "+${lapAscentM.roundToInt()} m"
 
     val hasFinishRecap = phase == "descent" && rideState.lastFinishTimerS != null && rideState.lastFinishTimerS > 0.0
     val isFinishBanner = hasFinishRecap || phase == "cooldown"
@@ -501,8 +494,9 @@ fun SegmentHeaderCapsule(
                             tint = RAIL_HEART_COLOR,
                             size = 10.dp
                         )
+                        val fCad = rideState.lastFinishAvgCadenceRpm?.let { "${it.roundToInt()} rpm" } ?: "— rpm"
                         Text(
-                            text = "$fHr · VAM $fVam",
+                            text = "$fHr bpm · $fCad",
                             style = tabularStyle(TextStyle(color = CycleStopCockpitColors.ink, fontSize = 10.sp, fontWeight = FontWeight.SemiBold))
                         )
                     }
@@ -813,6 +807,7 @@ fun CollapsibleSectorRail(
     routeSMeters: Double,
     activeSectorAvgPowerW: Double? = null,
     activeSectorAvgHrBpm: Double? = null,
+    activeSectorAvgCadenceRpm: Double? = null,
     completedSectorMetrics: Map<Int, CompletedSectorMetrics> = emptyMap(),
     initialExpanded: Boolean = false,
     modifier: Modifier = Modifier
@@ -933,6 +928,7 @@ fun CollapsibleSectorRail(
                             activeSectorVam = activeSectorVam,
                             activeSectorAvgPowerW = activeSectorAvgPowerW,
                             activeSectorAvgHrBpm = activeSectorAvgHrBpm,
+                            activeSectorAvgCadenceRpm = activeSectorAvgCadenceRpm,
                             saved = completedSectorMetrics[sector.index]
                         )
                     }
@@ -951,6 +947,7 @@ private fun SectorRailItemRow(
     activeSectorVam: Double,
     activeSectorAvgPowerW: Double?,
     activeSectorAvgHrBpm: Double?,
+    activeSectorAvgCadenceRpm: Double?,
     saved: CompletedSectorMetrics?
 ) {
     val accentColor = when {
@@ -1022,24 +1019,25 @@ private fun SectorRailItemRow(
                     text = String.format(Locale.US, "%.0fm · %.1f%%", sector.distanceMeters, sector.avgGradePct),
                     style = tabularStyle(TextStyle(color = CycleStopCockpitColors.muted, fontSize = 10.sp))
                 )
-                if (isActive && (activeSectorTimerS > 0.0 || activeSectorVam > 0.0)) {
-                    val pTxt = activeSectorAvgPowerW?.let { "${it.roundToInt()}W" } ?: "—W"
-                    val hTxt = activeSectorAvgHrBpm?.let { "${it.roundToInt()}" } ?: "—"
+                if (isActive && (activeSectorTimerS > 0.0 || activeSectorAvgPowerW != null)) {
+                    val pTxt = activeSectorAvgPowerW?.let { "${it.roundToInt()} W" } ?: "— W"
+                    val hTxt = activeSectorAvgHrBpm?.let { "${it.roundToInt()} bpm" } ?: "— bpm"
+                    val cTxt = activeSectorAvgCadenceRpm?.let { "${it.roundToInt()} rpm" } ?: "— rpm"
                     RailHeartMetricLine(
                         prefix = "${formatSegmentClock(activeSectorTimerS, decimal = true)} · $pTxt ·",
-                        suffix = "$hTxt · ${activeSectorVam.roundToInt()}m/h",
+                        suffix = "$hTxt · $cTxt",
                         color = CycleStopCockpitColors.cyan,
                         fontSizeSp = 9f,
                         iconSizeDp = 9.dp
                     )
                 } else if (isCompleted && saved != null) {
                     val tTxt = saved.timerSeconds?.let { formatSegmentClock(it, decimal = true) } ?: "—"
-                    val pTxt = saved.avgPowerW?.let { "${it}W" } ?: "—W"
-                    val hTxt = saved.avgHrBpm?.let { "$it" } ?: "—"
-                    val vTxt = saved.vamMPerH?.let { "${it.roundToInt()}m/h" } ?: "—"
+                    val pTxt = saved.avgPowerW?.let { "$it W" } ?: "— W"
+                    val hTxt = saved.avgHrBpm?.let { "$it bpm" } ?: "— bpm"
+                    val cTxt = saved.avgCadenceRpm?.let { "$it rpm" } ?: "— rpm"
                     RailHeartMetricLine(
                         prefix = "$tTxt · $pTxt ·",
-                        suffix = "$hTxt · $vTxt",
+                        suffix = "$hTxt · $cTxt",
                         color = CycleStopCockpitColors.green,
                         fontSizeSp = 9f,
                         iconSizeDp = 9.dp

@@ -736,6 +736,22 @@ impl CycleKitCoreEngine {
         })
     }
 
+    pub fn activity_is_ending(&self) -> bool {
+        self.activity
+            .as_ref()
+            .is_some_and(|a| matches!(a.state, ActivityState::Ending))
+    }
+
+    /// Read-only BLE heart-rate sensors may be scanned, hot-connected, or hot-swapped
+    /// during an active ride (WaitingForMotion / Running / Paused) without disturbing
+    /// FTMS resistance control, 3D rendering, or squad room membership.
+    pub fn activity_blocks_sensor_change(&self, kind: DeviceKind) -> bool {
+        match kind {
+            DeviceKind::HeartRate => self.activity_is_ending(),
+            _ => self.activity_blocks_device_changes(),
+        }
+    }
+
     fn push_state_snapshot(&mut self, time: EngineTime) {
         self.last_time = time;
         self.sequence += 1;
@@ -1079,7 +1095,12 @@ impl CycleKitCoreEngine {
                     .or_else(|| params.get("timeoutSeconds"))
                     .and_then(Value::as_f64)
                     .unwrap_or(self.config.device_scan_window_seconds);
-                self.start_scan(timeout, time)
+                let sensor_kind = params
+                    .get("kind")
+                    .and_then(Value::as_str)
+                    .map(parse_device_kind)
+                    .transpose()?;
+                self.start_scan_for_kind(timeout, sensor_kind, time)
             }
             "devices.discover" => self.discover_devices(time),
             "devices.connect" => {
@@ -1304,12 +1325,30 @@ impl CycleKitCoreEngine {
         timeout_seconds: f64,
         time: EngineTime,
     ) -> Result<Value, CycleKitCoreError> {
-        if self.activity_blocks_device_changes() {
+        self.start_scan_for_kind(timeout_seconds, None, time)
+    }
+
+    pub fn start_scan_for_kind(
+        &mut self,
+        timeout_seconds: f64,
+        sensor_kind: Option<DeviceKind>,
+        time: EngineTime,
+    ) -> Result<Value, CycleKitCoreError> {
+        let blocked = match sensor_kind {
+            Some(kind) => self.activity_blocks_sensor_change(kind),
+            None => self.activity_blocks_device_changes(),
+        };
+        if blocked {
             return Err(CycleKitCoreError::InvalidState {
                 message: "device changes are unavailable during an active workout".to_string(),
             });
         }
-        let clamped = timeout_seconds.clamp(0.1, self.config.device_scan_window_seconds);
+        let max_window = if sensor_kind == Some(DeviceKind::HeartRate) && self.activity_blocks_device_changes() {
+            self.config.device_scan_window_seconds.min(12.0)
+        } else {
+            self.config.device_scan_window_seconds
+        };
+        let clamped = timeout_seconds.clamp(0.1, max_window);
         self.devices.scan_generation += 1;
         self.devices.scan_status = crate::domain::ScanStatus::Scanning;
         self.devices.scan_started_at = Some(time.mono_s);
@@ -1317,7 +1356,10 @@ impl CycleKitCoreEngine {
 
         #[cfg(feature = "fake-adapter")]
         if let Some(ref mut fake) = self.fake_transport {
-            let (discovered, _) = fake.discover(clamped)?;
+            let (mut discovered, _) = fake.discover(clamped)?;
+            if let Some(kind) = sensor_kind {
+                discovered.retain(|d| d.kind == kind);
+            }
             self.devices.discovered = discovered;
             self.devices.scan_status = crate::domain::ScanStatus::Completed;
             self.drain_fake_events(time);
@@ -1346,7 +1388,7 @@ impl CycleKitCoreEngine {
         device_id: &str,
         time: EngineTime,
     ) -> Result<Value, CycleKitCoreError> {
-        if self.activity_blocks_device_changes() {
+        if self.activity_blocks_sensor_change(kind) {
             return Err(CycleKitCoreError::InvalidState {
                 message: "device changes are unavailable during an active workout".to_string(),
             });
@@ -1362,13 +1404,31 @@ impl CycleKitCoreEngine {
         timeout_seconds: f64,
         time: EngineTime,
     ) -> Result<(u64, Value), CycleKitCoreError> {
+        self.begin_external_scan_for_kind(timeout_seconds, None, time)
+    }
+
+    pub fn begin_external_scan_for_kind(
+        &mut self,
+        timeout_seconds: f64,
+        sensor_kind: Option<DeviceKind>,
+        time: EngineTime,
+    ) -> Result<(u64, Value), CycleKitCoreError> {
         self.last_time = time;
-        if self.activity_blocks_device_changes() {
+        let blocked = match sensor_kind {
+            Some(kind) => self.activity_blocks_sensor_change(kind),
+            None => self.activity_blocks_device_changes(),
+        };
+        if blocked {
             return Err(CycleKitCoreError::InvalidState {
                 message: "device changes are unavailable during an active workout".to_string(),
             });
         }
-        let clamped = timeout_seconds.clamp(0.1, self.config.device_scan_window_seconds);
+        let max_window = if sensor_kind == Some(DeviceKind::HeartRate) && self.activity_blocks_device_changes() {
+            self.config.device_scan_window_seconds.min(12.0)
+        } else {
+            self.config.device_scan_window_seconds
+        };
+        let clamped = timeout_seconds.clamp(0.1, max_window);
         self.devices.scan_generation += 1;
         let generation = self.devices.scan_generation;
         self.devices.scan_status = ScanStatus::Scanning;
@@ -1824,7 +1884,7 @@ impl CycleKitCoreEngine {
         kind: DeviceKind,
         time: EngineTime,
     ) -> Result<Value, CycleKitCoreError> {
-        if self.activity_blocks_device_changes() {
+        if self.activity_blocks_sensor_change(kind) {
             return Err(CycleKitCoreError::InvalidState {
                 message: "device changes are unavailable during an active workout".to_string(),
             });
@@ -5571,6 +5631,82 @@ mod tests {
             if let Ok(out_path) = std::env::var("CYCLEKIT_FIT_STAGE2B_ENGINE_INTEROP_OUT") {
                 std::fs::write(out_path, &fit_bytes).expect("export engine interop FIT");
             }
+        }
+
+        #[test]
+        fn in_ride_hr_scan_and_hot_connect_keep_running_activity_intact() {
+            let tmp = TempDir::new("in_ride_hr_hot_connect");
+            let t0 = time_at(100.0, 1_798_178_400.0, 28800, 100.0);
+            let mut engine = CycleKitCoreEngine::with_options(
+                RuntimeConfig::default(),
+                EngineOptions {
+                    user_data_dir: Some(tmp.path.clone()),
+                    training_state_path: None,
+                    fixture_dir: Some(synthetic_workout_fixture_dir(&tmp.path)),
+                    initial_time: Some(t0),
+                },
+            );
+            engine.attach_fake_transport(FakeTransport::new(FakeAdapterConfig::default()));
+
+            // Start ride with ONLY trainer connected (no HR monitor yet).
+            engine
+                .connect_device(DeviceKind::Trainer, "fake-trainer-1", t0)
+                .expect("connect trainer before ride");
+            let (workout, setup) = CycleKitCoreEngine::load_workout_file(
+                &synthetic_workout_fixture_dir(&tmp.path).join("csp-test-ride-5.json"),
+            )
+            .unwrap();
+            engine
+                .create_activity(workout, Some(setup), "guest", t0)
+                .expect("create workout");
+            engine.start_activity(None, t0, None).expect("start workout");
+            assert_eq!(engine.devices().hr_connection, ConnectionState::Disconnected);
+            assert!(engine.activity_blocks_device_changes());
+
+            // Trainer changes & unfiltered scan remain strictly blocked during active ride.
+            assert!(engine.start_scan(10.0, t0).is_err());
+            assert!(engine.connect_device(DeviceKind::Trainer, "fake-trainer-2", t0).is_err());
+            assert!(engine.disconnect_device(DeviceKind::Trainer, t0).is_err());
+
+            // Read-only HR scan + hot-connect MUST succeed without interrupting activity or trainer control!
+            let t1 = time_at(100.0, 1_798_178_400.0, 28800, 105.0);
+            let scan_res = engine
+                .start_scan_for_kind(15.0, Some(DeviceKind::HeartRate), t1)
+                .expect("in-ride HR scan must succeed");
+            assert_eq!(scan_res["accepted"], true);
+            assert!(
+                scan_res["deadline"].as_f64().unwrap() - scan_res["started_at"].as_f64().unwrap() <= 12.01,
+                "in-ride HR scan window must be capped at 12s"
+            );
+            assert!(
+                engine
+                    .devices()
+                    .discovered
+                    .iter()
+                    .all(|d| d.kind == DeviceKind::HeartRate),
+                "in-ride HR scan must only surface heart_rate devices"
+            );
+
+            let hr_res = engine
+                .connect_device(DeviceKind::HeartRate, "fake-hr-1", t1)
+                .expect("in-ride HR hot-connect must succeed");
+            assert_eq!(hr_res["success"], true);
+            assert_eq!(engine.devices().hr_connection, ConnectionState::Connected);
+            assert_eq!(engine.devices().trainer_connection, ConnectionState::Connected);
+            assert!(
+                matches!(
+                    engine.activity().map(|a| a.state),
+                    Some(ActivityState::WaitingForMotion | ActivityState::Running)
+                ),
+                "active ride must remain intact after HR hot-connect"
+            );
+
+            // HR hot-disconnect/swap during ride is also allowed without touching trainer.
+            engine
+                .disconnect_device(DeviceKind::HeartRate, t1)
+                .expect("in-ride HR disconnect for hot-swap must succeed");
+            assert_eq!(engine.devices().hr_connection, ConnectionState::Disconnected);
+            assert_eq!(engine.devices().trainer_connection, ConnectionState::Connected);
         }
     }
 }

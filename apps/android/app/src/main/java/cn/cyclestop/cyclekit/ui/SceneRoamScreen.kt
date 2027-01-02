@@ -1,5 +1,6 @@
 package cn.cyclestop.cyclekit.ui
 
+import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -32,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,10 +44,16 @@ import cn.cyclestop.cyclekit.catalog.CatalogRoute
 import cn.cyclestop.cyclekit.catalog.SceneGroup
 import cn.cyclestop.cyclekit.packs.RiderPackRuntimeBinding
 import cn.cyclestop.cyclekit.ride.RideUiSnapshot
+import cn.cyclestop.cyclekit.ui.components.CycleKit3dLoadingCover
 import cn.cyclestop.cyclekit.ui.components.SceneAtmospherePicker
 import cn.cyclestop.cyclekit.ui.components.SceneAtmospherePickerVariant
+import cn.cyclestop.cyclekit.ui.components.SceneVisualRegistry
 import cn.cyclestop.cyclekit.ui.components.WorkbenchIcon
 import cn.cyclestop.cyclekit.ui.components.WorkbenchIcons
+import cn.cyclestop.cyclekit.viewport.CycleKit3dCacheWarmth
+import cn.cyclestop.cyclekit.viewport.CycleKit3dLoadingFoundation
+import cn.cyclestop.cyclekit.viewport.CycleKit3dLoadingHistoryStore
+import cn.cyclestop.cyclekit.viewport.CycleKit3dLoadingStatus
 import cn.cyclestop.cyclekit.ui.theme.BaseGraphicsPreset
 import cn.cyclestop.cyclekit.ui.theme.CycleStopCockpitColors
 import cn.cyclestop.cyclekit.ui.theme.CycleStopRadii
@@ -220,6 +229,8 @@ fun SceneRoamScreen(
         )
     }
     var viewportReady by remember(config.worldId) { mutableStateOf(false) }
+    var loadingStatus by remember(config.worldId) { mutableStateOf<CycleKit3dLoadingStatus?>(null) }
+    var loadingStartedAtMs by remember(config.worldId) { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     var statusNotice by remember(config.worldId) { mutableStateOf<String?>(null) }
     var switchingBanner by remember { mutableStateOf<String?>(null) }
 
@@ -289,6 +300,11 @@ fun SceneRoamScreen(
             useAuthoritativeRouteS = true,
             onStatusChanged = { msg -> statusNotice = msg },
             onViewportReady = { viewportReady = true },
+            onLoadingStatusChanged = { loadingStatus = it },
+            onRebuilding = {
+                viewportReady = false
+                loadingStartedAtMs = SystemClock.elapsedRealtime()
+            },
             riderAppearance = riderAppearance,
             activeRiderPack = activeRiderPack,
             graphics = graphics,
@@ -301,6 +317,65 @@ fun SceneRoamScreen(
             sceneWeatherId = activeAtmosphereId,
             modifier = Modifier.fillMaxSize(),
         )
+
+        if (!viewportReady) {
+            val context = LocalContext.current
+            val loadExpectation = remember(config.worldId, resolvedPlan, deviceMaxPixels) {
+                val qualityKey = graphics.preset.storageValue
+                val history = CycleKit3dLoadingHistoryStore.read(context)
+                val warmKey = CycleKit3dLoadingFoundation.buildShaderWarmKey(
+                    appBuild = cn.cyclestop.cyclekit.BuildConfig.VERSION_CODE.toString(),
+                    osVersion = "android_${android.os.Build.VERSION.SDK_INT}",
+                    gpuTier = resolvedPlan.requestedEngine.normalized,
+                    worldId = config.worldId,
+                    qualityKey = qualityKey,
+                )
+                val warmth = if (history.warmKeys.contains(warmKey)) {
+                    CycleKit3dCacheWarmth.WARM
+                } else {
+                    CycleKit3dCacheWarmth.COLD
+                }
+                val hasHeavyVisuals = resolvedPlan.basePreset == BaseGraphicsPreset.HIGH &&
+                    resolvedPlan.maxPixels > GraphicsSettingsResolver.MOBILE_POWER_SAVER_MAX_PIXELS
+                CycleKit3dLoadingFoundation.predictExpectation(
+                    sceneComplexity = CycleKit3dLoadingFoundation.inferSceneComplexity(
+                        totalTrackMeters = config.route.totalTrackMeters,
+                        hasHeavyVisuals = hasHeavyVisuals,
+                    ),
+                    cacheWarmth = warmth,
+                    isLowRamDevice = deviceMaxPixels <= GraphicsSettingsResolver.MOBILE_POWER_SAVER_MAX_PIXELS,
+                    isMobile = true,
+                    hasHeavyVisuals = hasHeavyVisuals,
+                    effectiveEngine = resolvedPlan.requestedEngine.normalized,
+                    emaStartupMs = history.emaBySceneKey[
+                        CycleKit3dLoadingFoundation.buildSceneQualityKey(config.worldId, qualityKey)
+                    ],
+                )
+            }
+            val sceneArtPath = remember(config.group) {
+                SceneVisualRegistry.resolvePackAwareSceneArtPath(config.group)
+            }
+            CycleKit3dLoadingCover(
+                sceneArtAssetPath = sceneArtPath,
+                isLocalArtFile = config.group.previewIsLocalFile,
+                sceneTitle = config.route.title,
+                routeBriefLine = String.format(
+                    Locale.US,
+                    "%.1f km · 爬升 %.0f m · 均坡 %.1f%%",
+                    config.route.distanceMeters / 1000.0,
+                    config.route.elevationGainMeters,
+                    config.route.avgGradePct,
+                ),
+                loadingStatus = loadingStatus,
+                loadExpectation = loadExpectation,
+                loadingStartedAtMs = loadingStartedAtMs,
+                escapeLabel = "返回赛段详情",
+                onEscapeAction = onExit,
+                isOfficialPackMode = !cn.cyclestop.cyclekit.BuildConfig.IS_DEMO_PACK_MODE,
+                isOutdoorMode = true,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
 
         // Top 0-blur minimal charcoal bar
         Row(

@@ -52,6 +52,20 @@ public struct DomainPackRegistry: Sendable, Equatable {
                 return shortClimb
             }
         }
+        if domain == .skin {
+            if let defaultOfficialSkin = candidates.first(where: {
+                $0.source == .official && $0.packId == "official.skin.daylight-studio"
+            }) {
+                return defaultOfficialSkin
+            }
+        }
+        if domain == .hud {
+            if let defaultOfficialHud = candidates.first(where: {
+                $0.source == .official && $0.packId == "official.hud.sport-precision"
+            }) {
+                return defaultOfficialHud
+            }
+        }
         if let demo = candidates.first(where: { $0.source == .demo }) {
             return demo
         }
@@ -59,6 +73,27 @@ public struct DomainPackRegistry: Sendable, Equatable {
             return official
         }
         return candidates.first
+    }
+
+    /// Selects default skin pack matching requested light/dark polarity (zero hardcoded dark IDs).
+    public func defaultSkinPack(forDarkMode isDark: Bool) -> ValidatedOpenPack? {
+        guard domain == .skin else { return defaultFallbackPack }
+        let target: SkinPackPolarity = isDark ? .dark : .light
+        if let fb = defaultFallbackPack, SkinPackPolarity.infer(for: fb) == target {
+            return fb
+        }
+        if let exactOfficial = packs.first(where: {
+            $0.source == .official && SkinPackPolarity.infer(for: $0) == target
+        }) {
+            return exactOfficial
+        }
+        if let exactAny = packs.first(where: { SkinPackPolarity.infer(for: $0) == target }) {
+            return exactAny
+        }
+        if let dual = packs.first(where: { SkinPackPolarity.infer(for: $0) == .dual }) {
+            return dual
+        }
+        return defaultFallbackPack
     }
 
     public mutating func resolvePersistedSelection(_ persisted: OpenPackSelectionKey?) {
@@ -234,6 +269,8 @@ public struct OpenPackRegistryManager: Sendable, Equatable {
     public private(set) var riderRegistry: RiderRegistry
     public private(set) var themeRegistry: ThemeRegistry
     public private(set) var hudRegistry: HudRegistry
+    public private(set) var lightSkinKey: OpenPackSelectionKey?
+    public private(set) var darkSkinKey: OpenPackSelectionKey?
     public private(set) var diagnostics: [OpenPackDiagnostic]
     public private(set) var isSelectionFrozenForRide: Bool
     public private(set) var thirdPartyNoticesText: String?
@@ -244,6 +281,8 @@ public struct OpenPackRegistryManager: Sendable, Equatable {
         localPacks: [ValidatedOpenPack] = [],
         initialDiagnostics: [OpenPackDiagnostic] = [],
         persistedSelections: [OpenPackType: OpenPackSelectionKey] = [:],
+        persistedLightSkin: OpenPackSelectionKey? = nil,
+        persistedDarkSkin: OpenPackSelectionKey? = nil,
         thirdPartyNoticesText: String? = nil
     ) {
         self.buildMode = buildMode
@@ -298,10 +337,12 @@ public struct OpenPackRegistryManager: Sendable, Equatable {
         }
 
         let autoSelect = (buildMode == .demo)
+        let hasOfficialSkins = (byDomain[.skin] ?? []).contains(where: { $0.source == .official })
+        let hasOfficialHuds = (byDomain[.hud] ?? []).contains(where: { $0.source == .official })
         var sReg = SceneRegistry(domain: .scene, packs: byDomain[.scene] ?? [], autoSelectDefault: autoSelect)
         var rReg = RiderRegistry(domain: .rider, packs: byDomain[.rider] ?? [], autoSelectDefault: autoSelect)
-        var tReg = ThemeRegistry(domain: .skin, packs: byDomain[.skin] ?? [], autoSelectDefault: autoSelect)
-        var hReg = HudRegistry(domain: .hud, packs: byDomain[.hud] ?? [], autoSelectDefault: autoSelect)
+        var tReg = ThemeRegistry(domain: .skin, packs: byDomain[.skin] ?? [], autoSelectDefault: autoSelect || hasOfficialSkins)
+        var hReg = HudRegistry(domain: .hud, packs: byDomain[.hud] ?? [], autoSelectDefault: autoSelect || hasOfficialHuds)
 
         sReg.resolvePersistedSelection(persistedSelections[.scene])
         rReg.resolvePersistedSelection(persistedSelections[.rider])
@@ -322,6 +363,74 @@ public struct OpenPackRegistryManager: Sendable, Equatable {
         self.themeRegistry = tReg
         self.hudRegistry = hReg
         self.diagnostics = mergedDiagnostics
+
+        // Dual-slot skin binding resolution (with backward-compat for legacy single `persistedSelections[.skin]`)
+        let legacySkin = tReg.selectedKey.flatMap { key in tReg.packs.first(where: { $0.selectionKey == key }) }
+        let legacyPol = legacySkin.map(SkinPackPolarity.infer(for:))
+        let resolvedLight: ValidatedOpenPack? = {
+            if let k = persistedLightSkin, let exact = tReg.packs.first(where: { $0.selectionKey == k }) {
+                return exact
+            }
+            if let legacy = legacySkin, legacyPol == .light || legacyPol == .dual {
+                return legacy
+            }
+            return tReg.autoSelectDefault ? tReg.defaultSkinPack(forDarkMode: false) : nil
+        }()
+        let resolvedDark: ValidatedOpenPack? = {
+            if let k = persistedDarkSkin, let exact = tReg.packs.first(where: { $0.selectionKey == k }) {
+                return exact
+            }
+            if let legacy = legacySkin, legacyPol == .dark || legacyPol == .dual {
+                return legacy
+            }
+            return tReg.autoSelectDefault ? tReg.defaultSkinPack(forDarkMode: true) : nil
+        }()
+        self.lightSkinKey = resolvedLight?.selectionKey
+        self.darkSkinKey = resolvedDark?.selectionKey
+    }
+
+    public func boundSkinPack(forDarkMode isDark: Bool) -> ValidatedOpenPack? {
+        let key = isDark ? darkSkinKey : lightSkinKey
+        if let key, let exact = themeRegistry.packs.first(where: { $0.selectionKey == key }) {
+            return exact
+        }
+        return themeRegistry.autoSelectDefault ? themeRegistry.defaultSkinPack(forDarkMode: isDark) : nil
+    }
+
+    @discardableResult
+    public mutating func selectSkinForSlot(isDarkSlot: Bool, key: OpenPackSelectionKey) -> OpenPackDiagnostic? {
+        if isSelectionFrozenForRide {
+            let diag = OpenPackDiagnostic(
+                domain: .skin,
+                source: key.source,
+                packRef: key.id,
+                code: "SELECTION_FROZEN_DURING_RIDE",
+                messageZh: "骑行进行中已冻结资产包切换，结束骑行后可更换皮肤",
+                severity: .warning
+            )
+            diagnostics.append(diag)
+            return diag
+        }
+        guard key.type == .skin,
+              themeRegistry.packs.contains(where: { $0.selectionKey == key }) else {
+            let diag = OpenPackDiagnostic(
+                domain: .skin,
+                source: key.source,
+                packRef: key.id,
+                code: "SELECTION_NOT_FOUND",
+                messageZh: "所选皮肤包未通过校验或不存在：\(key.id)",
+                severity: .error
+            )
+            diagnostics.append(diag)
+            return diag
+        }
+        if isDarkSlot {
+            darkSkinKey = key
+        } else {
+            lightSkinKey = key
+        }
+        _ = themeRegistry.select(key: key)
+        return nil
     }
 
     public func registry(for domain: OpenPackType) -> DomainPackRegistry {
@@ -391,7 +500,16 @@ public struct OpenPackRegistryManager: Sendable, Equatable {
         switch domain {
         case .scene: sceneRegistry.clearSelection()
         case .rider: riderRegistry.clearSelection()
-        case .skin: themeRegistry.clearSelection()
+        case .skin:
+            themeRegistry.clearSelection()
+            let hasOfficialSkins = themeRegistry.packs.contains { $0.source == .official }
+            if hasOfficialSkins {
+                lightSkinKey = themeRegistry.defaultSkinPack(forDarkMode: false)?.selectionKey
+                darkSkinKey = themeRegistry.defaultSkinPack(forDarkMode: true)?.selectionKey
+            } else {
+                lightSkinKey = nil
+                darkSkinKey = nil
+            }
         case .hud: hudRegistry.clearSelection()
         }
         return nil
@@ -399,7 +517,9 @@ public struct OpenPackRegistryManager: Sendable, Equatable {
 
     @discardableResult
     public mutating func selectPack(_ key: OpenPackSelectionKey) -> OpenPackDiagnostic? {
-        if isSelectionFrozenForRide {
+        // Build 904: allow live in-ride 6-HUD hot-switching without restarting 3D or interrupting BLE control;
+        // scene / rider / skin remain strictly frozen during an active ride.
+        if isSelectionFrozenForRide && key.type != .hud {
             let diag = OpenPackDiagnostic(
                 domain: key.type,
                 source: key.source,
@@ -434,7 +554,19 @@ public struct OpenPackRegistryManager: Sendable, Equatable {
         switch key.type {
         case .scene: ok = sceneRegistry.select(key: key)
         case .rider: ok = riderRegistry.select(key: key)
-        case .skin: ok = themeRegistry.select(key: key)
+        case .skin:
+            ok = themeRegistry.select(key: key)
+            if ok, let pack = themeRegistry.packs.first(where: { $0.selectionKey == key }) {
+                switch SkinPackPolarity.infer(for: pack) {
+                case .light:
+                    lightSkinKey = key
+                case .dark:
+                    darkSkinKey = key
+                case .dual:
+                    lightSkinKey = key
+                    darkSkinKey = key
+                }
+            }
         case .hud: ok = hudRegistry.select(key: key)
         }
         if !ok {

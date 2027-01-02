@@ -42,6 +42,13 @@ TYPE_CAPABILITIES_WHITELIST: Dict[str, FrozenSet[str]] = {
     "hud": frozenset({"hud.read.v1"}),
 }
 
+TYPE_CAPABILITIES_WHITELIST_V2: Dict[str, FrozenSet[str]] = {
+    "scene": frozenset({"scene.render.v1", "scene.route.v1"}),
+    "rider": frozenset({"rider.render.v1", "rider.avatar.v1"}),
+    "skin": frozenset({"skin.tokens.v1", "skin.artwork.v2"}),
+    "hud": frozenset({"hud.read.v1", "hud.primitives.v2"}),
+}
+
 ALLOWED_EXTENSIONS_BY_MEDIA_TYPE: Dict[str, FrozenSet[str]] = {
     "application/json": frozenset({".json"}),
     "image/png": frozenset({".png"}),
@@ -168,6 +175,12 @@ SKIN_MIN_ANDROID_TARGET_DP = 48.0
 SKIN_MIN_PAUSE_END_SPACING_DP = 12.0
 SKIN_MIN_TEXT_CONTRAST = 4.5
 SKIN_MIN_NONTEXT_CONTRAST = 3.0
+SKIN_V2_HERO_ARTWORK_MAX_EDGE_PX = 2048
+SKIN_V2_HERO_ARTWORK_MAX_BYTES = int(1.5 * MIB)
+SKIN_V2_HERO_MEDIA_TYPES: FrozenSet[str] = frozenset({"image/webp", "image/jpeg"})
+SKIN_V2_WITH_ARTWORK_SIZE_LIMITS: Tuple[int, int] = (2 * MIB, 3 * MIB)
+SKIN_V2_SCRIM_MIN_STOPS = 2
+SKIN_V2_SCRIM_MAX_STOPS = 6
 
 SKIN_PROTECTED_PREFIXES: Tuple[str, ...] = (
     "emergency",
@@ -209,6 +222,41 @@ HUD_ALLOWED_TELEMETRY_FIELDS: FrozenSet[str] = frozenset(
     }
 )
 HUD_REQUIRED_TELEMETRY_FIELD = "elapsedSec"
+
+# HUD v0.2 closed primitive whitelists & constraints
+HUD_V1_WIDGET_KINDS: FrozenSet[str] = frozenset({"number", "ring", "bar", "label"})
+HUD_V2_WIDGET_KINDS: FrozenSet[str] = frozenset(
+    {
+        "display-number",
+        "arc-gauge",
+        "diagonal-bar",
+        "inclinometer",
+        "sparkline",
+    }
+)
+HUD_V2_FALLBACK_KINDS: Dict[str, FrozenSet[str]] = {
+    "display-number": frozenset({"number"}),
+    "arc-gauge": frozenset({"ring"}),
+    "diagonal-bar": frozenset({"bar"}),
+    "inclinometer": frozenset({"number"}),
+    "sparkline": frozenset({"bar", "number"}),
+}
+HUD_V2_ALLOWED_BINDS: Dict[str, FrozenSet[str]] = {
+    "display-number": HUD_ALLOWED_TELEMETRY_FIELDS,
+    "arc-gauge": frozenset({"powerW", "cadenceRpm", "speedKmh"}),
+    "diagonal-bar": frozenset({"speedKmh", "powerW", "cadenceRpm", "progress01"}),
+    "inclinometer": frozenset({"gradePct"}),
+    "sparkline": frozenset({"heartRateBpm", "powerW", "speedKmh"}),
+}
+HUD_V2_ARC_SWEEP_DEGREES: FrozenSet[int] = frozenset({180, 224, 243, 270})
+HUD_V2_ARC_MAX_TICKS = 91
+HUD_V2_DIAGONAL_SKEW_RANGE: Tuple[float, float] = (-24.0, 0.0)
+HUD_V2_DIAGONAL_SEGMENTS_RANGE: Tuple[int, int] = (8, 32)
+HUD_V2_SPARKLINE_SAMPLES_RANGE: Tuple[int, int] = (8, 32)
+HUD_V2_SPARKLINE_WINDOW_RANGE: Tuple[float, float] = (30.0, 120.0)
+HUD_V2_SPARKLINE_STROKE_RANGE: Tuple[float, float] = (1.5, 3.0)
+HUD_V2_SPARKLINE_FILL_ALPHA_RANGE: Tuple[float, float] = (0.0, 0.35)
+HUD_V2_DISPLAY_KEYLINE_RANGE: Tuple[float, float] = (0.0, 3.0)
 
 # Four-platform real-device benchmark gates
 REQUIRED_OFFICIAL_PLATFORMS: Tuple[str, ...] = ("macos", "windows", "ipados", "android")

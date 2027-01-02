@@ -223,7 +223,7 @@ struct RiderPackSelectorSection: View {
         if !packs.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text("车手资产包（RiderRegistry）")
+                    Text("车手形象包")
                         .csFont(.ui(12.5, weight: .bold))
                         .foregroundStyle(palette.ink2)
                     Spacer()
@@ -322,15 +322,20 @@ struct RiderPackSelectorSection: View {
 struct SkinPackSelectorSection: View {
     @ObservedObject var openPackStore: OpenPackStore
     let isDarkTheme: Bool
+    var themeMode: AppThemeMode = .system
+    var onSetThemeMode: ((AppThemeMode) -> Void)? = nil
 
     @Environment(\.cycleStopPalette) private var palette
 
     var body: some View {
         let packs = openPackStore.themeRegistry.packs
         if !packs.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
+            let lightPacks = packs.filter { SkinPackPolarity.infer(for: $0).supportsLight }
+            let darkPacks = packs.filter { SkinPackPolarity.infer(for: $0).supportsDark }
+
+            VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text("界面皮肤与主题包（ThemeRegistry · 系统字体）")
+                    Text("全应用皮肤双槽绑定（亮 / 暗分别绑定一套）")
                         .csFont(.ui(12.5, weight: .bold))
                         .foregroundStyle(palette.ink2)
                     Spacer()
@@ -339,99 +344,105 @@ struct SkinPackSelectorSection: View {
                     }
                 }
 
-                if openPackStore.buildMode == .official {
-                    let isOfficialDefault = openPackStore.activeSkinPack == nil
+                if !lightPacks.isEmpty {
+                    skinSlotGroup(
+                        title: "亮色模式绑定皮肤",
+                        isDarkSlot: false,
+                        isSlotActive: !isDarkTheme,
+                        packs: lightPacks,
+                        selectedKey: openPackStore.boundLightSkinPack?.selectionKey
+                    )
+                }
+
+                if !darkPacks.isEmpty {
+                    skinSlotGroup(
+                        title: "暗色模式绑定皮肤",
+                        isDarkSlot: true,
+                        isSlotActive: isDarkTheme,
+                        packs: darkPacks,
+                        selectedKey: openPackStore.boundDarkSkinPack?.selectionKey
+                    )
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func skinSlotGroup(
+        title: String,
+        isDarkSlot: Bool,
+        isSlotActive: Bool,
+        packs: [ValidatedOpenPack],
+        selectedKey: OpenPackSelectionKey?
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text(title)
+                    .csFont(.ui(12, weight: .bold))
+                    .foregroundStyle(palette.ink)
+                CSBadge(
+                    text: isSlotActive ? "当前生效槽位" : "备用槽位",
+                    tone: isSlotActive ? .ok : .neutral,
+                    fontSize: 10
+                )
+                Spacer()
+            }
+
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 10)], spacing: 10) {
+                ForEach(packs) { pack in
+                    let selected = selectedKey == pack.selectionKey
+                    let tokens = pack.skinEntry?.tokens(forDarkMode: isDarkSlot) ?? [:]
+                    let swatchColors: [Color] = [
+                        "window.background", "surface.primary", "accent.primary", "text.primary"
+                    ].compactMap { tokens[$0].flatMap(PackRgbaColor.parse).map(Color.init(packRgba:)) }
+
                     Button {
-                        openPackStore.clearSelection(for: .skin)
+                        _ = openPackStore.selectSkinForSlot(isDarkSlot: isDarkSlot, key: pack.selectionKey)
+                        // In manual mode, tapping a skin of the opposite polarity switches immediately for WYSIWYG feedback
+                        if let onSetThemeMode, themeMode != .system {
+                            if isDarkSlot && themeMode == .light {
+                                onSetThemeMode(.dark)
+                            } else if !isDarkSlot && themeMode == .dark {
+                                onSetThemeMode(.light)
+                            }
+                        }
                     } label: {
-                        HStack(spacing: 8) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("官方默认主题与字体")
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 8) {
+                                HStack(spacing: 3) {
+                                    ForEach(Array(swatchColors.enumerated()), id: \.offset) { _, col in
+                                        RoundedRectangle(cornerRadius: 4)
+                                            .fill(col)
+                                            .frame(width: 16, height: 16)
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 4)
+                                                    .stroke(palette.borderStrong, lineWidth: 0.8)
+                                            )
+                                    }
+                                }
+                                Text(pack.displayName)
                                     .csFont(.ui(13.5, weight: .bold))
                                     .foregroundStyle(palette.ink)
-                                Text("保留官方配色体系与 Inter / 思源宋体排版，不被示范皮肤覆盖")
-                                    .csFont(.ui(11, weight: .medium))
-                                    .foregroundStyle(palette.ink2)
+                                    .lineLimit(1)
+                                Spacer()
+                                if selected {
+                                    CSBadge(text: isSlotActive ? "已启用" : "已绑定", tone: isSlotActive ? .ok : .info, fontSize: 10)
+                                }
                             }
-                            Spacer()
-                            if isOfficialDefault {
-                                CSBadge(text: "当前默认", tone: .ok, fontSize: 10)
-                            }
+
+                            OpenPackCardAttributionRow(attribution: pack.attribution)
                         }
                         .padding(11)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(isOfficialDefault ? palette.redSoft : palette.bg)
+                        .background(selected ? palette.redSoft : palette.bg)
                         .clipShape(RoundedRectangle(cornerRadius: CycleStopRadii.md))
                         .overlay(
                             RoundedRectangle(cornerRadius: CycleStopRadii.md)
-                                .stroke(isOfficialDefault ? palette.redBorder : palette.border, lineWidth: isOfficialDefault ? 1.5 : 1)
+                                .stroke(selected ? palette.redBorder : palette.border, lineWidth: selected ? 1.5 : 1)
                         )
                     }
                     .buttonStyle(CSPressableButtonStyle(pressedScale: 0.99))
                     .disabled(openPackStore.isSelectionFrozenForRide)
-                }
-
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 10)], spacing: 10) {
-                    ForEach(packs) { pack in
-                        let selected = openPackStore.activeSkinPack?.selectionKey == pack.selectionKey
-                        let tokens = pack.skinEntry?.tokens(forDarkMode: isDarkTheme) ?? [:]
-                        let swatchColors: [Color] = [
-                            "window.background", "surface.primary", "accent.primary", "text.primary"
-                        ].compactMap { tokens[$0].flatMap(PackRgbaColor.parse).map(Color.init(packRgba:)) }
-
-                        Button {
-                            openPackStore.selectPack(pack.selectionKey)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack(spacing: 8) {
-                                    HStack(spacing: 3) {
-                                        ForEach(Array(swatchColors.enumerated()), id: \.offset) { _, col in
-                                            RoundedRectangle(cornerRadius: 4)
-                                                .fill(col)
-                                                .frame(width: 16, height: 16)
-                                                .overlay(
-                                                    RoundedRectangle(cornerRadius: 4)
-                                                        .stroke(palette.borderStrong, lineWidth: 0.8)
-                                                )
-                                        }
-                                    }
-                                    Text(pack.displayName)
-                                        .csFont(.ui(13.5, weight: .bold))
-                                        .foregroundStyle(palette.ink)
-                                        .lineLimit(1)
-                                    Spacer()
-                                    if selected {
-                                        CSBadge(text: "已启用", tone: .ok, fontSize: 10)
-                                    }
-                                }
-
-                                OpenPackCardAttributionRow(attribution: pack.attribution)
-
-                                if let skin = pack.skinEntry {
-                                    Text("字体角色：\(skin.typography.systemFontRole) · iPad 热区 ≥\(Int(skin.touchTargets.ipadosMinPt))pt · 暂停/结束间距 ≥\(Int(skin.touchTargets.pauseEndSpacingDp))dp")
-                                        .csFont(.metric(10.5, weight: .medium))
-                                        .foregroundStyle(palette.ink3)
-                                        .lineLimit(1)
-                                }
-                                if let note = pack.manifest.contributionNote, !note.isEmpty {
-                                    Text(note)
-                                        .csFont(.ui(11, weight: .medium))
-                                        .foregroundStyle(palette.ink2)
-                                        .lineLimit(2)
-                                }
-                            }
-                            .padding(11)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(selected ? palette.redSoft : palette.bg)
-                            .clipShape(RoundedRectangle(cornerRadius: CycleStopRadii.md))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: CycleStopRadii.md)
-                                    .stroke(selected ? palette.redBorder : palette.border, lineWidth: selected ? 1.5 : 1)
-                            )
-                        }
-                        .buttonStyle(CSPressableButtonStyle(pressedScale: 0.99))
-                        .disabled(openPackStore.isSelectionFrozenForRide)
-                    }
                 }
             }
         }
@@ -448,7 +459,7 @@ struct HudPackSelectorSection: View {
         if !packs.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text("座舱 HUD 仪表包（HudRegistry · 只读零模糊）")
+                    Text("座舱 HUD 仪表")
                         .csFont(.ui(12.5, weight: .bold))
                         .foregroundStyle(palette.ink2)
                     Spacer()
@@ -499,9 +510,6 @@ struct HudPackSelectorSection: View {
                                 Text(pack.displayName)
                                     .csFont(.ui(13.5, weight: .bold))
                                     .foregroundStyle(palette.ink)
-                                if let hud = pack.hudEntry {
-                                    CSBadge(text: "≤\(Int(hud.performance.refreshHz))Hz · 零模糊", tone: .info, fontSize: 10)
-                                }
                                 Spacer()
                                 if selected {
                                     CSBadge(text: "已启用", tone: .ok, fontSize: 10)
@@ -512,15 +520,9 @@ struct HudPackSelectorSection: View {
 
                             if let hud = pack.hudEntry {
                                 HudPackMiniPreviewView(pack: pack, hud: hud)
-                                Text("图元 \(hud.widgets.count)/16 · 安全顶层宿主锁定不可覆盖 · 协同 \(hud.viewportCoordination.settingsDrawerMode) 抽屉与 FPS 胶囊")
-                                    .csFont(.metric(10.5, weight: .medium))
+                                Text("骑行中支持一键实时切换，仪表清晰护眼且不遮挡安全控制栏")
+                                    .csFont(.ui(10.5, weight: .medium))
                                     .foregroundStyle(palette.ink3)
-                            }
-                            if let note = pack.manifest.contributionNote, !note.isEmpty {
-                                Text(note)
-                                    .csFont(.ui(11, weight: .medium))
-                                    .foregroundStyle(palette.ink2)
-                                    .lineLimit(2)
                             }
                         }
                         .padding(11)
@@ -640,7 +642,7 @@ struct OpenPackManagerSheet: View {
     private var sceneSelectionSection: some View {
         let packs = openPackStore.sceneRegistry.packs
         return VStack(alignment: .leading, spacing: 8) {
-            Text("场景资产包（SceneRegistry）")
+            Text("场景资源包")
                 .csFont(.ui(12.5, weight: .bold))
                 .foregroundStyle(palette.ink2)
             ForEach(packs) { pack in

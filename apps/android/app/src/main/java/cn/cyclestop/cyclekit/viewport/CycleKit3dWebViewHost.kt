@@ -169,6 +169,10 @@ private class CycleKit3dPortBridge {
         }
     )
 
+    fun setViewportReady(ready: Boolean) {
+        messageBridge.setViewportReady(ready)
+    }
+
     fun offerPose(frame: CycleKit3dPoseFrame) {
         if (messageBridge.isAttached) messageBridge.offerPose(frame)
     }
@@ -178,6 +182,7 @@ private class CycleKit3dPortBridge {
         onInbound: (CycleKit3dInboundMessage) -> Unit
     ) {
         detach()
+        messageBridge.setViewportReady(false)
         attachedWebView = webView
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.CREATE_WEB_MESSAGE_CHANNEL) ||
             !WebViewFeature.isFeatureSupported(WebViewFeature.POST_WEB_MESSAGE)
@@ -300,6 +305,8 @@ fun CycleKit3dViewportSurface(
     riderAppearance: RiderAppearanceState? = null,
     activeRiderPack: RiderPackRuntimeBinding? = null,
     onViewportReady: () -> Unit = {},
+    onLoadingStatusChanged: (CycleKit3dLoadingStatus?) -> Unit = {},
+    onRebuilding: () -> Unit = {},
     graphics: GraphicsPreferences? = null,
     resolvedPlan: ResolvedAndroidGraphicsPlan? = null,
     resolvedAutoPreset: BaseGraphicsPreset = BaseGraphicsPreset.STANDARD,
@@ -344,6 +351,8 @@ fun CycleKit3dViewportSurface(
     val currentOnDowngradeToTier0 by rememberUpdatedState(onDowngradeToTier0)
     val currentOnRetryLight by rememberUpdatedState(onRetryLight)
     val currentOnViewportReady by rememberUpdatedState(onViewportReady)
+    val currentOnLoadingStatusChanged by rememberUpdatedState(onLoadingStatusChanged)
+    val currentOnRebuilding by rememberUpdatedState(onRebuilding)
     val currentSquadSelfSlot by rememberUpdatedState(squadSelfSlot)
     val currentSquadActive by rememberUpdatedState(squadActive)
     val currentSquadPeers by rememberUpdatedState(squadPeers)
@@ -557,11 +566,13 @@ fun CycleKit3dViewportSurface(
                     val t0LoadUrlMs = SystemClock.elapsedRealtime()
                     var firstReadyLogged = false
                     var observedRebuildCount = 0
+                    var lastLoadingStatus: CycleKit3dLoadingStatus? = null
                     val entryUrl = CycleKit3dProtocol.buildEntryUrl(
                         worldId = currentWorldId,
                         tier = currentQualityTier,
                         cameraMode = currentCameraMode,
                         distanceScenery = !currentAuthoritativeRouteS,
+                        riderAppearance = currentRiderAppearance,
                         graphics = currentGraphics,
                         resolvedPlan = currentResolvedPlan,
                         appVersion = BuildConfig.VERSION_NAME,
@@ -645,6 +656,19 @@ fun CycleKit3dViewportSurface(
                                                 currentGatePlan?.let { bridge.postJson(it.toJsonString()) }
                                             }
                                         }
+                                        is CycleKit3dInboundMessage.LoadingStatus -> {
+                                            val merged = msg.status.mergedMonotonically(lastLoadingStatus)
+                                            lastLoadingStatus = merged
+                                            currentOnLoadingStatusChanged(merged)
+                                            currentOnStatusChanged(merged.labelZh)
+                                        }
+                                        is CycleKit3dInboundMessage.Rebuilding -> {
+                                            bridge.setViewportReady(false)
+                                            lastLoadingStatus = null
+                                            currentOnLoadingStatusChanged(null)
+                                            currentOnRebuilding()
+                                            currentOnStatusChanged("正在重建 3D 骑行场景…")
+                                        }
                                         is CycleKit3dInboundMessage.Ready -> {
                                             if (msg.supportsGatesV1) {
                                                 supportsGatesV1 = true
@@ -658,7 +682,7 @@ fun CycleKit3dViewportSurface(
                                             val tReadyMs = SystemClock.elapsedRealtime() - t0LoadUrlMs
                                             Log.i(
                                                 "CycleKit3dPerf",
-                                                "t3_ready +${tReadyMs}ms first=${!firstReadyLogged} world=${msg.worldId} tier=${msg.tier} needsConfigSync=$needsConfigSync rebuildCount=$observedRebuildCount renderer=${msg.renderer} effectiveEngine=${msg.effectiveEngine} fallback=${msg.engineFallbackTriggered} reasons=${msg.restrictionReasons}"
+                                                "t3_ready +${tReadyMs}ms startupMs=${msg.startupMs ?: tReadyMs} first=${!firstReadyLogged} world=${msg.worldId} tier=${msg.tier} needsConfigSync=$needsConfigSync rebuildCount=$observedRebuildCount renderer=${msg.renderer} effectiveEngine=${msg.effectiveEngine} fallback=${msg.engineFallbackTriggered} reasons=${msg.restrictionReasons} stages=${msg.stageTimingsMs}"
                                             )
                                             if (!firstReadyLogged) {
                                                 firstReadyLogged = true
@@ -666,6 +690,7 @@ fun CycleKit3dViewportSurface(
                                             // Re-assert unified window Hz + WebView fpsCap on Ready handshake
                                             thermalController.applyTargetFrameRate(activity, null, currentEffectiveFpsCap.toFloat())
                                             if (needsConfigSync) {
+                                                bridge.setViewportReady(false)
                                                 bridge.sendQualityConfig(
                                                     worldId = currentWorldId,
                                                     qualityTier = currentQualityTier,
@@ -682,6 +707,21 @@ fun CycleKit3dViewportSurface(
                                                 )
                                                 return@attachAndInit
                                             }
+                                            bridge.setViewportReady(true)
+                                            val qualityKey = currentGraphics?.preset?.storageValue ?: "tier${msg.tier}"
+                                            val warmKey = CycleKit3dLoadingFoundation.buildShaderWarmKey(
+                                                appBuild = BuildConfig.VERSION_CODE.toString(),
+                                                osVersion = "android_${android.os.Build.VERSION.SDK_INT}",
+                                                gpuTier = msg.effectiveEngine ?: msg.renderer,
+                                                worldId = msg.worldId,
+                                                qualityKey = qualityKey,
+                                            )
+                                            CycleKit3dLoadingHistoryStore.record(
+                                                context = ctx,
+                                                warmKey = warmKey,
+                                                sceneQualityKey = CycleKit3dLoadingFoundation.buildSceneQualityKey(msg.worldId, qualityKey),
+                                                startupMs = (msg.startupMs ?: tReadyMs).toInt(),
+                                            )
                                             val updated = lastStats.copy(
                                                 worldId = msg.worldId,
                                                 tier = msg.tier,
@@ -1047,7 +1087,15 @@ fun CycleKit3dViewportScreen(
                                     bridge.attachAndInit(view) { msg ->
                                         when (msg) {
                                             is CycleKit3dInboundMessage.BootReady -> Unit
+                                            is CycleKit3dInboundMessage.LoadingStatus -> {
+                                                statusBanner = msg.status.labelZh
+                                            }
+                                            is CycleKit3dInboundMessage.Rebuilding -> {
+                                                bridge.setViewportReady(false)
+                                                statusBanner = "正在重建 3D 骑行场景…"
+                                            }
                                             is CycleKit3dInboundMessage.Ready -> {
+                                                bridge.setViewportReady(true)
                                                 statusBanner = "3D 就绪 (${msg.renderer}) · ${msg.worldId}"
                                                 if (msg.availableWorlds.isNotEmpty()) {
                                                     availableWorlds = msg.availableWorlds

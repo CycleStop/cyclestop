@@ -289,6 +289,16 @@ data class SkinTouchTargetsSpec(
     val pauseEndSpacingDp: Double,
 )
 
+data class SkinScrimStopSpec(
+    val position: Double,
+    val color: String,
+)
+
+data class SkinScrimStopsSpec(
+    val angleDeg: Double,
+    val stops: List<SkinScrimStopSpec>,
+)
+
 data class SkinPackEntry(
     val schemaVersion: String,
     val lightTokens: Map<String, String>?,
@@ -296,6 +306,8 @@ data class SkinPackEntry(
     val typography: SkinTypographySpec,
     val metrics: SkinMetricsSpec,
     val touchTargets: SkinTouchTargetsSpec,
+    val heroArtworkRef: String? = null,
+    val scrimStops: SkinScrimStopsSpec? = null,
 ) {
     fun tokensForMode(darkTheme: Boolean): Map<String, String> =
         if (darkTheme) {
@@ -324,6 +336,37 @@ data class HudWidgetDescriptor(
     val slot: String,
     val grid: HudWidgetGrid,
     val foregroundColor: String?,
+    val fallbackKind: String? = null,
+    val face: String? = null,
+    val fontRole: String? = null,
+    val size: String? = null,
+    val zoneEdge: String? = null,
+    val headerFillMode: String? = null,
+    val powerCardStyle: String? = null,
+    val keylinePx: Double? = null,
+    val startAngleDeg: Double? = null,
+    val sweepDeg: Int? = null,
+    val ticksStep: Double? = null,
+    val tickCount: Int? = null,
+    val tickStyle: String? = null,
+    val zoneSegmented: Boolean? = null,
+    val targetBracket: Boolean? = null,
+    val needleStyle: String? = null,
+    val skewDeg: Double? = null,
+    val segments: Int? = null,
+    val scaleMax: Double? = null,
+    val colorRamp: String? = null,
+    val minGrade: Double? = null,
+    val maxGrade: Double? = null,
+    val colorScale: String? = null,
+    val inclinometerStyle: String? = null,
+    val showHorizonBike: Boolean? = null,
+    val scrimMode: String? = null,
+    val samples: Int? = null,
+    val windowSec: Double? = null,
+    val strokeWidthPx: Double? = null,
+    val fillAlpha: Double? = null,
+    val zoneColored: Boolean? = null,
 )
 
 data class HudScrimSpec(

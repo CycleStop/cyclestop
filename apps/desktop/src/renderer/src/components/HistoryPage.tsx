@@ -2,6 +2,7 @@ import { ClimbEffortDetails, fastestClimb } from './ClimbEffortDetails'
 import { segmentClock, segmentHeart, segmentPower } from '../activity/SegmentHud'
 import { useEffect, useState } from 'react'
 import type { FitExportResult, FitUploadState, HistoryRecord, HistorySummary, IdentityState, LocalFitStatus } from '../../../shared/contracts'
+import type { PackSelectionAnalyticsPayload } from '../../../shared/openPacks'
 import type { ActivityResult } from '../api'
 import { localAccountId } from './accountFacts'
 
@@ -45,7 +46,7 @@ export function describeHistoryRecord(record: HistorySummary, detail: HistoryRec
     const best = fastestClimb(efforts)
     if (efforts.length >= 2 && best) return `连刷 ${efforts.length} 趟爬坡 · 最快 ${segmentClock(best.lockedFinish.timer_seconds, true)} · ${best.segmentName} · 均心率 ${segmentHeart(best.lockedFinish.avg_heart_rate_bpm)}${duration}`
     return finish
-      ? `赛段净成绩 ${segmentClock(finish.timer_seconds)} · 赛段均功 ${segmentPower(finish.avg_power_watts)} · 均心率 ${segmentHeart(finish.avg_heart_rate_bpm)} · VAM ${Math.round(finish.vam_m_per_h)} m/h · ${finish.clean_effort ? '纯净完赛' : '非纯净'}${duration}`
+      ? `赛段净成绩 ${segmentClock(finish.timer_seconds)} · 赛段均功 ${segmentPower(finish.avg_power_watts)} · 均心率 ${segmentHeart(finish.avg_heart_rate_bpm)} · 爬升率 ${Math.round(finish.vam_m_per_h)} m/h · ${finish.clean_effort ? '纯净完赛' : '非纯净'}${duration}`
       : `赛段未完赛${duration}`
   }
   if (!timing || !telemetry?.power) return '完整记录 · 时长与功率暂不可读取'
@@ -57,11 +58,13 @@ type Row = { summary: HistorySummary; detail: HistoryRecord | null; fit: LocalFi
 export function HistoryPage({
   identity,
   embeddedInModal = false,
+  packSelectionAnalytics,
   onOpenCloudDetail,
   onFitUploaded
 }: {
   identity: IdentityState
   embeddedInModal?: boolean
+  packSelectionAnalytics?: PackSelectionAnalyticsPayload
   onOpenCloudDetail?: (cloudActivityId: string) => void
   onFitUploaded?: (cloudActivityId: string) => void
 }) {
@@ -150,7 +153,12 @@ export function HistoryPage({
       ? { ...row, upload: { activityId: id, status: 'uploading', targetOrigin: row.upload?.targetOrigin ?? '', startedAt: new Date().toISOString(), fileSha256Prefix: null } }
       : row))
     try {
-      const next = await api.historyUploadFit(id, summary.segment?.name ?? summary.workout.name)
+      const next = await api.historyUploadFit(
+        id,
+        summary.segment?.name ?? summary.workout.name,
+        undefined,
+        packSelectionAnalytics
+      )
       setRows(current => current.map(row => row.summary.activityId === id ? { ...row, upload: next } : row))
       if (next.status === 'uploaded' && next.cloudActivityId) {
         onFitUploaded?.(next.cloudActivityId)

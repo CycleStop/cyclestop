@@ -1,10 +1,31 @@
 import CycleStopCore
 import SwiftUI
 
-/// In-ride settings drawer opened from the top-right `⚙•` toolbar button (zero blur, Diana v1.1.1 §1.5):
-/// - Sticky Header (`骑行设置` + `×`) + Scrollable Body + Sticky Footer (`紧急优雅 3 步卸阻`)
-/// - Lightweight controls: 4-preset quick switcher (with `自定义` tag), independent `帧率显示` toggle,
-///   compact read-only runtime summary, device status, effective baseline, and sticky emergency release.
+enum InRideSettingsTab: String, CaseIterable, Identifiable {
+    case cockpit
+    case devices
+
+    var id: String { rawValue }
+    var titleZh: String {
+        switch self {
+        case .cockpit: return "座舱与画面"
+        case .devices: return "设备与重连"
+        }
+    }
+}
+
+struct InRideHrScanCandidate: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let rssi: Int?
+    let isLastUsed: Bool
+}
+
+/// Build 904 2-Tab In-Ride Settings Drawer (`v2.0.1` · zero blur · `A2+A1` coexistence):
+/// - Sticky Header (`骑行设置` + optional single-line squad badge + `×`) + 2-Tab bar (`座舱与画面 | 设备与重连`)
+/// - Tab 1 (`座舱与画面`): 6-HUD 2×3 live hot-switch (zero WKWebView reload) + 4-preset 3D quality + atmosphere + FPS + perf summary
+/// - Tab 2 (`设备与重连`): single-line squad protection banner + FTMS trainer reconnect (3s soft ramp) + BLE HR 12s inline scan & zero-exit hot-connect
+/// - Sticky Footer: `紧急优雅 3 步卸阻` (>= 44pt touch target, always reachable)
 struct InRideSettingsDrawer: View {
     let graphics: GraphicsPreferences
     let resolvedAutoPreset: BaseGraphicsPreset
@@ -25,18 +46,40 @@ struct InRideSettingsDrawer: View {
     var weatherSpec: WorldWeatherSpec? = nil
     var selectedWeatherId: String? = nil
     var onSelectWeather: ((String) -> Void)? = nil
+    var hudPacks: [ValidatedOpenPack] = []
+    var activeHudPackId: String? = nil
+    var onSelectHudPack: ((OpenPackSelectionKey) -> Void)? = nil
+    var squadPeerCount: Int = 0
+    var livePowerW: Int? = nil
+    var liveCadenceRpm: Int? = nil
+    var liveHeartRateBpm: Int? = nil
+    var isScanningHr: Bool = false
+    var hrCandidates: [InRideHrScanCandidate] = []
+    var isReconnectingTrainer: Bool = false
+    var deviceActionNotice: String? = nil
+    var initialTab: InRideSettingsTab = .cockpit
+    var onReconnectTrainer: (() async -> Bool)? = nil
+    var onStartHrScan: (() -> Void)? = nil
+    var onHotConnectHr: ((InRideHrScanCandidate) async -> Bool)? = nil
     let onSelectPreset: (GraphicsPreset) -> Void
     let onToggleShowFps: (Bool) -> Void
     let onEmergencyRelease: () async -> Bool
     let onFocusEndButton: () -> Void
     let onDismiss: () -> Void
 
+    @State private var selectedTab: InRideSettingsTab = .cockpit
     @State private var confirmReleaseStep: Bool = false
     @State private var isReleasing: Bool = false
     @State private var releaseFeedback: String?
     @State private var measuredBodyHeight: CGFloat?
+    @State private var connectingHrId: String?
+    @State private var initializedTab: Bool = false
 
     private let presetOptions: [GraphicsPreset] = [.auto, .low, .standard, .high]
+
+    private var hasDeviceAlertDot: Bool {
+        !trainerConnected || !hrConnected
+    }
 
     private var engineTag: String {
         if let eng = runtimeSnapshot.effectiveEngine, !eng.isEmpty {
@@ -65,16 +108,63 @@ struct InRideSettingsDrawer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // 1. Sticky Header (never scrolls out of view)
-            HStack {
+            // 1. Sticky Header + 2-Tab Bar
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
-                    CycleStopIcon(.settings, size: 15, color: CycleStopCockpitColors.ink)
-                    Text("骑行设置")
-                        .csFont(.ui(14, weight: .bold))
-                        .foregroundStyle(CycleStopCockpitColors.ink)
+                    HStack(spacing: 6) {
+                        CycleStopIcon(.settings, size: 15, color: CycleStopCockpitColors.ink)
+                        Text("骑行设置")
+                            .csFont(.ui(14, weight: .bold))
+                            .foregroundStyle(CycleStopCockpitColors.ink)
+                    }
+                    if squadPeerCount > 0 {
+                        HStack(spacing: 4) {
+                            Circle()
+                                .fill(CycleStopCockpitColors.green)
+                                .frame(width: 6, height: 6)
+                            Text(drawerWidth < 316 ? "\(squadPeerCount)席·不断房" : "\(squadPeerCount) 席小队房 · 不断房")
+                                .csFont(.ui(9.5, weight: .bold))
+                                .foregroundStyle(CycleStopCockpitColors.green)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(CycleStopCockpitColors.green.opacity(0.14))
+                        .clipShape(Capsule())
+                    }
+                    Spacer(minLength: 4)
+                    CSCloseButton(cockpitStyle: true, accessibilityLabel: "关闭骑行设置", action: onDismiss)
                 }
-                Spacer()
-                CSCloseButton(cockpitStyle: true, accessibilityLabel: "关闭骑行设置", action: onDismiss)
+
+                HStack(spacing: 6) {
+                    ForEach(InRideSettingsTab.allCases) { tab in
+                        let isSelected = selectedTab == tab
+                        Button {
+                            selectedTab = tab
+                        } label: {
+                            HStack(spacing: 5) {
+                                Text(tab.titleZh)
+                                    .csFont(.ui(12, weight: .bold))
+                                    .foregroundStyle(isSelected ? CockpitVisualTokens.goldActive : CycleStopCockpitColors.muted)
+                                if tab == .devices && hasDeviceAlertDot {
+                                    Circle()
+                                        .fill(!trainerConnected ? CycleStopCockpitColors.red : Color(csHex: 0xF59E0B))
+                                        .frame(width: 6, height: 6)
+                                }
+                            }
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 36)
+                            .background(isSelected ? CockpitVisualTokens.goldActiveBg : CockpitVisualTokens.subtleFill)
+                            .clipShape(RoundedRectangle(cornerRadius: CycleStopRadii.sm))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: CycleStopRadii.sm)
+                                    .stroke(isSelected ? CockpitVisualTokens.goldActiveBorder : Color.white.opacity(0.08), lineWidth: 1)
+                            )
+                        }
+                        .buttonStyle(CSPressableButtonStyle())
+                    }
+                }
             }
             .padding(.horizontal, 14)
             .padding(.top, 12)
@@ -82,8 +172,8 @@ struct InRideSettingsDrawer: View {
 
             Rectangle().fill(CockpitVisualTokens.divider).frame(height: 1)
 
-            // 2. Adaptive Content-Hugging Scrollable Middle Body (hugs compact content, scrolls ONLY on overflow; P1-08 zero minHeight floor overflow)
-            let bodyMaxHeight = maxHeight.map { max(0, $0 - 122) } ?? 420
+            // 2. Adaptive Content-Hugging Scrollable Middle Body
+            let bodyMaxHeight = maxHeight.map { max(0, $0 - 164) } ?? 420
             let resolvedBodyHeight = CGFloat(
                 SheetViewportMath.resolveAdaptiveScrollHeight(
                     measuredContentHeight: measuredBodyHeight.map(Double.init),
@@ -95,21 +185,27 @@ struct InRideSettingsDrawer: View {
                 maxHeight: Double(bodyMaxHeight)
             )
             ScrollView(.vertical, showsIndicators: needsScroll) {
-                drawerBodyContent
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .onGeometryChange(for: CGFloat.self) { proxy in
-                        proxy.size.height
-                    } action: { newHeight in
-                        let clamped = newHeight.isFinite ? newHeight : 0
-                        if clamped > 1, abs(clamped - (measuredBodyHeight ?? 0)) > 0.5 {
-                            var tx = Transaction()
-                            tx.disablesAnimations = true
-                            withTransaction(tx) {
-                                measuredBodyHeight = clamped
-                            }
+                Group {
+                    if selectedTab == .cockpit {
+                        cockpitTabContent
+                    } else {
+                        devicesTabContent
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { proxy in
+                    proxy.size.height
+                } action: { newHeight in
+                    let clamped = newHeight.isFinite ? newHeight : 0
+                    if clamped > 1, abs(clamped - (measuredBodyHeight ?? 0)) > 0.5 {
+                        var tx = Transaction()
+                        tx.disablesAnimations = true
+                        withTransaction(tx) {
+                            measuredBodyHeight = clamped
                         }
                     }
+                }
             }
             .scrollBounceBehavior(.basedOnSize)
             .frame(height: resolvedBodyHeight)
@@ -183,14 +279,66 @@ struct InRideSettingsDrawer: View {
         }
         .frame(width: drawerWidth)
         .csCockpitSurface(.drawer, radius: CycleStopRadii.lg)
+        .onAppear {
+            if !initializedTab {
+                selectedTab = initialTab
+                initializedTab = true
+            }
+        }
     }
 
-    private var drawerBodyContent: some View {
+    // MARK: - Tab 1: 座舱与画面 (6-HUD Live Hot-Switch + 3D Quality + FPS + Perf)
+
+    private var cockpitTabContent: some View {
         VStack(alignment: .leading, spacing: 10) {
-            // 3D Quality Preset Quick Switcher (4-preset + Custom read-only tag)
+            if !hudPacks.isEmpty, let onSelectHudPack {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("座舱 HUD（\(hudPacks.count) 套一键热切）")
+                        .csFont(.ui(11, weight: .semibold))
+                        .foregroundStyle(CycleStopCockpitColors.muted)
+
+                    let cols = [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)]
+                    LazyVGrid(columns: cols, spacing: 6) {
+                        ForEach(hudPacks) { pack in
+                            let selected = pack.packId == activeHudPackId
+                            let parts = pack.displayName.split(separator: "·").map { $0.trimmingCharacters(in: .whitespaces) }
+                            let title = parts.count >= 2 ? parts[1] : pack.displayName
+                            let category = parts.count >= 2 ? parts[0] : pack.manifest.author.name
+
+                            Button {
+                                onSelectHudPack(pack.selectionKey)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(title)
+                                        .csFont(.ui(11.5, weight: .bold))
+                                        .foregroundStyle(selected ? CockpitVisualTokens.goldActive : CycleStopCockpitColors.ink)
+                                        .lineLimit(1)
+                                    Text(category)
+                                        .csFont(.ui(10, weight: .medium))
+                                        .foregroundStyle(CycleStopCockpitColors.muted)
+                                        .lineLimit(1)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 7)
+                                .frame(minHeight: CSSpacing.minTouchTarget)
+                                .background(selected ? CockpitVisualTokens.goldActiveBg : CockpitVisualTokens.subtleFill)
+                                .clipShape(RoundedRectangle(cornerRadius: CycleStopRadii.sm))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: CycleStopRadii.sm)
+                                        .stroke(selected ? CockpitVisualTokens.goldActiveBorder : Color.white.opacity(0.08), lineWidth: 1)
+                                )
+                            }
+                            .buttonStyle(CSPressableButtonStyle())
+                        }
+                    }
+                }
+            }
+
+            // 3D Quality Preset Quick Switcher
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
-                    Text("3D 画质")
+                    Text("3D 画质预设")
                         .csFont(.ui(11, weight: .semibold))
                         .foregroundStyle(CycleStopCockpitColors.muted)
                     if graphics.preset == .custom {
@@ -227,7 +375,6 @@ struct InRideSettingsDrawer: View {
                 }
             }
 
-            // Optional World-Driven Scene Atmosphere Switcher (hidden on single-atmosphere worlds & 2D mode)
             if let weatherSpec, weatherSpec.options.count >= 2, let onSelectWeather {
                 let effectiveWeatherId = SceneWeatherCatalog.resolvedWeatherId(
                     forWorldId: weatherSpec.worldId,
@@ -272,7 +419,6 @@ struct InRideSettingsDrawer: View {
                 }
             }
 
-            // Independent FPS Pill Toggle (never alters preset)
             HStack {
                 Text("帧率显示")
                     .csFont(.ui(12, weight: .semibold))
@@ -293,7 +439,6 @@ struct InRideSettingsDrawer: View {
             .background(CockpitVisualTokens.subtleFill)
             .clipShape(RoundedRectangle(cornerRadius: CycleStopRadii.sm))
 
-            // Compact Read-Only Runtime Summary
             VStack(alignment: .leading, spacing: 5) {
                 HStack {
                     Text("有效基准")
@@ -317,7 +462,7 @@ struct InRideSettingsDrawer: View {
                         .lineLimit(1)
                 }
                 HStack {
-                    Text("设备状态")
+                    Text("温控状态")
                         .csFont(.ui(11, weight: .medium))
                         .foregroundStyle(CycleStopCockpitColors.muted)
                     Spacer()
@@ -325,61 +470,217 @@ struct InRideSettingsDrawer: View {
                         .csFont(.ui(11, weight: .semibold))
                         .foregroundStyle(CycleStopCockpitColors.muted)
                 }
-                if !runtimeSnapshot.restrictionReasons.isEmpty {
-                    Text(runtimeSnapshot.restrictionReasons.map(GraphicsSettingsResolver.formatRestrictionReasonZh).joined(separator: " · "))
-                        .csFont(.ui(10, weight: .semibold))
-                        .foregroundStyle(CycleStopPalette.dark.warn)
-                        .lineLimit(2)
-                }
             }
             .padding(9)
             .background(CockpitVisualTokens.subtleFill)
             .clipShape(RoundedRectangle(cornerRadius: CycleStopRadii.sm))
 
-            // Device Connection & Freshness Status
-            VStack(alignment: .leading, spacing: 6) {
-                Text("设备与传感信号")
-                    .csFont(.ui(11, weight: .semibold))
-                    .foregroundStyle(CycleStopCockpitColors.muted)
-
-                deviceStatusRow(
-                    title: trainerName ?? "智能骑行台",
-                    connected: trainerConnected,
-                    fresh: trainerFresh
-                )
-                deviceStatusRow(
-                    title: hrName ?? "心率带",
-                    connected: hrConnected,
-                    fresh: hrFresh
-                )
-
-                if !trainerConnected {
-                    Button {
-                        onDismiss()
-                        onFocusEndButton()
-                    } label: {
-                        HStack(spacing: 6) {
-                            CycleStopIcon(.alertTriangle, size: 13, color: CockpitVisualTokens.safetyAlertInk)
-                            Text("设备已锁定，结束骑行后可重连")
-                                .csFont(.ui(11.5, weight: .semibold))
-                        }
-                        .foregroundStyle(CockpitVisualTokens.safetyAlertInk)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
-                        .csCockpitSurface(.alert, radius: CycleStopRadii.sm)
-                    }
-                    .buttonStyle(CSPressableButtonStyle())
-                }
-            }
-
-            Text("更多分辨率、帧率、细节特效与渲染引擎设置请于「设置 › 画面与渲染」调整（下次骑行生效）")
+            Text("更多分辨率、细节特效与渲染引擎请前往「设置 › 画面与渲染」（下次骑行生效）")
                 .csFont(.ui(10.5, weight: .medium))
                 .foregroundStyle(CycleStopCockpitColors.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+    }
+
+    // MARK: - Tab 2: 设备与重连 (In-Ride Trainer Reconnect + Zero-Exit HR Hot-Connect)
+
+    private var devicesTabContent: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if squadPeerCount > 0 {
+                // P2-2: Concise single-line squad room protection banner
+                Text("当前处于 \(squadPeerCount) 席小队房，补连重连传感器不会退房")
+                    .csFont(.ui(11, weight: .semibold))
+                    .foregroundStyle(CycleStopCockpitColors.green)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(CycleStopCockpitColors.green.opacity(0.12))
+                    .clipShape(RoundedRectangle(cornerRadius: CycleStopRadii.sm))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: CycleStopRadii.sm)
+                            .stroke(CycleStopCockpitColors.green.opacity(0.32), lineWidth: 1)
+                    )
+            }
+
+            // Trainer Card (P2-2: metric text strictly non-wrapping)
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(trainerConnected ? (trainerFresh ? CycleStopCockpitColors.green : CockpitVisualTokens.goldActive) : CycleStopCockpitColors.red)
+                        .frame(width: 8, height: 8)
+                    Text(trainerName ?? "智能骑行台")
+                        .csFont(.ui(12, weight: .bold))
+                        .foregroundStyle(CycleStopCockpitColors.ink)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(trainerMetricText)
+                        .csFont(.metric(11.5, weight: .bold))
+                        .monospacedDigit()
+                        .foregroundStyle(trainerConnected ? CockpitVisualTokens.goldActive : CycleStopCockpitColors.muted)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+
+                Text(trainerConnected ? "FTMS 控阻在线 · 遥测实时刷新" : "骑行台已断连 · 一键重连后将以 3 秒软爬坡恢复目标阻力")
+                    .csFont(.ui(11, weight: .medium))
+                    .foregroundStyle(CycleStopCockpitColors.muted)
+
+                if !trainerConnected {
+                    if let onReconnectTrainer {
+                        Button {
+                            Task { @MainActor in
+                                _ = await onReconnectTrainer()
+                            }
+                        } label: {
+                            Text(isReconnectingTrainer ? "正在重连骑行台…" : "重新连接骑行台")
+                                .csFont(.ui(12, weight: .bold))
+                                .foregroundStyle(Color(csHex: 0x0A0E14))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 38)
+                                .background(CockpitVisualTokens.goldActive)
+                                .clipShape(RoundedRectangle(cornerRadius: CycleStopRadii.sm))
+                        }
+                        .buttonStyle(CSPressableButtonStyle())
+                        .disabled(isReconnectingTrainer)
+                    } else {
+                        Button {
+                            onDismiss()
+                            onFocusEndButton()
+                        } label: {
+                            Text("结束骑行后重连")
+                                .csFont(.ui(11.5, weight: .bold))
+                                .foregroundStyle(CockpitVisualTokens.safetyAlertInk)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 36)
+                                .csCockpitSurface(.alert, radius: CycleStopRadii.sm)
+                        }
+                        .buttonStyle(CSPressableButtonStyle())
+                    }
+                }
+            }
+            .padding(10)
+            .background(CockpitVisualTokens.subtleFill)
+            .clipShape(RoundedRectangle(cornerRadius: CycleStopRadii.sm))
+            .overlay(
+                RoundedRectangle(cornerRadius: CycleStopRadii.sm)
+                    .stroke(trainerConnected ? Color.white.opacity(0.08) : CycleStopCockpitColors.red.opacity(0.45), lineWidth: 1)
+            )
+
+            // Heart Rate Strap Card (Supports zero-exit in-ride 12s scan & hot-connect)
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(hrConnected ? (hrFresh ? CycleStopCockpitColors.green : CockpitVisualTokens.goldActive) : Color(csHex: 0xF59E0B))
+                        .frame(width: 8, height: 8)
+                    Text(hrConnected ? (hrName ?? "心率带") : "心率带 · 未连接")
+                        .csFont(.ui(12, weight: .bold))
+                        .foregroundStyle(CycleStopCockpitColors.ink)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(hrConnected ? (liveHeartRateBpm.map { "\($0) bpm" } ?? "— bpm") : "— bpm")
+                        .csFont(.metric(11.5, weight: .bold))
+                        .monospacedDigit()
+                        .foregroundStyle(hrConnected ? CockpitVisualTokens.goldActive : CycleStopCockpitColors.muted)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+
+                Text(
+                    hrConnected
+                        ? "只读 BLE 心率信号在线，可随时原地更换心率带（不中断控阻与 3D 渲染）"
+                        : "支持骑行中原地扫描热补连，不中断 3D 画面与控阻，不退出房间，连上后 1 秒内恢复显示。"
+                )
+                .csFont(.ui(11, weight: .medium))
+                .foregroundStyle(CycleStopCockpitColors.muted)
+                .fixedSize(horizontal: false, vertical: true)
+
+                if let onStartHrScan {
+                    Button(action: onStartHrScan) {
+                        Text(isScanningHr ? "扫描中 (12s)…" : (hrConnected ? "扫描更换心率带" : "扫描并补连心率带"))
+                            .csFont(.ui(12, weight: .bold))
+                            .foregroundStyle(isScanningHr ? CockpitVisualTokens.goldActive : Color(csHex: 0x0A0E14))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 38)
+                            .background(isScanningHr ? CockpitVisualTokens.goldActiveBg : CockpitVisualTokens.goldActive)
+                            .clipShape(RoundedRectangle(cornerRadius: CycleStopRadii.sm))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: CycleStopRadii.sm)
+                                    .stroke(CockpitVisualTokens.goldActiveBorder, lineWidth: isScanningHr ? 1 : 0)
+                            )
+                    }
+                    .buttonStyle(CSPressableButtonStyle())
+                    .disabled(isScanningHr)
+                }
+
+                if !hrCandidates.isEmpty, let onHotConnectHr {
+                    VStack(spacing: 6) {
+                        ForEach(hrCandidates) { cand in
+                            HStack(spacing: 8) {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(cand.name)
+                                        .csFont(.ui(11.5, weight: .bold))
+                                        .foregroundStyle(CycleStopCockpitColors.ink)
+                                        .lineLimit(1)
+                                    Text("\(cand.isLastUsed ? "上次使用 · " : "")BLE HR\(cand.rssi.map { " · \($0) dBm" } ?? "")")
+                                        .csFont(.metric(10, weight: .medium))
+                                        .foregroundStyle(CycleStopCockpitColors.muted)
+                                        .lineLimit(1)
+                                }
+                                Spacer(minLength: 4)
+                                Button {
+                                    guard connectingHrId == nil else { return }
+                                    connectingHrId = cand.id
+                                    Task { @MainActor in
+                                        _ = await onHotConnectHr(cand)
+                                        connectingHrId = nil
+                                    }
+                                } label: {
+                                    Text(connectingHrId == cand.id ? "连接中…" : "连接")
+                                        .csFont(.ui(11.5, weight: .bold))
+                                        .foregroundStyle(Color(csHex: 0x0A0E14))
+                                        .padding(.horizontal, 12)
+                                        .frame(height: 32)
+                                        .background(CockpitVisualTokens.goldActive)
+                                        .clipShape(RoundedRectangle(cornerRadius: CycleStopRadii.sm))
+                                }
+                                .buttonStyle(CSPressableButtonStyle())
+                                .disabled(connectingHrId != nil)
+                            }
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 6)
+                            .background(Color.black.opacity(0.24))
+                            .clipShape(RoundedRectangle(cornerRadius: CycleStopRadii.sm))
+                        }
+                    }
+                }
+            }
+            .padding(10)
+            .background(CockpitVisualTokens.subtleFill)
+            .clipShape(RoundedRectangle(cornerRadius: CycleStopRadii.sm))
+            .overlay(
+                RoundedRectangle(cornerRadius: CycleStopRadii.sm)
+                    .stroke(hrConnected ? Color.white.opacity(0.08) : Color(csHex: 0xF59E0B).opacity(0.45), lineWidth: 1)
+            )
+
+            if let notice = deviceActionNotice, !notice.isEmpty {
+                Text(notice)
+                    .csFont(.ui(11, weight: .semibold))
+                    .foregroundStyle(CockpitVisualTokens.goldActive)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+    }
+
+    private var trainerMetricText: String {
+        guard trainerConnected else { return "已断连" }
+        let p = livePowerW.map { "\($0) W" } ?? "— W"
+        let c = liveCadenceRpm.map { "\($0) rpm" } ?? "— rpm"
+        return "\(p) · \(c)"
     }
 
     private var thermalStatusLabel: String {
@@ -390,34 +691,5 @@ struct InRideSettingsDrawer: View {
         case .critical: return "降频保护"
         @unknown default: return "温控正常"
         }
-    }
-
-    private func deviceStatusRow(title: String, connected: Bool, fresh: Bool) -> some View {
-        let dotColor: Color = {
-            if !connected { return CycleStopCockpitColors.red }
-            return fresh ? CycleStopCockpitColors.green : CockpitVisualTokens.goldActive
-        }()
-        let statusText: String = {
-            if !connected { return "未连接" }
-            return fresh ? "已连接 · 正常" : "已连接 · 等待信号"
-        }()
-
-        return HStack(spacing: 8) {
-            Circle()
-                .fill(dotColor)
-                .frame(width: 8, height: 8)
-            Text(title)
-                .csFont(.ui(12, weight: .semibold))
-                .foregroundStyle(CycleStopCockpitColors.ink)
-                .lineLimit(1)
-            Spacer()
-            Text(statusText)
-                .csFont(.ui(11, weight: .semibold))
-                .foregroundStyle(dotColor)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background(CockpitVisualTokens.subtleFill)
-        .clipShape(RoundedRectangle(cornerRadius: CycleStopRadii.sm))
     }
 }

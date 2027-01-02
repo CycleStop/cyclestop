@@ -1170,10 +1170,50 @@ extension CockpitHudLayoutMath {
         sideInset: Double,
         isSegmentMode: Bool,
         isMinimalMode: Bool,
-        bottomDockReservedHeight: Double = 164.0
+        bottomDockReservedHeight: Double = 164.0,
+        unifiedTopRightHud: Bool = false
     ) -> InRideSettingsDrawerLayout {
         let vw = max(320.0, viewportWidth)
         let vh = max(320.0, viewportHeight)
+        if unifiedTopRightHud {
+            let b904Width: Double = vw >= 1280 ? 320.0 : (vw >= 1080 ? 312.0 : 284.0)
+            let gap: Double = vw <= 1079 ? 10.0 : gaugeToDrawerGapPt
+            let top = topToolbarBottom + drawerVerticalGapPt
+            let sideTrailing = sideInset + gaugeWidth + gap
+            let maxH = max(0.0, vh - top - (bottomDockReservedHeight + drawerVerticalGapPt))
+            let availAbove = max(0.0, middleBandHeight - topToolbarHeight - drawerVerticalGapPt - gaugeTotalHeight - drawerVerticalGapPt)
+            let leftSpaceAvailable = vw - sideInset * 2.0 - gaugeWidth - gap
+            if vw >= wideSideBySideMinWidthPt || leftSpaceAvailable >= 240.0 {
+                let fittedW: Double
+                if vw >= 1080 {
+                    fittedW = min(b904Width, max(248.0, floor(vw / 2.0 - sideTrailing)))
+                } else {
+                    fittedW = min(compactDrawerWidthPt, max(240.0, floor(leftSpaceAvailable)))
+                }
+                return InRideSettingsDrawerLayout(
+                    placement: .leftOfGauge,
+                    width: fittedW,
+                    topOffset: top,
+                    trailingOffset: sideTrailing,
+                    maxHeight: maxH,
+                    availableAboveGauge: availAbove,
+                    hidesGauge: false,
+                    overlaysGauge: false,
+                    hidesSquadCard: true
+                )
+            }
+            return InRideSettingsDrawerLayout(
+                placement: .narrowOverlayTopRight,
+                width: min(b904Width, max(240.0, vw - sideInset * 2.0)),
+                topOffset: top,
+                trailingOffset: sideInset,
+                maxHeight: maxH,
+                availableAboveGauge: availAbove,
+                hidesGauge: false,
+                overlaysGauge: true,
+                hidesSquadCard: true
+            )
+        }
         let drawerWidth = (vw >= wideSideBySideMinWidthPt && vw <= compactSideBySideMaxWidthPt)
             ? compactDrawerWidthPt
             : defaultDrawerWidthPt

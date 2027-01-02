@@ -1,0 +1,50 @@
+{
+  "schemaVersion": "0.2.0",
+  "type": "skin",
+  "id": "cn.cyclestop.vector.skin-v2-bad-magic",
+  "version": "0.2.0",
+  "engineApi": ">=1.0.0 <2.0.0",
+  "name": {
+    "zh-CN": "伪装脚本主视觉皮肤",
+    "en": "Disguised Script Hero Skin"
+  },
+  "entry": "skin.json",
+  "targetZone": "community",
+  "capabilities": [
+    "skin.tokens.v1",
+    "skin.artwork.v2"
+  ],
+  "license": "Apache-2.0",
+  "author": {
+    "name": "CycleStop Contributors",
+    "id": "cyclestop-contributors",
+    "role": "maintainer"
+  },
+  "contributors": [],
+  "contributionNote": "CycleStop Open Asset Pack Spec v0.2 conformance test vector.",
+  "files": [
+    {
+      "path": "assets/hero.webp",
+      "mediaType": "image/webp",
+      "bytes": 25,
+      "sha256": "5c140d35dcb46a622e2cedf5ef5cc3638cdffd1c118c9331f8c84669f0b74783",
+      "rights": "r-main"
+    },
+    {
+      "path": "skin.json",
+      "mediaType": "application/json",
+      "bytes": 1307,
+      "sha256": "1b2e7e29f2d1fac4e3492f858c818d128a9fb92d430edce7578dca009ed9e96c",
+      "rights": "r-main"
+    }
+  ],
+  "rights": [
+    {
+      "id": "r-main",
+      "source": "original",
+      "holder": "CycleStop Contributors",
+      "license": "Apache-2.0",
+      "redistributionScope": "open-source-tree"
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 import type { CatalogSegment } from '../../shared/segmentContracts'
-import type { DiagnosticEvent, RuntimeStatus, Snapshot } from './api'
+import type { DiagnosticEvent, RuntimeDevice, RuntimeDeviceProjection, RuntimeStatus, Snapshot } from './api'
 import type { CatalogWorkout } from './workoutCatalog'
 
 export type EndIntent = { sessionId: string | null; requestId: string }
@@ -8,10 +8,50 @@ export function shouldAutoFallback(status: RuntimeStatus, intent: EndIntent | nu
   return Boolean(intent && (status.state === 'failed' || status.state === 'lost'))
 }
 
+function sameRuntimeDevices(a: readonly RuntimeDevice[], b: readonly RuntimeDevice[]): boolean {
+  if (a === b) return true
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    const left = a[i]
+    const right = b[i]
+    if (left === right) continue
+    if (left.id !== right.id || left.kind !== right.kind || left.label !== right.label) return false
+  }
+  return true
+}
+
+function sameScanState(
+  a: Snapshot['devices']['scan'] | undefined,
+  b: Snapshot['devices']['scan'] | undefined
+): boolean {
+  if (a === b) return true
+  if (!a || !b) return false
+  return a.generation === b.generation &&
+    a.status === b.status &&
+    a.started_at === b.started_at &&
+    a.deadline === b.deadline &&
+    sameRuntimeDevices(a.devices, b.devices)
+}
+
+function sameDeviceOperation(
+  a: RuntimeDeviceProjection['operation'] | undefined,
+  b: RuntimeDeviceProjection['operation'] | undefined
+): boolean {
+  if (a === b) return true
+  if (!a || !b) return false
+  return a.generation === b.generation &&
+    a.status === b.status &&
+    a.device_id === b.device_id &&
+    a.error === b.error &&
+    a.label === b.label &&
+    a.capability_error === b.capability_error
+}
+
 // Raw activity telemetry never changes the shell projection. Device discovery
 // and terminal transitions still update the shell independently of the HUD.
 export function shellChanged(previous: Snapshot | null, next: Snapshot | null): boolean {
-  if (!previous || !next) return previous !== next
+  if (previous === next) return false
+  if (!previous || !next) return true
   return previous.runtime.ready !== next.runtime.ready ||
     previous.diagnostics?.session_id !== next.diagnostics?.session_id ||
     previous.segment_session?.segment_id !== next.segment_session?.segment_id ||
@@ -20,20 +60,20 @@ export function shellChanged(previous: Snapshot | null, next: Snapshot | null): 
     previous.activity?.end_operation?.id !== next.activity?.end_operation?.id ||
     previous.activity?.end_operation?.request_id !== next.activity?.end_operation?.request_id ||
     previous.activity?.end_operation?.status !== next.activity?.end_operation?.status ||
-    previous.result.state !== next.result.state || previous.result.activityId !== next.result.activityId ||
+    previous.result?.state !== next.result?.state || previous.result?.activityId !== next.result?.activityId ||
     previous.fit_recording?.state !== next.fit_recording?.state ||
     previous.fit_recording?.wal_status !== next.fit_recording?.wal_status ||
     previous.fit_recording?.fit_available !== next.fit_recording?.fit_available ||
     previous.fit_recording?.error_code !== next.fit_recording?.error_code ||
     previous.in_flight_command?.id !== next.in_flight_command?.id ||
     previous.last_error?.at !== next.last_error?.at ||
-    previous.devices.trainer_connection !== next.devices.trainer_connection ||
-    previous.devices.hr_connection !== next.devices.hr_connection ||
-    previous.devices.trainer.connection_generation !== next.devices.trainer.connection_generation ||
-    previous.devices.heart_rate.connection_generation !== next.devices.heart_rate.connection_generation ||
-    JSON.stringify(previous.devices.scan) !== JSON.stringify(next.devices.scan) ||
-    JSON.stringify(previous.devices.trainer.operation) !== JSON.stringify(next.devices.trainer.operation) ||
-    JSON.stringify(previous.devices.heart_rate.operation) !== JSON.stringify(next.devices.heart_rate.operation)
+    previous.devices?.trainer_connection !== next.devices?.trainer_connection ||
+    previous.devices?.hr_connection !== next.devices?.hr_connection ||
+    previous.devices?.trainer?.connection_generation !== next.devices?.trainer?.connection_generation ||
+    previous.devices?.heart_rate?.connection_generation !== next.devices?.heart_rate?.connection_generation ||
+    !sameScanState(previous.devices?.scan, next.devices?.scan) ||
+    !sameDeviceOperation(previous.devices?.trainer?.operation, next.devices?.trainer?.operation) ||
+    !sameDeviceOperation(previous.devices?.heart_rate?.operation, next.devices?.heart_rate?.operation)
 }
 
 export function fallbackFailedEnd(snapshot: Snapshot | null, intent: EndIntent | null,

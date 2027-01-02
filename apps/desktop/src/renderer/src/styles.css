@@ -32,6 +32,27 @@ select {
   font: inherit;
 }
 
+/* Windows Chromium native <select> popup fallback (follows active theme tokens) */
+select option,
+select optgroup {
+  background-color: var(--cs-card, #ffffff);
+  color: var(--cs-ink, #12151b);
+}
+
+/* Legacy dark filter selects keep dark color-scheme and solid option colors */
+.workout-filters select,
+.device-status__actions select {
+  color-scheme: dark;
+}
+
+.workout-filters select option,
+.workout-filters select optgroup,
+.device-status__actions select option,
+.device-status__actions select optgroup {
+  background-color: #062c27;
+  color: #e5b85f;
+}
+
 button {
   -webkit-tap-highlight-color: transparent;
 }

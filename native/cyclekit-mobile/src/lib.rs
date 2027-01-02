@@ -1202,7 +1202,20 @@ impl MobileRuntimeInner {
             let res = match method {
                 "devices.scan" | "devices.discover" => {
                     let _ = rigsim.start_scan(Vec::new());
-                    let devices = rigsim.discovered_devices();
+                    let kind_filter = params
+                        .get("kind")
+                        .and_then(Value::as_str)
+                        .map(|s| s.trim().to_ascii_lowercase());
+                    let mut devices = rigsim.discovered_devices();
+                    if let Some(ref kf) = kind_filter {
+                        devices.retain(|d| match kf.as_str() {
+                            "heart_rate" | "hr" => d.kind == DeviceKind::HeartRate,
+                            "trainer" => d.kind == DeviceKind::Trainer,
+                            "power_meter" | "cps" => d.kind == DeviceKind::PowerMeter,
+                            "cadence_speed" | "csc" => d.kind == DeviceKind::CadenceSpeed,
+                            _ => true,
+                        });
+                    }
                     let (sync_tx, sync_rx) = mpsc::channel();
                     let _ = self.engine_tx.send(EngineCommand::SyncExternalScanResults {
                         devices: devices.clone(),
@@ -6362,6 +6375,109 @@ mod tests {
                 && opcodes.contains(&FtmsControlOpCode::SetTargetPower.as_u8()),
             "T600_42862 official cloud ERG workout must emit 0x00 -> 0x07 -> 0x05 on 0x2AD9, got {opcodes:?}"
         );
+        let _ = session.shutdown(1_500);
+    }
+
+    #[test]
+    fn in_ride_hr_scan_and_hot_connect_preserves_trainer_and_activity() {
+        let ble = MockBlePort::new(true, WriteResponseMode::NormalAck);
+        let session = Arc::new(
+            CycleKitMobileSession::start_with_options(
+                sample_config_json(),
+                None,
+                ble.clone(),
+                None,
+                MobileRuntimeOptions::default(),
+            )
+            .unwrap(),
+        );
+        ble.bind_session(Arc::clone(&session));
+        session
+            .connect_ftms_trainer("trainer-1".to_string(), Some("KICKR CORE".to_string()))
+            .expect("trainer connect must succeed");
+        session
+            .dispatch_command_json(
+                "activity.create".to_string(),
+                json!({
+                    "ftp_watts": 260,
+                    "weight_kg": 68.0,
+                    "workout": {
+                        "id": "hr-hot-test",
+                        "name": "HR Hot Connect Test",
+                        "steps": [
+                            { "id": "s1", "name": "Steady", "duration_seconds": 600, "target_watts": 195 }
+                        ]
+                    }
+                })
+                .to_string(),
+                Some("create-1".to_string()),
+            )
+            .expect("create free_ride must succeed");
+        session
+            .dispatch_command_json(
+                "activity.start".to_string(),
+                "{}".to_string(),
+                Some("start-1".to_string()),
+            )
+            .expect("start activity must succeed");
+        // Drive motion so activity enters running state
+        session.on_characteristic_changed(
+            "trainer-1".to_string(),
+            FTMS_INDOOR_BIKE_DATA_UUID.to_string(),
+            vec![0x44, 0x00, 0xF0, 0x0A, 0xB0, 0x00, 0xD2, 0x00],
+        );
+        thread::sleep(Duration::from_millis(120));
+
+        // In-ride targeted HR scan (<=12s) must succeed while trainer scan remains blocked
+        session
+            .dispatch_command_json(
+                "devices.scan".to_string(),
+                json!({ "kind": "heart_rate", "timeout_seconds": 12.0 }).to_string(),
+                Some("scan-hr".to_string()),
+            )
+            .expect("in-ride targeted HR scan must succeed");
+        let trainer_scan = session.dispatch_command_json(
+            "devices.scan".to_string(),
+            json!({ "kind": "trainer", "timeout_seconds": 10.0 }).to_string(),
+            Some("scan-trainer".to_string()),
+        );
+        assert!(
+            trainer_scan.is_err(),
+            "in-ride trainer scan must remain blocked"
+        );
+
+        // Hot-connect HR strap during running ride without disrupting trainer or activity
+        let hr_res = session
+            .connect_hr_sensor("hr-polar-hot".to_string(), Some("Polar H10".to_string()))
+            .expect("in-ride HR hot-connect must succeed");
+        let hr_val: Value = serde_json::from_str(&hr_res).unwrap();
+        assert_eq!(hr_val["kind"], "heart_rate");
+        assert_eq!(hr_val["device_id"], "hr-polar-hot");
+
+        // Feed live HR measurement packet (flags=0x00, 8-bit bpm=152)
+        session.on_characteristic_changed(
+            "hr-polar-hot".to_string(),
+            HR_MEASUREMENT_UUID.to_string(),
+            vec![0x00, 152],
+        );
+        let observed = wait_until(Duration::from_secs(2), || {
+            session
+                .get_engine_snapshot_json()
+                .ok()
+                .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+                .and_then(|v| v["telemetry"]["heart_rate"]["value"].as_f64())
+                .is_some_and(|bpm| (bpm - 152.0).abs() < 0.01)
+        });
+        assert!(observed, "in-ride hot-connected HR 152 bpm must appear in engine telemetry");
+
+        let snap: Value =
+            serde_json::from_str(&session.get_engine_snapshot_json().unwrap()).unwrap();
+        assert_eq!(snap["devices"]["trainer_connection"], "connected");
+        assert_eq!(snap["devices"]["hr_connection"], "connected");
+        assert!(matches!(
+            snap["activity"]["state"].as_str(),
+            Some("running" | "waiting_for_motion")
+        ));
         let _ = session.shutdown(1_500);
     }
 }

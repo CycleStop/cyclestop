@@ -199,7 +199,7 @@ struct SegmentHeaderCapsule: View {
                         .csFont(.metric(11, weight: .medium))
                         .foregroundStyle(CycleStopCockpitColors.muted)
                     CycleStopIcon(.heartFilled, size: 9.5, color: CycleStopCockpitColors.muted)
-                    Text("\(last.avgHeartRateBpm.map(String.init) ?? "—") · VAM \(Int(last.vamMPerH.rounded())) m/h")
+                    Text("\(last.avgHeartRateBpm.map { "\($0) bpm" } ?? "— bpm") · \(last.avgCadenceRpm.map { "\($0) rpm" } ?? "— rpm")")
                         .csFont(.metric(11, weight: .medium))
                         .foregroundStyle(CycleStopCockpitColors.muted)
                         .lineLimit(1)
@@ -233,12 +233,8 @@ struct SegmentHeaderCapsule: View {
                 )
                 hrStatCell(avgHr: displayAvgHr)
                 statCell(
-                    label: isClimbing
-                        ? "均速 \(displayAvgSpeed.map { String(format: "%.1f", $0) } ?? "—") km/h"
-                        : "均速 · +\(Int(displayAscent.rounded())) m",
-                    value: isClimbing
-                        ? "\(Int(telemetry.vamMPerH.rounded())) m/h"
-                        : "\(displayAvgSpeed.map { String(format: "%.1f", $0) } ?? "—") km/h",
+                    label: "均速 \(displayAvgSpeed.map { String(format: "%.1f", $0) } ?? "—") km/h",
+                    value: "+\(Int(displayAscent.rounded())) m",
                     tint: CycleStopCockpitColors.cyan
                 )
             }

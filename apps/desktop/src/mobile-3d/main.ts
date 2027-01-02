@@ -15,6 +15,7 @@ import {
   normalizeLongjingSpring,
   normalizeSayramSeason,
   normalizeQualityTier,
+  parseRiderAppearanceFromSearchParams,
   serializeOutboundMessage,
   type ConfigMessage,
   type GatePlanMessage,
@@ -124,6 +125,7 @@ export function readBootParams(
   const dynamicResolution = parseBoolParam(params, 'dynRes')
   const fpsCap = parseNumParam(params, 'fpsCap')
   const maxPixels = parseNumParam(params, 'maxPixels')
+  const deviceMaxPixels = parseNumParam(params, 'deviceMaxPixels')
   const dprCap = parseNumParam(params, 'dprCap')
   const shadowMapCap = parseNumParam(params, 'shadowMapCap')
   const sceneDetailRaw = params.get('sceneDetail')
@@ -133,6 +135,7 @@ export function readBootParams(
   const laoshanSummer = normalizeLaoshanSummer(params.get('laoshanSummer'))
   const longjingSpring = normalizeLongjingSpring(params.get('longjingSpring'))
   const sayramSeason = normalizeSayramSeason(params.get('sayramSeason'))
+  const riderAppearance = parseRiderAppearanceFromSearchParams(params)
   const platformRaw = params.get('platform')
   const appVersion = params.get('appVersion')?.trim() || undefined
   const buildNumber = params.get('buildNumber')?.trim() || undefined
@@ -146,6 +149,7 @@ export function readBootParams(
     ...(dynamicResolution !== undefined ? { dynamicResolution } : {}),
     ...(fpsCap !== undefined ? { fpsCap } : {}),
     ...(maxPixels !== undefined ? { maxPixels } : {}),
+    ...(deviceMaxPixels !== undefined ? { deviceMaxPixels } : {}),
     ...(dprCap !== undefined ? { dprCap } : {}),
     ...(shadowMapCap !== undefined ? { shadowMapCap } : {}),
     ...(sceneDetailRaw ? { sceneDetail: normalizeSceneDetail(sceneDetailRaw) } : {}),
@@ -155,6 +159,7 @@ export function readBootParams(
     ...(laoshanSummer === 'sunny' || laoshanSummer === 'shower' ? { laoshanSummer } : {}),
     ...(sayramSeason ? { sayramSeason } : {}),
     ...(longjingSpring === 'clear' || longjingSpring === 'after' ? { longjingSpring } : {}),
+    ...(riderAppearance ? { riderAppearance } : {}),
     ...(platformRaw === 'ipados' || platformRaw === 'android' ? { platform: platformRaw } : {}),
     ...(appVersion ? { appVersion } : {}),
     ...(buildNumber ? { buildNumber } : {})

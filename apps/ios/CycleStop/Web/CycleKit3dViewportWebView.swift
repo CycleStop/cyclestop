@@ -108,7 +108,7 @@ final class CycleKit3dSchemeHandler: NSObject, WKURLSchemeHandler, @unchecked Se
                     "Access-Control-Allow-Methods": "GET, OPTIONS",
                     "Access-Control-Allow-Headers": "*",
                     "Cross-Origin-Resource-Policy": "cross-origin",
-                    "Cache-Control": "no-cache"
+                    "Cache-Control": CycleKit3dProtocolBuilder.cacheControlHeader(forAssetPath: safeRelPath)
                 ]
                 if let response = HTTPURLResponse(
                     url: url,
@@ -164,11 +164,21 @@ final class CycleKit3dViewportController: NSObject, WKNavigationDelegate, WKScri
     private(set) var rendererName: String = ""
     private(set) var glslErrorCount: Int = 0
     private(set) var lastStatusMessage: String = "正在加载 3D 骑行场景…"
+    private(set) var loadingStatus: CycleKit3dLoadingStatus? = nil
+    private(set) var loadExpectation: CycleKit3dLoadExpectationSignal = CycleKit3dLoadingFoundation.predictExpectation(
+        sceneComplexity: .medium,
+        cacheWarmth: .cold,
+        isMobile: true
+    )
+    private(set) var loadStartedAt: Date = Date()
     private(set) var runtimeSnapshot: GraphicsRuntimeSnapshot = GraphicsRuntimeSnapshot(
         resolvedAutoPreset: GraphicsSettingsResolver.defaultAutoPreset(physicalMemoryBytes: ProcessInfo.processInfo.physicalMemory)
     )
     @ObservationIgnored var onRuntimeSnapshotUpdate: ((GraphicsRuntimeSnapshot) -> Void)?
     @ObservationIgnored var onRenderSummary: ((RideRenderSummary) -> Void)?
+    @ObservationIgnored private var activeWarmKey: String = ""
+    @ObservationIgnored private var activeSceneQualityKey: String = ""
+    private static let offline3dDataStoreIdentifier = UUID(uuidString: "7B8D4E2A-9C31-4F68-A510-2E9D3B8C4F10")!
 
     @ObservationIgnored let webView: WKWebView
     @ObservationIgnored private var activeWorldId: String = "csp-synth-short-climb"
@@ -220,7 +230,11 @@ final class CycleKit3dViewportController: NSObject, WKNavigationDelegate, WKScri
         let contentController = WKUserContentController()
         let config = WKWebViewConfiguration()
         config.userContentController = contentController
-        config.websiteDataStore = .nonPersistent()
+        if #available(iOS 17.0, *) {
+            config.websiteDataStore = WKWebsiteDataStore(forIdentifier: Self.offline3dDataStoreIdentifier)
+        } else {
+            config.websiteDataStore = .default()
+        }
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
         config.setURLSchemeHandler(CycleKit3dSchemeHandler(), forURLScheme: CycleKit3dSchemeHandler.scheme)
@@ -316,6 +330,8 @@ final class CycleKit3dViewportController: NSObject, WKNavigationDelegate, WKScri
         supportsFastPose = false
         supportsGatesV1 = false
         invalidateScene()
+        loadingStatus = nil
+        loadStartedAt = Date()
         loadState = .loading
         lastAppliedThermalFpsCap = nil
         pendingMessages.removeAll()
@@ -325,10 +341,47 @@ final class CycleKit3dViewportController: NSObject, WKNavigationDelegate, WKScri
         startLoadingWatchdog()
         lastStatusMessage = "正在加载 3D 骑行场景…"
 
+        let appBuild = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "0"
+        let osVer = ProcessInfo.processInfo.operatingSystemVersionString
+        let qualityKey = graphics?.preset.rawValue ?? "tier\(activeTier)"
+        let warmKey = CycleKit3dLoadingFoundation.buildShaderWarmKey(
+            appBuild: appBuild,
+            osVersion: osVer,
+            gpuTier: lockedRenderEngine.rawValue,
+            worldId: canonicalWorld,
+            qualityKey: qualityKey
+        )
+        let sceneQualityKey = CycleKit3dLoadingFoundation.buildSceneQualityKey(
+            worldId: canonicalWorld,
+            qualityKey: qualityKey
+        )
+        activeWarmKey = warmKey
+        activeSceneQualityKey = sceneQualityKey
+        let history = CycleKit3dLoadingHistoryStore.shared.read()
+        let cacheWarmth: CycleKit3dCacheWarmth = history.warmKeys.contains(warmKey) ? .warm : .cold
+        let physMem = ProcessInfo.processInfo.physicalMemory
+        let isLowRam = physMem > 0 && physMem <= 4_800_000_000
+        let hasHeavyVisuals = (resolvedPlan?.basePreset == .high && (resolvedPlan?.maxPixels ?? 0) > GraphicsSettingsResolver.mobilePowerSaverMaxPixels)
+            || (resolvedPlan?.effectiveEffects.waterReflections == true)
+        let sceneComplexity = CycleKit3dLoadingFoundation.inferSceneComplexity(
+            totalTrackMeters: nil,
+            hasHeavyVisuals: hasHeavyVisuals
+        )
+        loadExpectation = CycleKit3dLoadingFoundation.predictExpectation(
+            sceneComplexity: sceneComplexity,
+            cacheWarmth: cacheWarmth,
+            isLowRamDevice: isLowRam,
+            isMobile: true,
+            hasHeavyVisuals: hasHeavyVisuals,
+            effectiveEngine: lockedRenderEngine.rawValue,
+            emaStartupMs: history.emaBySceneKey[sceneQualityKey]
+        )
+
         let encodedWorld = canonicalWorld.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? canonicalWorld
         let encodedCamera = cameraMode.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "chase"
         let insetParam = String(format: "%.4f", activeHudBottomInset)
         let projection = distanceScenery ? "&projection=distance" : ""
+        let appearanceQuery = CycleKit3dProtocolBuilder.buildRiderAppearanceQuerySuffix(appearance: appearance)
         var extraQuery = "&platform=ipados"
         if let info = Bundle.main.infoDictionary {
             if let v = info["CFBundleShortVersionString"] as? String { extraQuery += "&appVersion=\(v)" }
@@ -343,6 +396,7 @@ final class CycleKit3dViewportController: NSObject, WKNavigationDelegate, WKScri
             extraQuery += "&dynRes=\(plan.dynamicResolution ? 1 : 0)"
             extraQuery += "&fpsCap=\(plan.effectiveFpsCap)"
             extraQuery += "&maxPixels=\(plan.maxPixels)"
+            extraQuery += "&deviceMaxPixels=\(plan.maxPixels)"
             extraQuery += String(format: "&dprCap=%.2f", plan.dprCap)
             extraQuery += "&shadowMapCap=\(plan.shadowMapCap)"
             extraQuery += "&sceneDetail=\(plan.effectiveSceneDetail.rawValue)"
@@ -354,7 +408,7 @@ final class CycleKit3dViewportController: NSObject, WKNavigationDelegate, WKScri
             forWorldId: canonicalWorld,
             selectedWeatherId: activeSceneWeatherId
         )
-        let urlString = "\(CycleKit3dSchemeHandler.baseUrlString)index.html?world=\(encodedWorld)&tier=\(activeTier)&camera=\(encodedCamera)&hudBottomInset=\(insetParam)\(projection)\(weatherQuery)\(extraQuery)"
+        let urlString = "\(CycleKit3dSchemeHandler.baseUrlString)index.html?world=\(encodedWorld)&tier=\(activeTier)&camera=\(encodedCamera)&hudBottomInset=\(insetParam)\(projection)\(appearanceQuery)\(weatherQuery)\(extraQuery)"
         lastLoadedUrlString = urlString
         guard !holdCoverForTesting else { return }
         if let url = URL(string: urlString) {
@@ -509,6 +563,8 @@ final class CycleKit3dViewportController: NSObject, WKNavigationDelegate, WKScri
             currentMountingGeneration = max(currentMountingGeneration, invalidatedGen)
         }
         invalidateScene()
+        loadingStatus = nil
+        loadStartedAt = Date()
         loadState = .loading
         lastStatusMessage = statusMessage
         startLoadingWatchdog()
@@ -548,7 +604,9 @@ final class CycleKit3dViewportController: NSObject, WKNavigationDelegate, WKScri
         guard nowMs - lastPoseSentMs >= 48 else { return }
         lastPoseSentMs = nowMs
 
-        if !portConnected {
+        // Pause 20Hz evaluateJavaScript pose traffic while WebView is compiling 3D shaders/scenes;
+        // retain only the freshest pose and flush it immediately once `ready` confirms first frame.
+        if !portConnected || !isReady {
             latestPendingPose = (delta, useRouteS, nowMs)
             return
         }
@@ -783,7 +841,7 @@ final class CycleKit3dViewportController: NSObject, WKNavigationDelegate, WKScri
                 if self.paused {
                     self.deliverToPage(CycleKit3dProtocolBuilder.buildControlJson(action: "pause"))
                 }
-                if let pendingPose = self.latestPendingPose {
+                if self.isReady, let pendingPose = self.latestPendingPose {
                     self.latestPendingPose = nil
                     self.dispatchPose(pendingPose.delta, useRouteS: pendingPose.useRouteS, tsMs: pendingPose.tsMs)
                 }
@@ -1037,6 +1095,15 @@ final class CycleKit3dViewportController: NSObject, WKNavigationDelegate, WKScri
             }
             // Note: boot_ready only signals JS bridge readiness, NEVER first-frame visibility.
             performPortHandshakeIfNeeded()
+        case "loading_status":
+            if let gen = msgGen, gen <= invalidatedGeneration {
+                return
+            }
+            if let parsed = CycleKit3dLoadingStatus.parse(from: obj) {
+                let merged = parsed.mergedMonotonically(withPrevious: loadingStatus)
+                loadingStatus = merged
+                lastStatusMessage = merged.labelZh
+            }
         case "rebuilding":
             if let gen = msgGen {
                 // Ignore stale rebuilding events from already-invalidated generations.
@@ -1047,6 +1114,8 @@ final class CycleKit3dViewportController: NSObject, WKNavigationDelegate, WKScri
             }
             hudOnly = false
             invalidateScene()
+            loadingStatus = nil
+            loadStartedAt = Date()
             loadState = .loading
             lastStatusMessage = "正在重建 3D 骑行场景…"
             startLoadingWatchdog()
@@ -1086,6 +1155,22 @@ final class CycleKit3dViewportController: NSObject, WKNavigationDelegate, WKScri
                 }
             }
             markFirstFrameVisible(renderer: obj["renderer"] as? String)
+            if portConnected, let pendingPose = latestPendingPose {
+                latestPendingPose = nil
+                dispatchPose(pendingPose.delta, useRouteS: pendingPose.useRouteS, tsMs: pendingPose.tsMs)
+            }
+            let reportedStartupMs = (obj["startupMs"] as? NSNumber)?.intValue
+                ?? max(100, Int(Date().timeIntervalSince(loadStartedAt) * 1000))
+            if !activeWarmKey.isEmpty, !activeSceneQualityKey.isEmpty {
+                CycleKit3dLoadingHistoryStore.shared.record(
+                    warmKey: activeWarmKey,
+                    sceneQualityKey: activeSceneQualityKey,
+                    startupMs: reportedStartupMs
+                )
+            }
+            if let stageTimings = obj["stageTimingsMs"] as? [String: Any] {
+                print("[CycleKit3dTiming] world=\(activeWorldId) tier=\(activeTier) startupMs=\(reportedStartupMs) stages=\(stageTimings)")
+            }
             applyRuntimeSnapshotFields(from: obj, isStats: false)
             applyThermalFpsCapIfNeeded(force: true)
             applyHudBottomInsetIfNeeded(force: true)

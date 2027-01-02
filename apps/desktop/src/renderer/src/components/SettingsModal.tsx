@@ -9,9 +9,18 @@ import type {
   UpdateCheckState,
   UpdateDownloadMode
 } from '../../../shared/contracts'
+import {
+  formatPackAuthorSummary,
+  getLocalizedPackName,
+  inferSkinPackPolarity,
+  packSelectionKeyEquals,
+  type SkinPackEntry,
+  type VerifiedPack
+} from '../../../shared/openPacks'
 import type { OpenPacksHostController } from '../openPacks/useOpenPacksHost'
+import { PackSourceBadge } from './openPacks/PackAttributionBlock'
 import { appBuildNumber, formatCycleStopVersion } from '../../../shared/buildIdentity'
-import type { DesktopTheme } from '../styles/theme'
+import type { DesktopTheme, DesktopThemeMode } from '../styles/theme'
 import { OpenPacksSettingsPanel } from './openPacks/OpenPacksSettingsPanel'
 import { AboutCreditsContent } from './openPacks/AboutCreditsModal'
 import { GraphicsRenderSettingsPanel } from './GraphicsRenderSettingsPanel'
@@ -118,15 +127,56 @@ const HOME_HERO_ART_OPTIONS: ReadonlyArray<{ id: HomeHeroArtPreference; label: s
   { id: 'studio-classic', label: '经典骑手画室' }
 ]
 
+const THEME_MODE_OPTIONS: ReadonlyArray<{ id: DesktopThemeMode; label: string }> = [
+  { id: 'system', label: '跟随系统' },
+  { id: 'light', label: '亮色' },
+  { id: 'dark', label: '暗色' }
+]
+
 export function AppearanceAndVisualPreferencesCard({
-  account
+  account,
+  activityActive = false,
+  openPacks,
+  theme = 'light',
+  themeMode = theme,
+  onSelectThemeMode,
+  onToggleTheme
 }: {
   account: ReturnType<typeof useAccountFacts>
   activityActive?: boolean
+  openPacks?: OpenPacksHostController
+  theme?: DesktopTheme
+  themeMode?: DesktopThemeMode
+  onSelectThemeMode?: (mode: DesktopThemeMode) => void
+  onToggleTheme?: () => void
 }) {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const currentHero = normalizeHomeHeroArt(account.preferences.homeHeroArt)
+  const availableSkins = openPacks?.loaded.themes.list() ?? []
+  const activeSkin = openPacks?.selections.skin ?? null
+  const boundLightSkin = openPacks?.selections.lightSkin ?? null
+  const boundDarkSkin = openPacks?.selections.darkSkin ?? null
+
+  const { lightSlotSkins, darkSlotSkins } = useMemo(() => {
+    const light: VerifiedPack<'skin'>[] = []
+    const dark: VerifiedPack<'skin'>[] = []
+    for (const pack of availableSkins) {
+      const pol = inferSkinPackPolarity(pack)
+      if (pol === 'light') {
+        light.push(pack)
+      } else if (pol === 'dark') {
+        dark.push(pack)
+      } else {
+        light.push(pack)
+        dark.push(pack)
+      }
+    }
+    return {
+      lightSlotSkins: light.length > 0 ? light : availableSkins,
+      darkSlotSkins: dark.length > 0 ? dark : availableSkins
+    }
+  }, [availableSkins])
 
   const saveHero = async (next: HomeHeroArtPreference) => {
     if (busy || next === currentHero) return
@@ -149,32 +199,181 @@ export function AppearanceAndVisualPreferencesCard({
     }
   }
 
+  const handleModeChange = (nextMode: DesktopThemeMode) => {
+    setNotice(null)
+    if (onSelectThemeMode) {
+      onSelectThemeMode(nextMode)
+      return
+    }
+    if (onToggleTheme && nextMode !== theme) {
+      onToggleTheme()
+    }
+  }
+
+  const selectSkinPackForSlot = async (slot: 'light' | 'dark', pack: VerifiedPack<'skin'>) => {
+    if (!openPacks || busy || activityActive) return
+    setBusy(true)
+    setNotice(null)
+    const shouldSwitchTheme = themeMode !== 'system' && theme !== slot
+    try {
+      const res = await openPacks.selectSkinForSlot(slot, pack.key, {
+        switchThemeToSlot: shouldSwitchTheme
+      })
+      if (res.ok) {
+        const displayName = getLocalizedPackName(pack.manifest.name, pack.manifest.id)
+        const slotLabel = slot === 'dark' ? '暗色模式' : '亮色模式'
+        if (theme === slot || shouldSwitchTheme) {
+          setNotice(`已绑定并应用${slotLabel}皮肤：${displayName}`)
+        } else {
+          setNotice(
+            `已绑定${slotLabel}皮肤：${displayName}（当前跟随系统处于${theme === 'dark' ? '暗色' : '亮色'}，切至${slotLabel}时自动生效）`
+          )
+        }
+      } else if (res.reason) {
+        setNotice(res.reason)
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const renderSkinCardGrid = (
+    slot: 'light' | 'dark',
+    packs: readonly VerifiedPack<'skin'>[],
+    boundPack: VerifiedPack<'skin'> | null
+  ) => {
+    const isSlotActive = theme === slot
+    return (
+      <div className="cs-skin-slot-section" data-testid={`settings-skin-slot-${slot}`}>
+        <div className="cs-skin-slot-header">
+          <span className="wb-settings-pref-label">
+            {slot === 'light' ? '亮色模式绑定皮肤' : '暗色模式绑定皮肤'}
+            <small className={isSlotActive ? 'cs-skin-slot-badge is-active' : 'cs-skin-slot-badge'}>
+              {isSlotActive ? '当前生效槽位' : '备用槽位'}
+            </small>
+          </span>
+          {!isSlotActive && onSelectThemeMode && (
+            <button
+              type="button"
+              className="wb-btn-sm"
+              onClick={() => handleModeChange(slot)}
+              data-testid={`settings-switch-to-${slot}`}
+            >
+              切至{slot === 'dark' ? '暗色' : '亮色'}预览
+            </button>
+          )}
+        </div>
+        <div
+          className="cs-pack-card-grid"
+          role="radiogroup"
+          aria-label={slot === 'light' ? '亮色模式外观皮肤' : '暗色模式外观皮肤'}
+        >
+          {packs.map(pack => {
+            const isBound = Boolean(boundPack) && packSelectionKeyEquals(boundPack!.key, pack.key)
+            const isCurrentlyActive = isSlotActive && Boolean(activeSkin) && packSelectionKeyEquals(activeSkin!.key, pack.key)
+            const entry = pack.entry as SkinPackEntry
+            const palette = slot === 'dark' ? entry.modes.dark : entry.modes.light
+            const swatches = [
+              palette['window.background'],
+              palette['surface.primary'],
+              palette['text.primary'],
+              palette['control.fill'] ?? palette['accent.primary']
+            ].filter((c): c is string => Boolean(c))
+            const name = getLocalizedPackName(pack.manifest.name, pack.manifest.id)
+            return (
+              <button
+                key={`${slot}:${pack.source}:${pack.manifest.id}:${pack.manifest.version}`}
+                type="button"
+                role="radio"
+                aria-checked={isBound}
+                disabled={busy || activityActive}
+                className={isBound ? 'cs-pack-select-card is-selected' : 'cs-pack-select-card'}
+                onClick={() => void selectSkinPackForSlot(slot, pack)}
+                data-testid={`appearance-skin-${pack.manifest.id}`}
+                data-skin-slot={slot}
+              >
+                <div className="cs-pack-select-card__top">
+                  <strong>{name}</strong>
+                  <PackSourceBadge source={pack.source} hostTrustedOfficial={pack.hostTrustedOfficial} />
+                </div>
+                <div className="cs-pack-select-card__author">
+                  <span>作者：{formatPackAuthorSummary(pack.manifest)}</span>
+                  <small>{pack.manifest.license}</small>
+                </div>
+                <div className="cs-pack-spec-row">
+                  <span className="cs-pack-swatches" aria-hidden="true">
+                    {swatches.map((hex, i) => (
+                      <i key={i} style={{ background: hex }} />
+                    ))}
+                  </span>
+                  <span>
+                    {isCurrentlyActive ? '✓ 当前生效' : isBound ? '✓ 已绑定槽位' : '点击选用'}
+                  </span>
+                </div>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    )
+  }
+
   return (
     <section className="wb-settings-card" data-testid="settings-appearance-card">
       <div className="wb-settings-card__head">
-        <h3>画室氛围背景</h3>
-        <span className="wb-settings-scope">即时生效</span>
+        <h3>外观模式与全应用皮肤</h3>
+        <span className="wb-settings-scope">
+          当前生效：{theme === 'dark' ? '暗色' : '亮色'} · 窗口与弹窗同步换肤
+        </span>
       </div>
 
-      <div className="wb-settings-pref-row">
-        <span className="wb-settings-pref-label">今日画室氛围背景</span>
-        <div className="wb-settings-seg" role="radiogroup" aria-label="今日画室氛围背景">
-          {HOME_HERO_ART_OPTIONS.map(opt => (
+      <div className="wb-settings-pref-row" style={{ marginBottom: 12 }}>
+        <span className="wb-settings-pref-label">
+          外观模式（亮 / 暗分别绑定一套皮肤，自动或手动切换）
+        </span>
+        <div className="wb-settings-seg" role="radiogroup" aria-label="外观模式" data-testid="settings-theme-mode-group">
+          {THEME_MODE_OPTIONS.map(opt => (
             <button
               key={opt.id}
               type="button"
               role="radio"
-              aria-checked={currentHero === opt.id}
-              disabled={busy}
-              className={currentHero === opt.id ? 'wb-settings-seg__btn is-active' : 'wb-settings-seg__btn'}
-              onClick={() => void saveHero(opt.id)}
-              data-testid={`settings-hero-${opt.id}`}
+              aria-checked={themeMode === opt.id}
+              className={themeMode === opt.id ? 'wb-settings-seg__btn is-active' : 'wb-settings-seg__btn'}
+              onClick={() => handleModeChange(opt.id)}
+              data-testid={`settings-theme-mode-${opt.id}`}
             >
               {opt.label}
             </button>
           ))}
         </div>
       </div>
+
+      {availableSkins.length > 0 && openPacks ? (
+        <div className="wb-settings-skin-picker" data-testid="settings-skin-picker">
+          {renderSkinCardGrid('light', lightSlotSkins, boundLightSkin)}
+          {renderSkinCardGrid('dark', darkSlotSkins, boundDarkSkin)}
+        </div>
+      ) : (
+        <div className="wb-settings-pref-row">
+          <span className="wb-settings-pref-label">今日画室氛围背景</span>
+          <div className="wb-settings-seg" role="radiogroup" aria-label="今日画室氛围背景">
+            {HOME_HERO_ART_OPTIONS.map(opt => (
+              <button
+                key={opt.id}
+                type="button"
+                role="radio"
+                aria-checked={currentHero === opt.id}
+                disabled={busy}
+                className={currentHero === opt.id ? 'wb-settings-seg__btn is-active' : 'wb-settings-seg__btn'}
+                onClick={() => void saveHero(opt.id)}
+                data-testid={`settings-hero-${opt.id}`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {notice && <p className="wb-settings-notice" role="status">{notice}</p>}
     </section>
@@ -670,6 +869,8 @@ export function SettingsModal({
   telemetryStore,
   openPacks,
   theme = 'light',
+  themeMode = theme,
+  onSelectThemeMode,
   onToggleTheme,
   onClose,
   activityActive,
@@ -692,6 +893,8 @@ export function SettingsModal({
   telemetryStore: ActivityTelemetryStore
   openPacks?: OpenPacksHostController
   theme?: DesktopTheme
+  themeMode?: DesktopThemeMode
+  onSelectThemeMode?: (mode: DesktopThemeMode) => void
   onToggleTheme?: () => void
   activityActive: boolean
   escapeDisabled?: boolean
@@ -768,7 +971,16 @@ export function SettingsModal({
                 onOpenNicknameEdit={onOpenNicknameEdit}
               />
               <LocalPreferences key={account.scope} account={account} />
-              <AppearanceAndVisualPreferencesCard key={`visual-${account.scope}`} account={account} activityActive={activityActive} />
+              <AppearanceAndVisualPreferencesCard
+                key={`visual-${account.scope}`}
+                account={account}
+                activityActive={activityActive}
+                openPacks={openPacks}
+                theme={theme}
+                themeMode={themeMode}
+                onSelectThemeMode={onSelectThemeMode}
+                onToggleTheme={onToggleTheme}
+              />
               {onOpenRiderGarage && (
                 <section className="wb-settings-card" data-testid="settings-rider-garage-card">
                   <div className="wb-settings-card__head">
@@ -807,6 +1019,8 @@ export function SettingsModal({
             <OpenPacksSettingsPanel
               openPacks={openPacks}
               theme={theme}
+              themeMode={themeMode}
+              onSelectThemeMode={onSelectThemeMode}
               onToggleTheme={onToggleTheme}
               onOpenAboutCredits={() => setActiveTab('about')}
             />

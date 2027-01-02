@@ -15,6 +15,7 @@ struct SceneRoamScreen: View {
     let config: SceneRoamSessionConfig
     @ObservedObject var preferences: CycleKitPreferencesStore
     let activeRiderPackBinding: RiderPackRuntimeBinding?
+    var packMode: PackBuildMode = .official
     let onLaunchSegment: (SceneGroup, String) -> Void
     let onExit: () -> Void
 
@@ -64,6 +65,31 @@ struct SceneRoamScreen: View {
                 CycleKit3dWebViewHost(controller: viewportController)
                     .ignoresSafeArea()
 
+                if !viewportController.hudOnly && viewportController.loadState.showsCoverOverlay {
+                    CycleKit3dLoadingCoverView(
+                        sceneId: config.group.sceneId,
+                        sceneName: config.route.title,
+                        routeBriefLine: String(
+                            format: "%.1f km · 爬升 %.0f m · 均坡 %.1f%%",
+                            config.route.distanceMeters / 1000.0,
+                            config.route.elevationGainMeters,
+                            config.route.avgGradePct
+                        ),
+                        loadState: viewportController.loadState,
+                        loadingStatus: viewportController.loadingStatus,
+                        loadExpectation: viewportController.loadExpectation,
+                        loadStartedAt: viewportController.loadStartedAt,
+                        trainerConnected: true,
+                        hasRuntimeWarning: false,
+                        escapeLabel: "返回赛段详情",
+                        onEscapeAction: onExit,
+                        packMode: packMode,
+                        isOutdoorMode: true
+                    )
+                    .transition(.opacity)
+                    .zIndex(1)
+                }
+
                 // Strictly 0-blur charcoal top bar + bottom centered roam control dock
                 VStack(spacing: 0) {
                     topBar
@@ -76,6 +102,7 @@ struct SceneRoamScreen: View {
                         .frame(maxWidth: min(1040, max(320, geo.size.width - 32)))
                         .padding(.bottom, max(16, geo.safeAreaInsets.bottom + 10))
                 }
+                .zIndex(2)
             }
             .onAppear {
                 let resolved = SceneWeatherCatalog.resolvedOption(

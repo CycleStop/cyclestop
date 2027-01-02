@@ -8,6 +8,7 @@ import type { CatalogSegment } from '../shared/segmentContracts'
 import {
   OPEN_PACK_TYPES,
   PackLoader,
+  SKIN_V2_HERO_MAX_BYTES,
   evaluateRideStartSafety,
   isSafeRelativePackPath,
   resolveAllPackSelections,
@@ -21,6 +22,7 @@ import {
   type PackLoaderResult,
   type PackManifest,
   type PackMode,
+  type PackSelectionKey,
   type PackSource,
   type PackType,
   type ScenePackEntry
@@ -31,6 +33,17 @@ const MAX_PACK_UNCOMPRESSED_BYTES: Readonly<Record<PackType, number>> = {
   rider: 24 * 1024 * 1024,
   skin: 1 * 1024 * 1024,
   hud: 1 * 1024 * 1024
+}
+const MAX_SKIN_V2_ARTWORK_UNCOMPRESSED_BYTES = 3 * 1024 * 1024
+
+function maxUncompressedBytesForManifest(manifest: PackManifest): number {
+  if (
+    manifest.type === 'skin' &&
+    (manifest.schemaVersion === '0.2.0' || manifest.capabilities.includes('skin.artwork.v2'))
+  ) {
+    return MAX_SKIN_V2_ARTWORK_UNCOMPRESSED_BYTES
+  }
+  return MAX_PACK_UNCOMPRESSED_BYTES[manifest.type]
 }
 
 export const MAX_INDEX_JSON_BYTES = 1 * 1024 * 1024
@@ -467,7 +480,7 @@ export async function verifyPackDirectoryOnDisk(params: {
     return { ok: false, diagnostics: manifestRes.diagnostics.map(d => ({ ...d, path: d.path ?? params.logicalPath })) }
   }
   const manifest = manifestRes.manifest
-  const maxBytes = MAX_PACK_UNCOMPRESSED_BYTES[manifest.type]
+  const maxBytes = maxUncompressedBytesForManifest(manifest)
 
   // Exact file set match (all non-manifest files must be declared in manifest.files[])
   const actualNonManifest = new Set(allFiles.filter(f => f.rel !== 'manifest.json').map(f => f.rel))
@@ -1030,6 +1043,40 @@ export class OpenPacksHostService {
     return {
       text: this.current.thirdPartyNoticesText,
       sourcePath: this.current.thirdPartyNoticesSource
+    }
+  }
+
+  /**
+   * Reads a verified Skin v0.2 hero artwork image strictly from disk for an already-verified
+   * skin pack, verifying path confinement, size cap (`<= 1.5 MiB`), and SHA-256 digest match.
+   */
+  async readVerifiedSkinHeroAsset(
+    key: PackSelectionKey
+  ): Promise<{ mediaType: 'image/webp' | 'image/jpeg'; dataBase64: string; sha256: string } | null> {
+    if (!key || key.type !== 'skin') return null
+    const pack = this.currentLoaded.themes.getByKey(key)
+    if (!pack) return null
+    const hero = this.currentLoaded.themes.resolveHeroArtwork(pack)
+    if (!hero) return null
+    const baseRoot =
+      pack.source === 'local'
+        ? resolve(this.options.localPacksRoot)
+        : resolve(this.options.openPacksDir, 'packs')
+    const packRoot = resolve(baseRoot, pack.path)
+    if (!packRoot.startsWith(baseRoot + sep)) return null
+    const filePath = resolve(packRoot, hero.relativeRef)
+    if (!filePath.startsWith(packRoot + sep)) return null
+    try {
+      const bytes = await readFileBounded(filePath, Math.min(SKIN_V2_HERO_MAX_BYTES, hero.bytes))
+      if (bytes.byteLength !== hero.bytes) return null
+      if (sha256Hex(bytes) !== hero.sha256) return null
+      return {
+        mediaType: hero.mediaType,
+        dataBase64: bytes.toString('base64'),
+        sha256: hero.sha256
+      }
+    } catch {
+      return null
     }
   }
 

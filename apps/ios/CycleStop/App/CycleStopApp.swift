@@ -11,15 +11,18 @@ struct CycleStopApp: App {
 
     var body: some Scene {
         WindowGroup {
-            MainShellView(
-                authManager: authManager,
-                preferences: preferences,
-                uploadStore: uploadStore,
+            ThemeSyncRootView(
                 shellStore: shellStore,
                 openPackStore: openPackStore
-            )
-            .preferredColorScheme(shellStore.isDarkTheme ? .dark : .light)
-            .environment(\.cycleStopPalette, openPackStore.resolvedPalette(isDark: shellStore.isDarkTheme))
+            ) {
+                MainShellView(
+                    authManager: authManager,
+                    preferences: preferences,
+                    uploadStore: uploadStore,
+                    shellStore: shellStore,
+                    openPackStore: openPackStore
+                )
+            }
             .onOpenURL { url in
                 Task {
                     await authManager.handleIncomingUniversalOrSchemeURL(url)
@@ -29,18 +32,83 @@ struct CycleStopApp: App {
     }
 }
 
+/// Observes the OS color scheme ABOVE `.preferredColorScheme(...)` so `AppThemeMode.system`
+/// faithfully tracks macOS/iPadOS dark mode changes and drives the active light/dark skin slot.
+private struct ThemeSyncRootView<Content: View>: View {
+    @Environment(\.colorScheme) private var osColorScheme
+    @ObservedObject var shellStore: AppShellStore
+    @ObservedObject var openPackStore: OpenPackStore
+    let content: () -> Content
+
+    var body: some View {
+        content()
+            .preferredColorScheme(shellStore.preferredColorScheme)
+            .environment(\.cycleStopPalette, openPackStore.resolvedPalette(isDark: shellStore.isDarkTheme))
+            .onAppear {
+                shellStore.updateSystemColorScheme(osColorScheme)
+                openPackStore.setResolvedDarkTheme(shellStore.isDarkTheme)
+            }
+            .onChange(of: osColorScheme) { _, next in
+                shellStore.updateSystemColorScheme(next)
+                openPackStore.setResolvedDarkTheme(shellStore.isDarkTheme)
+            }
+            .onChange(of: shellStore.isDarkTheme) { _, dark in
+                openPackStore.setResolvedDarkTheme(dark)
+            }
+            .onChange(of: shellStore.themeMode) { _, _ in
+                openPackStore.setResolvedDarkTheme(shellStore.isDarkTheme)
+            }
+    }
+}
+
 /// Root observable state coordinating the 6-channel iPadOS shell, async catalog pre-indexing,
 /// cloud Today status, real Rust 20Hz telemetry & FIT sealing, BLE state, and unified overlays.
 @MainActor
 final class AppShellStore: ObservableObject {
+    private static let themeModeDefaultsKey = "cs.shell.themeMode.v2"
+    private static let legacyDarkDefaultsKey = "cs.shell.isDarkTheme.v1"
+
     // Channel & Shell Theme
     @Published var activeChannel: CycleKitChannel = .today
     @Published var overlayStack = OverlayStackState()
+    @Published var themeMode: AppThemeMode = .system
+    @Published private(set) var systemIsDark: Bool = false
     @Published var isDarkTheme: Bool = false
     @Published var isRadialExpanded: Bool = false
     @Published var initiallyExpandD1: Bool = false
     @Published var initialCoursesViewMode: PlazaViewMode = .spatial
     @Published var focusedSegmentSceneId: String?
+
+    var preferredColorScheme: ColorScheme? {
+        switch themeMode {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+
+    func setThemeMode(_ mode: AppThemeMode) {
+        themeMode = mode
+        UserDefaults.standard.set(mode.rawValue, forKey: Self.themeModeDefaultsKey)
+        recomputeResolvedDarkTheme()
+    }
+
+    func updateSystemColorScheme(_ scheme: ColorScheme) {
+        let next = (scheme == .dark)
+        guard systemIsDark != next else {
+            recomputeResolvedDarkTheme()
+            return
+        }
+        systemIsDark = next
+        recomputeResolvedDarkTheme()
+    }
+
+    private func recomputeResolvedDarkTheme() {
+        let resolved = themeMode.resolveIsDark(systemIsDark: systemIsDark)
+        if isDarkTheme != resolved {
+            isDarkTheme = resolved
+        }
+    }
 
     // Catalog & Cloud Today Snapshot
     @Published var workouts: [CatalogWorkout] = []
@@ -107,6 +175,8 @@ final class AppShellStore: ObservableObject {
     @Published var cockpitInitial2dMode: Bool = false
     @Published var cockpitInitialSettingsOpen: Bool = false
     @Published var cockpitInitialHoldLoadingCover: Bool = false
+    @Published var cockpitPreviewSuppressLoadingCover: Bool = false
+    private var debugForcePreviewReady: Bool = false
     @Published var rideRuntimeWarning: String?
     @Published var rideLaunchSafetyError: String?
     @Published var rideEngineState: RideEngineLaunchState = .idle
@@ -129,6 +199,22 @@ final class AppShellStore: ObservableObject {
     @Published var trainerConnectedDeviceId: String?
     @Published var hrConnectedName: String?
     @Published var hrConnectedDeviceId: String?
+    @Published var isReconnectingInRideTrainer: Bool = false
+    @Published var inRideDeviceNotice: String?
+    private var inRideHrScanTimeoutTask: Task<Void, Never>?
+
+    var inRideHrScanCandidates: [InRideHrScanCandidate] {
+        discoveredBleDevices
+            .filter { $0.roles.contains(.heartRate) && $0.id != hrConnectedDeviceId }
+            .map { dev in
+                InRideHrScanCandidate(
+                    id: dev.id,
+                    name: dev.name,
+                    rssi: dev.rssi,
+                    isLastUsed: dev.id == hrConnectedDeviceId
+                )
+            }
+    }
     @Published var simSupported: Bool = true
     @Published var fakeTrainerEnabled: Bool = false {
         didSet { applyFakeTrainerState() }
@@ -152,6 +238,8 @@ final class AppShellStore: ObservableObject {
     private var renderSummariesRing = BoundedRingBuffer<RideRenderSummary>(capacity: 5)
     private var pendingDebugOpenSheet: String?
     private var pendingDebugRideFlow: String?
+    private var pendingDebugSkinPackId: String?
+    private var pendingDebugHudPackId: String?
 
     func recordBleRuntimeEvent(kind: String, detail: String) {
         bleRuntimeEventsRing.record(
@@ -174,13 +262,40 @@ final class AppShellStore: ObservableObject {
     }
 
     init() {
+        let defaults = UserDefaults.standard
+        if let rawMode = defaults.string(forKey: Self.themeModeDefaultsKey),
+           let parsed = AppThemeMode(rawValue: rawMode) {
+            themeMode = parsed
+        } else if defaults.object(forKey: Self.legacyDarkDefaultsKey) != nil {
+            themeMode = defaults.bool(forKey: Self.legacyDarkDefaultsKey) ? .dark : .light
+        } else {
+            themeMode = .system
+        }
+        isDarkTheme = themeMode.resolveIsDark(systemIsDark: false)
+
         #if DEBUG
         let args = ProcessInfo.processInfo.arguments
         if args.contains("-local5173") {
             local5173Enabled = true
         }
+        if let idx = args.firstIndex(of: "-themeMode"), idx + 1 < args.count,
+           let parsed = AppThemeMode(rawValue: args[idx + 1].lowercased()) {
+            themeMode = parsed
+            isDarkTheme = parsed.resolveIsDark(systemIsDark: systemIsDark)
+        }
         if args.contains("-dark") {
+            themeMode = .dark
             isDarkTheme = true
+        }
+        if args.contains("-light") {
+            themeMode = .light
+            isDarkTheme = false
+        }
+        if let idx = args.firstIndex(of: "-skinPack"), idx + 1 < args.count {
+            pendingDebugSkinPackId = args[idx + 1]
+        }
+        if let idx = args.firstIndex(of: "-hudPack"), idx + 1 < args.count {
+            pendingDebugHudPackId = args[idx + 1]
         }
         if args.contains("-expandD1") {
             initiallyExpandD1 = true
@@ -202,6 +317,10 @@ final class AppShellStore: ObservableObject {
         }
         if let idx = args.firstIndex(of: "-rideFlow"), idx + 1 < args.count {
             pendingDebugRideFlow = args[idx + 1].lowercased()
+        }
+        if args.contains("-previewReady") {
+            debugForcePreviewReady = true
+            cockpitPreviewSuppressLoadingCover = true
         }
         #endif
     }
@@ -326,6 +445,20 @@ final class AppShellStore: ObservableObject {
             if let cached = await todayClient.loadCachedSnapshot() {
                 self.todaySnapshot = cached
             }
+
+            #if DEBUG
+            if let packStore = openPackStore {
+                packStore.setResolvedDarkTheme(self.isDarkTheme)
+                if let skinId = self.pendingDebugSkinPackId {
+                    self.pendingDebugSkinPackId = nil
+                    _ = packStore.selectPackById(skinId, domain: .skin)
+                }
+                if let hudId = self.pendingDebugHudPackId {
+                    self.pendingDebugHudPackId = nil
+                    _ = packStore.selectPackById(hudId, domain: .hud)
+                }
+            }
+            #endif
 
             applyPendingDebugSheetIfNeeded()
             await applyPendingDebugRideFlowIfNeeded(preferences: preferences, uploadStore: uploadStore)
@@ -480,6 +613,7 @@ final class AppShellStore: ObservableObject {
         cockpitInitial2dMode = initial2dMode
         cockpitInitialSettingsOpen = initialSettingsOpen
         cockpitInitialHoldLoadingCover = initialHoldLoadingCover
+        cockpitPreviewSuppressLoadingCover = debugForcePreviewReady && !initialHoldLoadingCover
         rideOwner = rideAuth?.owner
         activeRideSession = sessionCfg
         setShellOverlay(.countdown, open: true)
@@ -777,6 +911,76 @@ final class AppShellStore: ObservableObject {
             guard d.id == item.id else { return d }
             return DiscoveredBleDeviceItem(id: d.id, name: d.name, rssi: d.rssi, roles: d.roles, isConnected: true, isSimulated: d.isSimulated)
         }
+    }
+
+    func startInRideHrScan() {
+        inRideDeviceNotice = nil
+        inRideHrScanTimeoutTask?.cancel()
+        if runtimeBridge.adapterMode == .rigsim {
+            isScanningBle = true
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let hrItem = DiscoveredBleDeviceItem(
+                    id: RigSimDeviceConstants.hrDeviceId,
+                    name: "RigSim 模拟心率带",
+                    rssi: -52,
+                    roles: [.heartRate],
+                    isConnected: false,
+                    isSimulated: true
+                )
+                if !self.discoveredBleDevices.contains(where: { $0.id == hrItem.id }) {
+                    self.discoveredBleDevices.append(hrItem)
+                }
+                self.isScanningBle = false
+                self.inRideDeviceNotice = "已扫描到可用心率带，点击连接即可原地热补连"
+            }
+            return
+        }
+        isScanningBle = true
+        runtimeBridge.startBleScan()
+        inRideHrScanTimeoutTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(12))
+            guard let self, !Task.isCancelled else { return }
+            if self.isScanningBle {
+                self.isScanningBle = false
+                self.runtimeBridge.stopBleScan()
+            }
+        }
+    }
+
+    func hotConnectInRideHrAsync(_ candidate: InRideHrScanCandidate) async -> Bool {
+        inRideHrScanTimeoutTask?.cancel()
+        if isScanningBle {
+            isScanningBle = false
+            runtimeBridge.stopBleScan()
+        }
+        inRideDeviceNotice = "正在原地热补连 \(candidate.name)…"
+        await runtimeBridge.connectBleDeviceAsync(
+            deviceId: candidate.id,
+            label: candidate.name,
+            roles: [.heartRate]
+        )
+        hrConnectedName = candidate.name
+        hrConnectedDeviceId = candidate.id
+        inRideDeviceNotice = "已补连心率带 \(candidate.name)（不中断控阻与房间）"
+        return true
+    }
+
+    func reconnectInRideTrainerAsync() async -> Bool {
+        guard let deviceId = trainerConnectedDeviceId, !deviceId.isEmpty else {
+            inRideDeviceNotice = "未找到已绑定骑行台，请稍后重试"
+            return false
+        }
+        isReconnectingInRideTrainer = true
+        inRideDeviceNotice = "正在重连骑行台（恢复后将 3 秒软爬坡恢复阻力）…"
+        defer { isReconnectingInRideTrainer = false }
+        let res = await runtimeBridge.devicesReconnectAsync(kind: "trainer", deviceId: deviceId)
+        if res.ok {
+            inRideDeviceNotice = "骑行台已重连，正在 3 秒软爬坡恢复目标控阻"
+        } else {
+            inRideDeviceNotice = "骑行台重连未完成，请确认通电后重试"
+        }
+        return res.ok
     }
 
     func disconnectAllBle() {
@@ -1195,7 +1399,7 @@ final class AppShellStore: ObservableObject {
     }
 
     func toggleTheme() {
-        isDarkTheme.toggle()
+        setThemeMode(isDarkTheme ? .light : .dark)
     }
 
     private func applyPendingDebugSheetIfNeeded() {
@@ -1286,7 +1490,7 @@ final class AppShellStore: ObservableObject {
         try? await Task.sleep(for: .milliseconds(900))
 
         switch flow {
-        case "workout", "workout2d", "workoutminimal", "settings", "loadingcover":
+        case "workout", "workoutsolo", "workout2d", "workoutminimal", "settings", "loadingcover":
             let wk = workouts.first(where: { $0.title.contains("甜区") }) ?? workouts.first
             let cfg = ActiveRideSessionConfig(
                 title: wk?.title ?? "甜区训练 3×12′",
@@ -1317,7 +1521,8 @@ final class AppShellStore: ObservableObject {
                 initialHoldLoadingCover: flow == "loadingcover"
             )
 
-        case "segment":
+        case "segment", "segmentsolo", "segmentsettings", "loadingcoversegment":
+            let isSquadFlow = flow == "segment"
             let group = sceneGroups.first(where: { $0.sceneId == "longjing" }) ?? sceneGroups.first
             let cfg = ActiveRideSessionConfig(
                 title: group?.defaultSegment.title ?? "龙井北坡 · Longjing2",
@@ -1331,15 +1536,20 @@ final class AppShellStore: ObservableObject {
                 intensityPercent: 100,
                 trainerDifficultyPercent: 100,
                 initialControlMode: "sim",
-                isSquad: true,
-                squadRoomCode: "739204",
-                squadMembers: [SquadMemberSpec(userId: "self", displayName: "QY 骑手", slot: 0, isHost: true, isReady: true, trainerReady: true, rideKind: .segmentSim)],
-                squadPacers: [
+                isSquad: isSquadFlow,
+                squadRoomCode: isSquadFlow ? "739204" : "",
+                squadMembers: isSquadFlow ? [SquadMemberSpec(userId: "self", displayName: "QY 骑手", slot: 0, isHost: true, isReady: true, trainerReady: true, rideKind: .segmentSim)] : [],
+                squadPacers: isSquadFlow ? [
                     SquadPacerSpec(id: "p1", name: "爬坡领骑 #2", slot: 1, targetWkg: 3.4)
-                ],
+                ] : [],
                 riderWeightKg: preferences.riderWeightKg
             )
-            startRideSessionConfig(cfg, initialPaused: false)
+            startRideSessionConfig(
+                cfg,
+                initialPaused: false,
+                initialSettingsOpen: flow == "segmentsettings",
+                initialHoldLoadingCover: flow == "loadingcoversegment"
+            )
 
         case "paused":
             let wk = workouts.first(where: { $0.title.contains("甜区") }) ?? workouts.first

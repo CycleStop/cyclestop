@@ -780,8 +780,18 @@ final class OpenPackDemoModeTests: XCTestCase {
             localPacksRootURL: localSandbox,
             defaults: officialDefaults
         )
-        XCTAssertNil(officialStore.activeSkinPack, "Official mode must NOT auto-select demo skin")
-        XCTAssertNil(officialStore.activeHudPack, "Official mode must NOT auto-select demo HUD")
+        let hasBundledOfficialSkins = officialStore.themeRegistry.packs.contains(where: { $0.source == .official })
+        let hasBundledOfficialHuds = officialStore.hudRegistry.packs.contains(where: { $0.source == .official })
+        if hasBundledOfficialSkins {
+            XCTAssertEqual(officialStore.activeSkinPack?.source, .official, "Official bundle must default to an official skin (never demo)")
+        } else {
+            XCTAssertNil(officialStore.activeSkinPack, "Official mode without official skins must NOT auto-select demo skin")
+        }
+        if hasBundledOfficialHuds {
+            XCTAssertEqual(officialStore.activeHudPack?.source, .official, "Official bundle must default to an official HUD (never demo)")
+        } else {
+            XCTAssertNil(officialStore.activeHudPack, "Official mode without official HUDs must NOT auto-select demo HUD")
+        }
         XCTAssertNil(officialStore.activeRiderPack, "Official mode must NOT auto-select demo rider")
         XCTAssertNil(officialStore.activeRiderPackRuntimeBinding, "Official default must emit nil riderPack binding")
         if (Bundle.main.infoDictionary?["UIAppFonts"] as? [String])?.isEmpty == false {
@@ -799,7 +809,11 @@ final class OpenPackDemoModeTests: XCTestCase {
         XCTAssertTrue(officialStore.selectPack(communitySkin.selectionKey))
         XCTAssertEqual(officialStore.activeSkinPack?.selectionKey, communitySkin.selectionKey)
         XCTAssertTrue(officialStore.clearSelection(for: .skin))
-        XCTAssertNil(officialStore.activeSkinPack)
+        if hasBundledOfficialSkins {
+            XCTAssertEqual(officialStore.activeSkinPack?.source, .official)
+        } else {
+            XCTAssertNil(officialStore.activeSkinPack)
+        }
 
         // 2. OpenPackStore.reload() MUST be refused while riding (isSelectionFrozenForRide == true)
         let bundledOpenPacks = Bundle.main.resourceURL?.appendingPathComponent("open-packs", isDirectory: true)
@@ -1517,5 +1531,436 @@ final class OpenPackDemoModeTests: XCTestCase {
         )
         XCTAssertEqual(bleCountingSentinel.callCount, 0, "Rejecting rigsim:* on .ble MUST occur before invoking bleIo")
         _ = await bleBridge.shutdownAsync(budgetMs: 2500)
+    }
+
+    /// Build 904 HD Visual Evidence Capture on iPad Simulator (env-gated via `CYCLESTOP_B904_CAPTURE_DIR`).
+    /// Dynamically enumerates all bundled skins & HUDs for the active `PackBuildMode` (`demo` or `official`),
+    /// so zero official pack identifiers or private paths live in the public test source.
+    func testBuild904VisualEvidenceCapture() async throws {
+        guard let outDir = ProcessInfo.processInfo.environment["CYCLESTOP_B904_CAPTURE_DIR"], !outDir.isEmpty else {
+            return
+        }
+        let fm = FileManager.default
+        try fm.createDirectory(atPath: outDir, withIntermediateDirectories: true)
+
+        func captureView<V: View>(
+            _ view: V,
+            palette: CycleStopPalette,
+            size: CGSize,
+            filename: String,
+            settleIterations: Int = 8,
+            settleInterval: TimeInterval = 0.08
+        ) {
+            let activeScene = UIApplication.shared.connectedScenes
+                .compactMap { $0 as? UIWindowScene }
+                .first
+            let window = activeScene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: CGRect(origin: .zero, size: size))
+            window.frame = CGRect(origin: .zero, size: size)
+            window.windowLevel = .alert + 2
+            let rootView = view
+                .frame(width: size.width, height: size.height)
+                .clipped()
+                .environment(\.cycleStopPalette, palette)
+            let host = UIHostingController(rootView: rootView)
+            host.view.frame = CGRect(origin: .zero, size: size)
+            host.view.backgroundColor = UIColor(red: 0.04, green: 0.055, blue: 0.08, alpha: 1.0)
+            window.rootViewController = host
+            window.makeKeyAndVisible()
+            for _ in 0..<settleIterations {
+                window.frame = CGRect(origin: .zero, size: size)
+                host.view.frame = CGRect(origin: .zero, size: size)
+                host.view.setNeedsLayout()
+                host.view.layoutIfNeeded()
+                RunLoop.main.run(until: Date().addingTimeInterval(settleInterval))
+            }
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1.0
+            let renderer = UIGraphicsImageRenderer(size: size, format: format)
+            let image = renderer.image { ctx in
+                if !host.view.drawHierarchy(in: CGRect(origin: .zero, size: size), afterScreenUpdates: true) {
+                    host.view.layer.render(in: ctx.cgContext)
+                }
+            }
+            if let png = image.pngData() {
+                try? png.write(to: URL(fileURLWithPath: "\(outDir)/\(filename)"))
+            }
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+
+        let mode = OpenPackStore.detectBundlePackMode()
+        let suiteName = "cn.cyclestop.test.b904capture.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let emptyLocal = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cyclestop-b904-empty-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: emptyLocal, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: emptyLocal) }
+
+        let store = OpenPackStore(buildMode: mode, localPacksRootURL: emptyLocal, defaults: defaults)
+        let groups = await OfflineCatalogRepository.shared.loadSceneGroups(
+            buildMode: mode,
+            openPacksRootURL: store.openPacksRootURL,
+            scenePacks: store.sceneRegistry.packs,
+            forceReload: true
+        )
+        let workouts = await OfflineCatalogRepository.shared.loadAllWorkouts(forceReload: true)
+        let sampleRoute = try XCTUnwrap(groups.first?.defaultSegment)
+        let sampleWorkout = try XCTUnwrap(workouts.first)
+
+        let size13 = CGSize(width: 1366, height: 1024)
+        let size11 = CGSize(width: 1194, height: 834)
+        let sizeSplit = CGSize(width: 900, height: 680)
+
+        if mode == .demo {
+            // Public / Demo track: pure procedural East Asian ink-wash Loading Option A
+            let stdExp = CycleKit3dLoadingFoundation.predictExpectation(
+                sceneComplexity: .medium,
+                cacheWarmth: .warm,
+                isMobile: true
+            )
+            let pubLoading = CycleKit3dLoadingCoverView(
+                sceneId: sampleRoute.worldId,
+                sceneName: "山谷短坡 · 开放示范赛道",
+                routeBriefLine: "2.1 km · 累计爬升 +138 m · 平均坡度 5.8% · 清晨薄雾 14°C",
+                loadState: .loading,
+                loadingStatus: CycleKit3dLoadingStatus(
+                    generation: 1,
+                    stage: .materialsAndBatch,
+                    stageProgress: 0.52,
+                    overallProgress: 0.46,
+                    labelZh: "正在装配沿途植被与静态场景",
+                    elapsedMs: 3400
+                ),
+                loadExpectation: stdExp,
+                loadStartedAt: Date().addingTimeInterval(-3.4),
+                trainerConnected: true,
+                hasRuntimeWarning: false,
+                escapeLabel: "切换极简视图",
+                onEscapeAction: {},
+                packMode: .demo,
+                isOutdoorMode: true,
+                coordinateSeal: "30.21°N · 120.11°E",
+                previewElapsedMsOverride: 3400,
+                previewProgressOverride: 0.46
+            )
+            captureView(pubLoading, palette: .dark, size: size13, filename: "19-ipad-loading-option-a-public-ink.png")
+            return
+        }
+
+        // Official mode: capture all bundled skins, all bundled HUDs, 13"/11"/SplitView 2-Tab drawers, and Loading Option A
+        let skins = store.themeRegistry.packs
+        XCTAssertGreaterThanOrEqual(skins.count, 6, "Official bundle must include all 6 official skins")
+        for (idx, skinPack) in skins.enumerated() {
+            let slug = skinPack.packId.replacingOccurrences(of: ".", with: "-")
+            _ = store.selectPack(skinPack.selectionKey)
+            let pres = ResolvedSkinV2Presentation.resolve(from: skinPack)
+            let darkOnly = skinPack.skinEntry?.modes["dark"] != nil && skinPack.skinEntry?.modes["light"] == nil
+            let isDark = darkOnly || skinPack.packId.contains("obsidian") || skinPack.packId.contains("night")
+            let palette = store.resolvedPalette(isDark: isDark)
+            let todayView = TodayScreen(
+                workouts: workouts,
+                sceneGroups: groups,
+                todaySnapshot: nil,
+                localRecords: [],
+                heroArt: .studio,
+                activeSkinPresentation: pres,
+                activeSkinAttribution: "\(skinPack.displayName) · \(skinPack.manifest.author.name)",
+                effectiveFtpWatts: 260,
+                selectedCompanionSceneId: sampleRoute.worldId,
+                isAuthenticated: false,
+                trainerConnected: true,
+                hrConnected: true,
+                isFakeTrainerActive: false,
+                onOpenPulseSheet: {},
+                onOpenDevicesSheet: {},
+                onStartWorkoutLaunch: { _, _ in },
+                onOpenSegmentExplore: {},
+                onOpenRideAgain: {},
+                onOpenCompanionScenePicker: {},
+                onNavigateToCourses: {},
+                onNavigateToCalendar: {}
+            )
+            let num = String(format: "%02d", idx + 1)
+            captureView(todayView, palette: palette, size: size13, filename: "\(num)-ipad-skin-\(slug).png")
+        }
+
+        let segCfg = ActiveRideSessionConfig(
+            title: sampleRoute.title,
+            isSegmentSim: true,
+            workout: nil,
+            route: sampleRoute,
+            sceneId: sampleRoute.worldId,
+            sceneName: sampleRoute.title,
+            worldId: sampleRoute.worldId,
+            ftpWatts: 260,
+            intensityPercent: 100,
+            trainerDifficultyPercent: 100,
+            initialControlMode: "sim",
+            isSquad: false,
+            squadMembers: [],
+            squadPacers: [],
+            riderWeightKg: 68.0
+        )
+        let courseCfg = ActiveRideSessionConfig(
+            title: sampleWorkout.title,
+            isSegmentSim: false,
+            workout: sampleWorkout,
+            route: nil,
+            sceneId: sampleRoute.worldId,
+            sceneName: sampleRoute.title,
+            worldId: sampleRoute.worldId,
+            ftpWatts: 260,
+            intensityPercent: 100,
+            trainerDifficultyPercent: 100,
+            initialControlMode: "erg",
+            isSquad: false,
+            squadMembers: [],
+            squadPacers: [],
+            riderWeightKg: 68.0
+        )
+        let squadSegCfg = ActiveRideSessionConfig(
+            title: sampleRoute.title,
+            isSegmentSim: true,
+            workout: nil,
+            route: sampleRoute,
+            sceneId: sampleRoute.worldId,
+            sceneName: sampleRoute.title,
+            worldId: sampleRoute.worldId,
+            ftpWatts: 260,
+            intensityPercent: 100,
+            trainerDifficultyPercent: 100,
+            initialControlMode: "sim",
+            isSquad: true,
+            squadRoomCode: "LJ-904",
+            squadMembers: (1...6).map { i in
+                SquadMemberSpec(
+                    userId: "u\(i)",
+                    displayName: "车手 \(i)",
+                    slot: i,
+                    isHost: i == 1,
+                    isReady: true,
+                    trainerReady: true,
+                    rideKind: .segmentSim,
+                    colorHex: 0xFFE39A
+                )
+            },
+            squadPacers: [],
+            riderWeightKg: 68.0
+        )
+
+        func makeLiveHub(isSegment: Bool) -> CycleKitTelemetryHub {
+            let hub = CycleKitTelemetryHub()
+            hub.resetForNewRide()
+            hub.setRideActive(true)
+            let hrSeries = [138, 141, 144, 146, 148, 150, 151, 152, 153, 152]
+            for (stepIdx, hrVal) in hrSeries.enumerated() {
+                hub.ingestFromRuntime(
+                    ParsedTelemetryDelta(
+                        seq: Int64(100 + stepIdx),
+                        powerW: 248,
+                        cadenceRpm: 91,
+                        heartRateBpm: hrVal,
+                        speedMps: 24.6 / 3.6,
+                        gradePct: isSegment ? 6.2 : 0.0,
+                        distanceM: 1480.0,
+                        totalAscentM: 176.0,
+                        routeSMeters: 1480.0,
+                        elapsedS: 1344.0,
+                        timelineS: 1344.0,
+                        activeSectorIndex: 1,
+                        lapPhase: isSegment ? "in_segment" : "",
+                        segmentTimerS: 384.2,
+                        segmentCoveredM: 1480.0,
+                        segmentRemainingM: 920.0,
+                        segmentAvgPowerW: 238.0,
+                        segmentAvgHrBpm: 152.0,
+                        activeSectorTimerS: 146.8,
+                        activeSectorAvgPowerW: 248.0,
+                        activeSectorAvgHrBpm: 154.0,
+                        activeSectorAvgCadenceRpm: 91.0,
+                        powerIsFresh: true,
+                        cadenceIsFresh: true,
+                        hrIsFresh: true
+                    )
+                )
+            }
+            hub.clock.delta = hub.latestDelta
+            return hub
+        }
+
+        let huds = store.hudRegistry.packs
+        XCTAssertGreaterThanOrEqual(huds.count, 6, "Official bundle must include all 6 official HUDs")
+        let prefs = CycleKitPreferencesStore(defaults: defaults)
+        var gfx = prefs.graphics
+        gfx.showFps = true
+        prefs.graphics = gfx
+
+        for (idx, hudPack) in huds.enumerated() {
+            let isSeg = (idx % 2 == 0)
+            let slug = hudPack.packId.replacingOccurrences(of: ".", with: "-")
+            let modeSuffix = isSeg ? "segment" : "course"
+            let cockpit = RideCockpitScreen(
+                config: isSeg ? segCfg : courseCfg,
+                telemetryHub: makeLiveHub(isSegment: isSeg),
+                preferences: prefs,
+                riderAppearance: .default,
+                trainerConnected: true,
+                trainerName: "KICKR CORE 4A2F",
+                hrConnected: true,
+                hrName: "Polar H10",
+                simSupported: true,
+                activeHudPack: hudPack,
+                activeRiderPackBinding: store.activeRiderPackRuntimeBinding,
+                packMode: .official,
+                hudPacks: huds,
+                onSelectHudPack: { _ in },
+                initialSettingsOpen: false,
+                initialHoldLoadingCover: false,
+                previewSuppressLoadingCover: true,
+                onSetMode: { _ in },
+                onSetIntensityPercent: { _ in },
+                onSetTrainerDifficulty: { _ in },
+                onSkipStep: {},
+                onEnterSegment: {},
+                onReleaseGraceful: { true },
+                onPauseRide: {},
+                onResumeRide: {},
+                onLeaveSquad: {},
+                onFinishRide: { _ in }
+            )
+            let num = String(format: "%02d", idx + 7)
+            captureView(cockpit, palette: .dark, size: size13, filename: "\(num)-ipad-hud-\(slug)-\(modeSuffix).png")
+        }
+
+        // 13-16: 13"/11"/SplitView 2-Tab Settings Drawers (Tab 1 Cockpit 6-HUD + Tab 2 Devices HR Hot-Connect)
+        let hrCandidates = [
+            InRideHrScanCandidate(id: "ble:polar-h10", name: "Polar H10 · 8C1D", rssi: -52, isLastUsed: true),
+            InRideHrScanCandidate(id: "ble:garmin-hrm", name: "Garmin HRM-Pro · 3F90", rssi: -64, isLastUsed: false)
+        ]
+        let defaultHud = store.hudRegistry.activePack ?? huds.first
+        let drawerShots: [(String, CGSize, ActiveRideSessionConfig, InRideSettingsTab, Bool)] = [
+            ("13-ipad-13in-drawer-tab1-cockpit-6hud.png", size13, courseCfg, .cockpit, true),
+            ("14-ipad-13in-drawer-tab2-devices-hr-hotconnect.png", size13, squadSegCfg, .devices, false),
+            ("15-ipad-11in-drawer-tab2-devices-hr-hotconnect.png", size11, squadSegCfg, .devices, false),
+            ("16-ipad-splitview-drawer-tab2-devices-hr-hotconnect.png", sizeSplit, squadSegCfg, .devices, false)
+        ]
+        for (fname, sz, cfg, tab, hrConn) in drawerShots {
+            var measuredG: CGRect?
+            var measuredD: CGRect?
+            let cockpit = RideCockpitScreen(
+                config: cfg,
+                telemetryHub: makeLiveHub(isSegment: cfg.isSegmentSim),
+                preferences: prefs,
+                riderAppearance: .default,
+                trainerConnected: true,
+                trainerName: "KICKR CORE 4A2F",
+                hrConnected: hrConn,
+                hrName: hrConn ? "Polar H10" : nil,
+                simSupported: true,
+                activeHudPack: defaultHud,
+                activeRiderPackBinding: store.activeRiderPackRuntimeBinding,
+                packMode: .official,
+                hudPacks: huds,
+                onSelectHudPack: { _ in },
+                isScanningHr: !hrConn,
+                hrCandidates: hrConn ? [] : hrCandidates,
+                onReconnectTrainer: { true },
+                onStartHrScan: {},
+                onHotConnectHr: { _ in true },
+                initialSettingsOpen: true,
+                initialSettingsTab: tab,
+                initialHoldLoadingCover: false,
+                previewSuppressLoadingCover: true,
+                onMeasuredCoexistenceFrames: { g, d in
+                    if let g { measuredG = g }
+                    if let d { measuredD = d }
+                },
+                onSetMode: { _ in },
+                onSetIntensityPercent: { _ in },
+                onSetTrainerDifficulty: { _ in },
+                onSkipStep: {},
+                onEnterSegment: {},
+                onReleaseGraceful: { true },
+                onPauseRide: {},
+                onResumeRide: {},
+                onLeaveSquad: {},
+                onFinishRide: { _ in }
+            )
+            captureView(cockpit, palette: .dark, size: sz, filename: fname, settleIterations: 12, settleInterval: 0.08)
+            if let g = measuredG, let d = measuredD {
+                let inter = g.intersection(d)
+                let area = inter.isNull ? 0 : (inter.width * inter.height)
+                XCTAssertEqual(area, 0, accuracy: 0.01, "\(fname): Drawer must NOT overlap top-right HUD")
+            }
+        }
+
+        // 17-18: Loading Option A Official 5.5s & >8s cold filmstrip + >=15s escape hatch
+        let stdExp = CycleKit3dLoadingFoundation.predictExpectation(
+            sceneComplexity: .medium,
+            cacheWarmth: .warm,
+            isMobile: true
+        )
+        let coldExp = CycleKit3dLoadingFoundation.predictExpectation(
+            sceneComplexity: .heavy,
+            cacheWarmth: .cold,
+            isMobile: true,
+            hasHeavyVisuals: true
+        )
+        let official5s = CycleKit3dLoadingCoverView(
+            sceneId: sampleRoute.worldId,
+            sceneName: "西湖龙井 · 晨雾北坡",
+            routeBriefLine: "2.4 km · 累计爬升 +245 m · 平均坡度 6.2% · 清晨薄雾 14°C",
+            loadState: .loading,
+            loadingStatus: CycleKit3dLoadingStatus(
+                generation: 1,
+                stage: .pipelineCompile,
+                stageProgress: 0.64,
+                overallProgress: 0.72,
+                labelZh: "正在预编译沿途光影 · 64%",
+                elapsedMs: 5500
+            ),
+            loadExpectation: stdExp,
+            loadStartedAt: Date().addingTimeInterval(-5.5),
+            trainerConnected: true,
+            hasRuntimeWarning: false,
+            escapeLabel: "切换极简视图",
+            onEscapeAction: {},
+            packMode: .official,
+            isOutdoorMode: true,
+            coordinateSeal: "30.21°N · 120.11°E",
+            previewElapsedMsOverride: 5500,
+            previewProgressOverride: 0.72
+        )
+        captureView(official5s, palette: .dark, size: size13, filename: "17-ipad-loading-option-a-official-5s.png")
+
+        let officialCold = CycleKit3dLoadingCoverView(
+            sceneId: sampleRoute.worldId,
+            sceneName: "西湖龙井 · 晨雾北坡",
+            routeBriefLine: "2.4 km · 累计爬升 +245 m · 平均坡度 6.2% · 清晨薄雾 14°C",
+            loadState: .loading,
+            loadingStatus: CycleKit3dLoadingStatus(
+                generation: 1,
+                stage: .shadowReflection,
+                stageProgress: 0.45,
+                overallProgress: 0.88,
+                labelZh: "正在预热日照阴影与水面反射",
+                elapsedMs: 15600
+            ),
+            loadExpectation: coldExp,
+            loadStartedAt: Date().addingTimeInterval(-15.6),
+            trainerConnected: true,
+            hasRuntimeWarning: false,
+            escapeLabel: "切换极简视图",
+            onEscapeAction: {},
+            packMode: .official,
+            isOutdoorMode: true,
+            coordinateSeal: "30.21°N · 120.11°E",
+            onReturnToPrep: {},
+            previewElapsedMsOverride: 15600,
+            previewProgressOverride: 0.88
+        )
+        captureView(officialCold, palette: .dark, size: size13, filename: "18-ipad-loading-option-a-official-cold-filmstrip-15s.png")
     }
 }

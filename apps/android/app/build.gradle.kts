@@ -208,7 +208,30 @@ val syncOpenPacksAssets = tasks.register("syncOpenPacksAssets") {
         delete(stagedOut)
         stagedOut.mkdirs()
 
-        if (!isDemoPackMode) return@doLast
+        if (!isDemoPackMode) {
+            val officialPacksSrc = overlay?.resolve("packs/official")
+                ?: throw GradleException("Official mode requires verified overlay/packs/official directory")
+            val officialIndex = officialPacksSrc.resolve("index.json")
+            val officialTrusted = officialPacksSrc.resolve("trusted-digests.json")
+            if (!officialIndex.isFile || !officialTrusted.isFile) {
+                throw GradleException("Missing official packs index.json or trusted-digests.json under ${officialPacksSrc.absolutePath}")
+            }
+            project.copy {
+                from(officialPacksSrc)
+                into(stagedOut)
+            }
+            if (noticesSource.exists() && noticesSource.isFile) {
+                noticesSource.copyTo(stagedOut.resolve("THIRD_PARTY_NOTICES.generated.txt"), overwrite = true)
+            }
+            val indexText = stagedOut.resolve("index.json").readText(Charsets.UTF_8)
+            if (!indexText.contains("official.skin.daylight-studio") || !indexText.contains("official.hud.sport-precision")) {
+                throw GradleException("Staged official open-packs index.json missing required Build 904 default packs")
+            }
+            logger.lifecycle(
+                "[syncOpenPacksAssets] mode=official staged=${stagedOut.absolutePath} indexExists=true trustedDigestsExists=true"
+            )
+            return@doLast
+        }
         val effectiveRoot = if (configuredRoot != null) File(configuredRoot) else defaultDemoRoot
         val pythonExe = listOfNotNull(
             pythonOverride?.takeIf { it.isNotEmpty() },
@@ -313,6 +336,8 @@ val syncMobile3dAssets = tasks.register<Sync>("syncMobile3dAssets") {
             check(names("worlds").size == 11 && names("segments").size == 21)
             check(destinationDir.resolve("design-v2/badges").listFiles()!!.size >= 20)
             check(destinationDir.resolve("cyclekit-3d/index.html").isFile)
+            check(destinationDir.resolve("open-packs/index.json").isFile)
+            check(destinationDir.resolve("open-packs/trusted-digests.json").isFile)
             catalog.resolve("manifest.json").writeText(JsonOutput.toJson(mapOf(
                 "version" to 1, "worlds" to names("worlds"), "segments" to names("segments"),
                 "workouts" to names("workouts")
@@ -367,6 +392,14 @@ val verifyDemoMergedAssetsIsolation = tasks.register("verifyDemoMergedAssetsIsol
         for ((label, root) in checkRoots) {
             if (!root.resolve("open-packs/index.json").isFile) {
                 violations.add("$label missing open-packs/index.json")
+            } else {
+                val idxText = root.resolve("open-packs/index.json").readText(Charsets.UTF_8)
+                if (idxText.contains("official.skin.") || idxText.contains("official.hud.")) {
+                    violations.add("$label/open-packs/index.json leaks official packs in demo mode")
+                }
+            }
+            if (root.resolve("open-packs/trusted-digests.json").exists()) {
+                violations.add("$label leaks official trusted-digests.json in demo mode")
             }
             if (!root.resolve("cyclekit-runtime.json").isFile) {
                 violations.add("$label missing cyclekit-runtime.json")
@@ -413,6 +446,11 @@ tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.con
 }
 tasks.matching { it.name == "testDebugUnitTest" }.configureEach {
     dependsOn(syncOpenPacksAssets, syncRuntimeConfigAsset)
+    if (this is Test) {
+        systemProperty("cyclestop.openPacks.stagedDir", openPacksStagedDir.get().asFile.absolutePath)
+        systemProperty("cyclestop.runtimeConfig.stagedDir", runtimeConfigStagedDir.get().asFile.absolutePath)
+        systemProperty("cyclestop.packMode", packMode)
+    }
     if (!isDemoPackMode && this is Test) {
         dependsOn(syncMobile3dAssets)
         systemProperty("distribution.assets", webGpuAssets.get().asFile.absolutePath)

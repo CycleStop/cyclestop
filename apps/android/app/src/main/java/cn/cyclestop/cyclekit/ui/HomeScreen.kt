@@ -132,6 +132,8 @@ fun HomeScreen(
     pendingUploadCount: Int = 0,
     walRecoveryMessage: String?,
     preferencesState: CycleKitPreferencesState = CycleKitPreferencesState(),
+    activeSkinPresentation: cn.cyclestop.cyclekit.hudv2.ResolvedSkinV2Presentation? = null,
+    activeSkinIsLocalFile: Boolean = false,
     effectiveFtpWatts: Int = preferencesState.ftpWatts,
     effectiveRiderWeightKg: Double = preferencesState.riderWeightKg,
     todaySnapshot: TodayStatusSnapshot? = null,
@@ -156,7 +158,26 @@ fun HomeScreen(
     val cs = CycleStopTheme.colors
     val coroutineScope = rememberCoroutineScope()
     val heroArt = preferencesState.heroArt
-    val heroAssetPath = SceneVisualRegistry.resolvePackAwareHomeHeroPath(heroArt)
+    val skinHeroPath = activeSkinPresentation?.heroArtworkAssetPath?.takeIf { it.isNotBlank() }
+    val heroAssetPath = skinHeroPath ?: SceneVisualRegistry.resolvePackAwareHomeHeroPath(heroArt)
+    val heroIsLocalFile = skinHeroPath != null && activeSkinIsLocalFile
+    val heroScrimBrush = remember(activeSkinPresentation, cs.heroScrimBrush) {
+        val stops = activeSkinPresentation?.scrimStops
+        if (stops != null && stops.size >= 2) {
+            Brush.horizontalGradient(
+                colorStops = stops.map { st ->
+                    st.position.coerceIn(0f, 1f) to Color(
+                        red = (st.rgba.r / 255.0).toFloat().coerceIn(0f, 1f),
+                        green = (st.rgba.g / 255.0).toFloat().coerceIn(0f, 1f),
+                        blue = (st.rgba.b / 255.0).toFloat().coerceIn(0f, 1f),
+                        alpha = st.rgba.a.toFloat().coerceIn(0f, 1f),
+                    )
+                }.toTypedArray(),
+            )
+        } else {
+            cs.heroScrimBrush
+        }
+    }
     val walCount = maxOf(pendingWalRecords.size, rideState.pendingWalCount)
     val isActivityActive = isRideActiveState(rideState.activityState)
 
@@ -218,10 +239,11 @@ fun HomeScreen(
             .fillMaxSize()
             .background(cs.stage),
     ) {
-        // Full-bleed Design v2 Hero Artwork (default sunlit architectural studio)
+        // Full-bleed Skin v0.2 or Design v2 Hero Artwork (unified 6-channel workbench shell)
         DesignV2AssetImage(
             assetPath = heroAssetPath,
             contentDescription = heroArt.labelZh,
+            isLocalFile = heroIsLocalFile,
             contentScale = ContentScale.Crop,
             alignment = Alignment.CenterEnd,
             maxDimensionPx = 1600,
@@ -229,11 +251,11 @@ fun HomeScreen(
             modifier = Modifier.fillMaxSize(),
         )
 
-        // Smooth Directional Warm Ivory / Charcoal Scrim (left crystal readable -> right sunlit bike)
+        // Smooth Directional Warm Ivory / Charcoal Scrim (or Skin v0.2 scrimStops)
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(cs.heroScrimBrush),
+                .background(heroScrimBrush),
         )
 
         // Layer 1 (Top-Left): Clean Editorial Chinese Date (No red dot, no English)

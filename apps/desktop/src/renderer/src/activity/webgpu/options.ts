@@ -1,4 +1,5 @@
 import type { RiderAppearancePreference, WorkoutDefinition } from '../../../../shared/contracts'
+import type { LoadingStageId, StageTimingMap } from '../../../../shared/loadingProtocol'
 import type { RiderPackSelection } from '../cyclist/proceduralRiderAssembler'
 import type { CameraMode } from '../cameraModes'
 import type { GatePlanMessage, GateStepMessage } from '../gateScheduler'
@@ -50,6 +51,8 @@ export type WebGpuSurfaceOptions = {
   renderMetrics?: RideRenderMetricsCollector
   stats(stats: SceneStats): void
   status(message: string): void
+  onLoadingStage?(stage: LoadingStageId, stageProgress: number, labelZh: string): void
+  onStageTimings?(timings: StageTimingMap, totalMs: number): void
   fail(error: unknown): void
 }
 

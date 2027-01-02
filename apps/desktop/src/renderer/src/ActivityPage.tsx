@@ -6,8 +6,15 @@ import { ActivityViewport, type ActivityViewMode } from './activity/ActivityView
 import { liveMetric, type ActivityTelemetryStore, type TelemetrySample } from './activity/telemetryStore'
 import { DualRingGauge } from './activity/DualRingGauge'
 import { CockpitHudOverlay } from './activity/CockpitHudOverlay'
+import { resolveHudV2CompositionMode } from './activity/hudV2/HudV2Compositions'
 import { createEndHold, END_HOLD_MS } from './activity/endHold'
-import { getLocalizedPackName, type VerifiedPack } from '../../shared/openPacks'
+import {
+  getLocalizedPackName,
+  packSelectionKeyEquals,
+  type PackSelectionAnalyticsPayload,
+  type PackSelectionKey,
+  type VerifiedPack
+} from '../../shared/openPacks'
 import type { CameraMode } from './activity/ThreeSceneLayer'
 import type { RiderPackSelection } from './activity/cyclist/proceduralRiderAssembler'
 import type { DeviceBindings, DeviceKind, FtpSource, Preferences, RuntimeStatus, Snapshot } from './api'
@@ -16,7 +23,7 @@ import type { WorkoutPowerTarget, WorkoutStep } from './workoutTypes'
 import { buildZoneColorStops, getFtpZone } from './workoutZones'
 import { formatDuration } from './formatDuration'
 import { ftpSourceLabel } from './components/accountFacts'
-import { SegmentHeader, SectorRail, segmentHeart, segmentPower } from './activity/SegmentHud'
+import { SegmentHeader, SectorRail, segmentCadence, segmentHeart, segmentPower } from './activity/SegmentHud'
 import { SegmentElevationDock, type SquadDockPeer } from './activity/SegmentElevationDock'
 import { SquadCard } from './activity/SquadCard'
 import { SquadStartCountdownOverlay, type SquadStartGate } from './activity/SquadStartCountdownOverlay'
@@ -41,6 +48,7 @@ import type {
   MinimalWindowMode,
   RideRenderSummary
 } from '../../shared/contracts'
+import type { LoadingStatusMessage, StageTimingMap } from '../../shared/loadingProtocol'
 import {
   applyPresetSelection,
   defaultGraphicsRuntimeSnapshot,
@@ -99,6 +107,9 @@ type ActivityPageProps = {
   onCancelSquadStartGate?(): void
   preferences?: Preferences
   activeHudPack?: VerifiedPack<'hud'> | null
+  availableHudPacks?: readonly VerifiedPack<'hud'>[]
+  onSelectHudPack?(key: PackSelectionKey): Promise<{ ok: boolean; reason?: string }>
+  packSelectionAnalytics?: PackSelectionAnalyticsPayload
   activeRiderPack?: RiderPackSelection | null
   activeSkinPackName?: string | null
   activeRiderPackName?: string | null
@@ -111,6 +122,9 @@ type ActivityPageProps = {
   onActivityView?(view: ActivityViewMode): void
   onMinimalModeChange?(mode: MinimalWindowMode): void
   minimalExitSignal?: number
+  minimalEnterSignal?: number
+  onLoadingStatus?(status: LoadingStatusMessage): void
+  onStageTimings?(timings: StageTimingMap, totalMs: number): void
   onSceneReady?(): void
   hostReady?: boolean
   voiceStatus?: string
@@ -120,6 +134,10 @@ type ActivityPageProps = {
   onVoicePttCancel?(): void
   bindings?: DeviceBindings | null
   onReconnect?(kind: DeviceKind): Promise<void>
+  onScanDevices?(options?: { kind?: DeviceKind; timeoutSeconds?: number }): Promise<unknown>
+  onConnectDevice?(kind: DeviceKind, deviceId: string, generation: number): Promise<unknown>
+  onDisconnectDevice?(kind: DeviceKind): Promise<unknown>
+  onSettingsOpenChange?(open: boolean): void
   renderSceneSlot?(telemetry: Pick<ActivityTelemetryStore, 'readLatest'>): ReactNode
   runtimeStatus: RuntimeStatus
   endFallbackError?: string | null
@@ -508,7 +526,17 @@ function buildPreStartDisplayActivity(session: ActivitySession): NonNullable<Sna
   }
 }
 
-function WorkoutStepRail({ session, activity, store }: { session: WorkoutSession; activity: NonNullable<Snapshot['activity']>; store: ActivityTelemetryStore }) {
+function WorkoutStepRail({
+  session,
+  activity,
+  store,
+  liveTelemetry
+}: {
+  session: WorkoutSession
+  activity: NonNullable<Snapshot['activity']>
+  store: ActivityTelemetryStore
+  liveTelemetry: Snapshot['telemetry']
+}) {
   const [expanded, setExpanded] = useState(true)
   const current = useRef<HTMLLIElement>(null)
   const list = useRef<HTMLOListElement>(null)
@@ -518,24 +546,35 @@ function WorkoutStepRail({ session, activity, store }: { session: WorkoutSession
       container.scrollTop = Math.max(0, item.offsetTop + item.offsetHeight - container.clientHeight)
     }
   }, [activity.step.index, expanded])
-  return <section className="activity-glass step-rail" aria-label="Next Intervals">
+  return <section className="activity-glass step-rail" aria-label="课程分段">
     <button type="button" aria-expanded={expanded} aria-controls="activity-step-list" onClick={() => setExpanded(!expanded)}>
-      <span>{expanded ? '⌄' : '›'} Next Intervals</span><small>{activity.step.index}/{session.workout.steps.length} DONE</small>
+      <span>{expanded ? '⌄' : '›'} 课程分段</span><small>{activity.step.index}/{session.workout.steps.length} 已完成</small>
     </button>
     <ol id="activity-step-list" ref={list} hidden={!expanded}>
       {session.workout.steps.map((step, index) => {
         const active = index === activity.step.index
         const complete = index < activity.step.index
         const average = (metric: 'power' | 'heart_rate' | 'cadence') => {
-          const value = complete ? store.readStepAverage(index, metric) : null
-          return value === null ? null : Math.round(value)
+          const fromStore = complete || active ? store.readStepAverage(index, metric) : null
+          if (fromStore !== null) return Math.round(fromStore)
+          if (active) {
+            const liveVal = liveMetric(liveTelemetry[metric])
+            return liveVal === null ? null : Math.round(liveVal)
+          }
+          return null
         }
         const power = average('power')
+        const hr = average('heart_rate')
+        const cadence = average('cadence')
         return <li key={step.id} ref={active ? current : undefined} aria-current={active ? 'step' : undefined} data-complete={complete}>
           <strong>{complete && <span className="interval-check">✓ </span>}{step.name}</strong>
           <div className="interval-detail">
-            <span>{formatDuration(active ? activity.step.remaining_seconds : step.durationSeconds)} · {power === null ? targetLabel(step, session.ftp, activity.intensity_percent) : `${power} W`}</span>
-            {complete && <span className="interval-sensors"><i aria-label="心率">♥</i> {average('heart_rate') ?? '—'} · {average('cadence') ?? '—'} rpm</span>}
+            <span>{formatDuration(active ? activity.step.remaining_seconds : step.durationSeconds)} · {complete ? segmentPower(power) : targetLabel(step, session.ftp, activity.intensity_percent)}</span>
+            {(complete || active) && (
+              <span className="interval-sensors" data-testid={`interval-metrics-${index}`}>
+                {segmentPower(power)} · {segmentHeart(hr)} · {segmentCadence(cadence)}
+              </span>
+            )}
           </div>
         </li>
       })}
@@ -773,9 +812,22 @@ export function ActivityPage(props: ActivityPageProps) {
   return <Execution {...props} snapshot={frame.snapshot} key={executionKey} />
 }
 
-function Execution({ session, telemetryStore, peerStore, squadStartGate, onSquadStartGo, onCancelSquadStartGate, snapshot, preferences, activeHudPack, activeRiderPack, activeSkinPackName, activeRiderPackName, weightKg = 70, toolbarSlots, modalOpen,
-  initialViewMode, runtimeStatus, endFallbackError, busy, hostReady, voiceStatus, bindings, onReconnect, onUpdatePreferences,
-  onLiveGraphicsRuntimeChange, onActivityView, onMinimalModeChange, minimalExitSignal = 0, onSceneReady, renderSceneSlot, onIntensity, onMode, onEnterSegment, onTrainerDifficulty, onPause, onResume, onSkip, onEnd }: ActivityPageProps & { snapshot: Snapshot }) {
+export function resolveCockpitHudIsFreeRide(params: {
+  readonly isSegment: boolean
+  readonly freeRide: boolean
+  readonly hasPowerTarget: boolean
+}): boolean {
+  return params.isSegment ? params.freeRide : (params.freeRide || !params.hasPowerTarget)
+}
+
+export function shouldShowInRideSquadBadge(peerStore?: SquadPeerStore): boolean {
+  if (!peerStore) return false
+  return peerStore.readSquadView().roomCode !== null
+}
+
+function Execution({ session, telemetryStore, peerStore, squadStartGate, onSquadStartGo, onCancelSquadStartGate, snapshot, preferences, activeHudPack, availableHudPacks = [], onSelectHudPack, packSelectionAnalytics, activeRiderPack, activeSkinPackName, activeRiderPackName, weightKg = 70, toolbarSlots, modalOpen,
+  initialViewMode, runtimeStatus, endFallbackError, busy, hostReady, voiceStatus, bindings, onReconnect, onScanDevices, onConnectDevice, onDisconnectDevice, onSettingsOpenChange, onUpdatePreferences,
+  onLiveGraphicsRuntimeChange, onActivityView, onMinimalModeChange, minimalExitSignal = 0, minimalEnterSignal = 0, onLoadingStatus, onStageTimings, onSceneReady, renderSceneSlot, onIntensity, onMode, onEnterSegment, onTrainerDifficulty, onPause, onResume, onSkip, onEnd }: ActivityPageProps & { snapshot: Snapshot }) {
   const peerVersionRef = useRef(0)
   useSyncExternalStore(
     onStoreChange =>
@@ -802,6 +854,18 @@ function Execution({ session, telemetryStore, peerStore, squadStartGate, onSquad
   const [camera, setCamera] = useState<CameraMode>(cameras[0])
   const [cameraToast, setCameraToast] = useState(false)
   const [settings, setSettings] = useState(false)
+  const [settingsTab, setSettingsTab] = useState<'cockpit' | 'devices'>('cockpit')
+  const [hrScanExpanded, setHrScanExpanded] = useState(false)
+  const [trainerSwitchConfirm, setTrainerSwitchConfirm] = useState(false)
+  const [trainerScanExpanded, setTrainerScanExpanded] = useState(false)
+  const [deviceActionBusy, setDeviceActionBusy] = useState<string | null>(null)
+  const [deviceErrorByKind, setDeviceErrorByKind] = useState<{ trainer: string | null; heart_rate: string | null }>({
+    trainer: null,
+    heart_rate: null
+  })
+  const [trainerSoftRampNotice, setTrainerSoftRampNotice] = useState<string | null>(null)
+  const [hrAlertDismissed, setHrAlertDismissed] = useState(false)
+  const softRampTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const [notice, setNotice] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const [endPending, setEndPending] = useState(false)
@@ -863,12 +927,26 @@ function Execution({ session, telemetryStore, peerStore, squadStartGate, onSquad
   const canPause = !blocked && (activity.state === 'paused' || activity.state === 'running')
   const canSkip = !isSegment && canControl && activity.step.index < session.workout.steps.length - 1 && !skipCooling
   const deviceChangesLocked = ['running', 'paused', 'error', 'ending'].includes(activity.state)
-  const canReconnect = ready && ['created', 'waiting_for_motion'].includes(activity.state)
+  const canReconnect = ready && ['created', 'waiting_for_motion', 'running', 'paused'].includes(activity.state)
   const focusEnd = () => { setSettings(false); endButton.current?.focus() }
   const trainerConnected = ready && snapshot.devices.trainer_connection === 'connected'
   const hrConnected = ready && snapshot.devices.hr_connection === 'connected'
   const trainerFresh = trainerConnected && liveMetric(snapshot.telemetry.power) !== null && liveMetric(snapshot.telemetry.cadence) !== null
   const hrFresh = hrConnected && liveMetric(snapshot.telemetry.heart_rate) !== null
+  const hrWasBoundOrConnected = Boolean(bindings?.heart_rate || snapshot.devices.heart_rate?.id)
+  const hrDisconnectedAfterStart = !hrConnected && hrWasBoundOrConnected
+  const hrUnconnectedHint = !hrConnected && !hrWasBoundOrConnected
+  const hasDeviceAttention = !trainerConnected || hrDisconnectedAfterStart || hrUnconnectedHint
+  const openDrawer = (preferredTab?: 'cockpit' | 'devices') => {
+    setSettingsTab(preferredTab ?? (hasDeviceAttention ? 'devices' : 'cockpit'))
+    setSettings(true)
+  }
+  useEffect(() => {
+    onSettingsOpenChange?.(settings)
+  }, [onSettingsOpenChange, settings])
+  useEffect(() => {
+    if (hrConnected) setHrAlertDismissed(false)
+  }, [hrConnected])
   const resolvedAutoPreset = preferences?.graphicsRuntime?.resolvedAutoPreset ?? 'high'
   const graphics = normalizeGraphicsPreferences(
     preferences?.graphics,
@@ -957,10 +1035,20 @@ function Execution({ session, telemetryStore, peerStore, squadStartGate, onSquad
         restrictionReasons: summary.restrictionReasons
       }
     }).catch(() => {})
-    void window.cycleStopDesktop?.diagnosticsRecordRenderSummary?.(summary).catch(() => {})
+    const enrichedSummary: RideRenderSummary = packSelectionAnalytics
+      ? {
+          ...summary,
+          ui_skin_id: packSelectionAnalytics.ui_skin_id,
+          cockpit_hud_id: packSelectionAnalytics.cockpit_hud_id
+        }
+      : summary
+    void window.cycleStopDesktop?.diagnosticsRecordRenderSummary?.(enrichedSummary).catch(() => {})
   }
   const useOpenHudPack = Boolean(activeHudPack) && viewMode !== 'minimal'
-  const rawDrawerLayout = resolveInRideSettingsDrawerLayout({
+  const hudComposition = useOpenHudPack && activeHudPack
+    ? resolveHudV2CompositionMode(activeHudPack.entry)
+    : undefined
+  const drawerLayout = resolveInRideSettingsDrawerLayout({
     viewportWidth: measuredGeometry.viewportWidth,
     viewportHeight: measuredGeometry.viewportHeight,
     topToolbarBottom: measuredGeometry.topToolbarBottom,
@@ -971,28 +1059,9 @@ function Execution({ session, telemetryStore, peerStore, squadStartGate, onSquad
     sideInset: measuredGeometry.sideInset,
     isSegmentMode: isSegment,
     isMinimalMode: false,
-    bottomDockHeight: measuredGeometry.bottomDockHeight,
-    defaultDrawerWidth: 292
+    unifiedTopRightHud: true,
+    bottomDockHeight: measuredGeometry.bottomDockHeight
   })
-  // When an Open HUD Pack replaces the legacy right-hand DualRingGauge, there is no duplicate right gauge
-  // occupying the bottom-right corner; anchor the drawer cleanly to the right edge and allow it to use
-  // the full vertical band strictly above the host safety bottom dock (never clipping controls on narrow screens).
-  const drawerLayout = useOpenHudPack
-    ? {
-        ...rawDrawerLayout,
-        trailing: measuredGeometry.sideInset,
-        maxHeight: Math.max(
-          rawDrawerLayout.maxHeight,
-          Math.max(
-            0,
-            measuredGeometry.viewportHeight -
-              rawDrawerLayout.top -
-              measuredGeometry.bottomDockHeight -
-              12
-          )
-        )
-      }
-    : rawDrawerLayout
   const fpsPillTone = resolveFpsPillTone(liveGraphicsRuntime.measuredFps, liveGraphicsRuntime.effectiveFpsCap)
   const fpsPillEngineTag = formatEngineHudTag(liveGraphicsRuntime.effectiveEngine)
   const fpsPillText = liveGraphicsRuntime.measuredFps !== null
@@ -1008,7 +1077,20 @@ function Execution({ session, telemetryStore, peerStore, squadStartGate, onSquad
   }, [onMinimalModeChange, viewMode, minimalLayout, minimalPinned])
   useLayoutEffect(() => () => { onMinimalModeChange?.({ active: false }) }, [onMinimalModeChange])
   const normalizedFallbackError = endFallbackError ? formatFriendlySafetyAlert(endFallbackError) : null
-  const rawAlert = normalizedFallbackError ?? (isPreStartGate ? null : activityBanner(snapshot, runtimeStatus)) ?? (pending || endPending ? '正在等待骑行台确认操作。' : null)
+  const hrDisconnectAlert =
+    !isPreStartGate && hrDisconnectedAfterStart && !hrAlertDismissed
+      ? '心率带信号中断 · 控阻与骑行不受影响，可随时热重连'
+      : null
+  const trainerDisconnectAlert =
+    !isPreStartGate && !trainerConnected && ready
+      ? '骑行台已断连 · 控阻已暂停，保持安全滑行（不会退出房间）'
+      : null
+  const rawAlert =
+    normalizedFallbackError ??
+    trainerDisconnectAlert ??
+    (isPreStartGate ? null : activityBanner(snapshot, runtimeStatus)) ??
+    hrDisconnectAlert ??
+    (pending || endPending ? '正在等待骑行台确认操作。' : null)
   const isWaitingAlert = isWaitingControlBanner(rawAlert)
   const [shownWaitingAlert, setShownWaitingAlert] = useState<string | null>(null)
   const [bannerDelay] = useState(() => createDelayedBannerController(setShownWaitingAlert))
@@ -1052,6 +1134,12 @@ function Execution({ session, telemetryStore, peerStore, squadStartGate, onSquad
     lastMinimalExitSignalRef.current = minimalExitSignal
     if (viewMode === 'minimal') selectView(lastFullView)
   }, [minimalExitSignal, viewMode, lastFullView])
+  const lastMinimalEnterSignalRef = useRef(minimalEnterSignal)
+  useEffect(() => {
+    if (minimalEnterSignal === lastMinimalEnterSignalRef.current) return
+    lastMinimalEnterSignalRef.current = minimalEnterSignal
+    if (viewMode !== 'minimal') selectView('minimal')
+  }, [minimalEnterSignal, viewMode])
   const toggleMinimalLayout = () => {
     const next: MinimalLayout = minimalLayout === 'portrait' ? 'compact' : 'portrait'
     setMinimalLayout(next)
@@ -1090,6 +1178,7 @@ function Execution({ session, telemetryStore, peerStore, squadStartGate, onSquad
     clearTimeout(skipTimer.current)
     clearTimeout(noticeTimer.current)
     clearTimeout(cameraTimer.current)
+    clearTimeout(softRampTimer.current)
   }, [])
   useEffect(() => {
     const isModalOrSettingsOpen = () => Boolean(settings || modalOpen || document.querySelector('dialog[open], [aria-modal="true"]'))
@@ -1173,19 +1262,166 @@ function Execution({ session, telemetryStore, peerStore, squadStartGate, onSquad
       </button>
     </div>
   </>
-  const trailing = <button type="button" className="ride-settings-toggle" aria-label="骑行设置" aria-expanded={settings}
-    aria-controls="ride-settings" onClick={() => setSettings(!settings)}>⚙<i data-ok={trainerFresh && (!bindings?.heart_rate || hrFresh)} aria-hidden="true" /></button>
+  const trailing = (
+    <button
+      type="button"
+      className="ride-settings-toggle"
+      aria-label="骑行设置"
+      aria-expanded={settings}
+      aria-controls="ride-settings"
+      onClick={() => (settings ? setSettings(false) : openDrawer())}
+    >
+      ⚙
+      <i
+        data-ok={trainerFresh && hrConnected && hrFresh}
+        data-tone={!trainerConnected || hrDisconnectedAfterStart ? 'error' : hrUnconnectedHint ? 'warn' : 'ok'}
+        aria-hidden="true"
+      />
+    </button>
+  )
 
-  const devices = [
-    { kind: 'trainer', name: '骑行台', connection: snapshot.devices.trainer_connection, connected: trainerConnected, fresh: trainerFresh },
-    { kind: 'heart_rate', name: '心率带', connection: snapshot.devices.hr_connection, connected: hrConnected, fresh: hrFresh }
-  ] as const
-  const showDeviceRecovery = devices.some(device => !device.connected && (device.kind === 'trainer' || bindings?.[device.kind]))
-  const alertAction = endFallbackError
-    ? <button type="button" onClick={focusEnd}>定位重试结束</button>
-    : !trainerConnected && (deviceChangesLocked
-      ? <button type="button" onClick={focusEnd}>定位到结束按钮</button>
-      : <button type="button" onClick={() => setSettings(true)}>打开设备设置</button>)
+  const scannedDevices = snapshot.devices.scan?.devices ?? []
+  const scannedHrDevices = scannedDevices.filter(d => d.kind === 'heart_rate')
+  const scannedTrainerDevices = scannedDevices.filter(d => d.kind === 'trainer')
+  const scanGeneration = snapshot.devices.scan?.generation ?? 1
+  const isScanningBle = snapshot.devices.scan?.status === 'scanning'
+
+  const handleTriggerReconnect = async (kind: DeviceKind) => {
+    if (!onReconnect || deviceActionBusy) return
+    setDeviceActionBusy(`reconnect:${kind}`)
+    setDeviceErrorByKind(prev => ({ ...prev, [kind]: null }))
+    try {
+      await onReconnect(kind)
+      if (kind === 'trainer') {
+        const targetText =
+          !isSegment && activity.resolved_intent_target_watts
+            ? `ERG ${Math.round(activity.resolved_intent_target_watts)} W`
+            : isSegment
+              ? 'SIM 坡度控阻'
+              : '目标阻力'
+        setTrainerSoftRampNotice(`已重连 · 正在 3 秒柔启恢复 ${targetText}`)
+        clearTimeout(softRampTimer.current)
+        softRampTimer.current = setTimeout(() => setTrainerSoftRampNotice(null), 3200)
+        showNotice('骑行台已重连 · 正在 3 秒柔启恢复控阻')
+      } else {
+        showNotice('心率带已热重连 · 心率数据 1 秒内恢复')
+      }
+    } catch {
+      setDeviceErrorByKind(prev => ({
+        ...prev,
+        [kind]:
+          kind === 'trainer'
+            ? '未检测到骑行台广播，请确认电源或轻踩踏板唤醒'
+            : '未检测到心率带信号，请确认已佩戴湿润电极后重试'
+      }))
+    } finally {
+      setDeviceActionBusy(null)
+    }
+  }
+
+  const handleInlineScan = async (kind: DeviceKind) => {
+    if (kind === 'heart_rate') setHrScanExpanded(true)
+    else setTrainerScanExpanded(true)
+    if (!onScanDevices || deviceActionBusy) return
+    setDeviceActionBusy(`scan:${kind}`)
+    setDeviceErrorByKind(prev => ({ ...prev, [kind]: null }))
+    try {
+      await onScanDevices({ kind, timeoutSeconds: 12 })
+    } catch {
+      setDeviceErrorByKind(prev => ({
+        ...prev,
+        [kind]:
+          kind === 'heart_rate'
+            ? '心率带扫描未启动，请确认蓝牙权限与电源状态'
+            : '骑行台扫描未启动，请确认蓝牙状态或先暂停控阻'
+      }))
+    } finally {
+      setDeviceActionBusy(null)
+    }
+  }
+
+  const handleInlineConnect = async (kind: DeviceKind, deviceId: string, label: string) => {
+    if (!onConnectDevice || deviceActionBusy) return
+    setDeviceActionBusy(`connect:${deviceId}`)
+    setDeviceErrorByKind(prev => ({ ...prev, [kind]: null }))
+    try {
+      if (kind === 'heart_rate' && hrConnected && onDisconnectDevice) {
+        await onDisconnectDevice('heart_rate')
+      }
+      await onConnectDevice(kind, deviceId, scanGeneration)
+      if (kind === 'heart_rate') {
+        setHrScanExpanded(false)
+        showNotice(`已热补连心率带：${label}（未中断骑行与房间）`)
+      } else {
+        setTrainerScanExpanded(false)
+        setTrainerSwitchConfirm(false)
+        showNotice(`已连接骑行台：${label}`)
+      }
+    } catch {
+      setDeviceErrorByKind(prev => ({
+        ...prev,
+        [kind]:
+          kind === 'heart_rate'
+            ? `未能连接到 ${label}，请确认佩戴正常后重试`
+            : `未能连接到 ${label}，请确认骑行台已唤醒`
+      }))
+    } finally {
+      setDeviceActionBusy(null)
+    }
+  }
+
+  const handleEmergencyUnload = () => {
+    if (canControl && !freeRide) {
+      invoke(() => onMode('free_ride', startControlTiming()))
+      showNotice('已执行紧急卸阻：已释放控阻并切至自由滑行')
+    }
+    focusEnd()
+  }
+
+  const handleHotSwitchHud = async (pack: VerifiedPack<'hud'>) => {
+    if (!onSelectHudPack) return
+    const res = await onSelectHudPack(pack.key)
+    if (res.ok) {
+      showNotice(`已切换座舱 HUD：${getLocalizedPackName(pack.manifest.name, pack.manifest.id)}`)
+    } else if (res.reason) {
+      showNotice(res.reason)
+    }
+  }
+
+  const alertAction = endFallbackError ? (
+    <button type="button" onClick={focusEnd}>定位重试结束</button>
+  ) : !trainerConnected && ready ? (
+    <span style={{ display: 'inline-flex', gap: 6 }}>
+      <button
+        type="button"
+        data-testid="alert-quick-reconnect"
+        onClick={() => {
+          openDrawer('devices')
+          if (bindings?.trainer && onReconnect) {
+            void handleTriggerReconnect('trainer')
+          }
+        }}
+      >
+        一键重连 / 设备
+      </button>
+      <button type="button" onClick={focusEnd}>定位结束按钮</button>
+    </span>
+  ) : hrDisconnectAlert ? (
+    <span style={{ display: 'inline-flex', gap: 6 }}>
+      <button type="button" data-testid="alert-hr-reconnect" onClick={() => openDrawer('devices')}>
+        一键重连 / 设备
+      </button>
+      <button type="button" onClick={() => setHrAlertDismissed(true)}>稍后处理</button>
+    </span>
+  ) : null
+
+  const livePowerW = liveMetric(snapshot.telemetry.power)
+  const liveCadenceRpm = liveMetric(snapshot.telemetry.cadence)
+  const liveHrBpm = liveMetric(snapshot.telemetry.heart_rate)
+  const trainerDisplayName = snapshot.devices.trainer?.label ?? bindings?.trainer?.label ?? '智能骑行台'
+  const hrDisplayName = snapshot.devices.heart_rate?.label ?? bindings?.heart_rate?.label ?? '心率带'
+  const inSquadRoom = shouldShowInRideSquadBadge(peerStore)
+  const squadPeerCount = inSquadRoom && peerStore ? Math.max(1, peerStore.readPeers().length + 1) : 0
   const dockPeers: readonly SquadDockPeer[] | undefined = peerStore ? peerStore.readPeers() : undefined
   const localSegmentId = isSegment
     ? (activeSegment?.id ?? session.segment.id)
@@ -1203,44 +1439,10 @@ function Execution({ session, telemetryStore, peerStore, squadStartGate, onSquad
         : hasContinuousLoop(session.sceneSegment)
           ? session.sceneSegment.trackBounds.segmentEndMeters - session.sceneSegment.trackBounds.segmentStartMeters
           : null)
-  const hudPlacementStyle: CSSProperties | undefined = (() => {
-    if (!useOpenHudPack) return undefined
-    const vw = measuredGeometry.viewportWidth
-    const edge = measuredGeometry.sideInset
-    const leftBandWidth = isSegment
-      ? Math.min(252, Math.max(192, vw * 0.185))
-      : Math.min(315, Math.max(194, vw * 0.22))
-    const leftSafe = Math.ceil(edge + leftBandWidth + 12)
-    const rightLimit = settings
-      ? Math.floor(vw - drawerLayout.trailing - drawerLayout.width - 12)
-      : Math.floor(vw - edge - 176)
-    const availableHorizontal = rightLimit - leftSafe
-    const topPx = isSegment ? Math.max(122, measuredGeometry.topToolbarBottom + 76) : edge
-
-    if (availableHorizontal >= 380) {
-      const widthPx = Math.min(620, availableHorizontal)
-      const centeredLeft = Math.max(leftSafe, Math.min(rightLimit - widthPx, Math.round((vw - widthPx) / 2)))
-      return {
-        left: `${centeredLeft}px`,
-        top: `${topPx}px`,
-        width: `${widthPx}px`,
-        transform: 'none'
-      }
-    }
-    // Narrow viewport (Tier 3): anchor cleanly in the lower-left lane strictly above the timeline &
-    // host safety bottom dock and strictly left of the settings drawer, preserving safety controls first.
-    const narrowWidth = Math.max(300, Math.min(468, rightLimit - edge))
-    return {
-      left: `${edge}px`,
-      top: 'auto',
-      bottom: `${Math.max(176, measuredGeometry.bottomDockHeight + 12)}px`,
-      width: `${narrowWidth}px`,
-      transform: 'none'
-    }
-  })()
 
   return <ActivityViewport
     viewMode={viewMode}
+    hudComposition={hudComposition}
     renderSceneSlot={renderSceneSlot && (() => renderSceneSlot({ readLatest: telemetryStore.readLatest }))}
     threeScene={{ store: sceneStore, peerStore, weightKg, cameraMode: camera, quality, graphics, resolvedAutoPreset,
       paused: activity.state === 'paused',
@@ -1254,6 +1456,8 @@ function Execution({ session, telemetryStore, peerStore, squadStartGate, onSquad
       sayramSeason: resolvedSayramSeason,
       onRuntimeGraphicsUpdate: handleRuntimeGraphicsUpdate,
       onRideRenderSummary: handleRideRenderSummary,
+      onLoadingStatus,
+      onStageTimings,
       onReady: onSceneReady,
       onFallbackTo2D: reason => setFallback(reason) }}
     label={`${isSegment ? session.segment.name : session.workout.name} Activity 执行页面`}
@@ -1262,27 +1466,37 @@ function Execution({ session, telemetryStore, peerStore, squadStartGate, onSquad
     header={isSegment ? <SegmentHeader name={session.segment.name} live={segmentLive}
       elapsed={activity.elapsed_seconds} currentLap={snapshot.current_lap} blocked={blocked}
       enter={() => { if (onEnterSegment) invoke(onEnterSegment) }} /> : <CourseCapsule session={session} activity={activity} lap={snapshot.current_lap} />}
-    hud={useOpenHudPack ? null : <DualRingGauge speedStore={ready ? telemetryStore : undefined} ftp={session.ftp} telemetry={displaySnapshot.telemetry} target={activity.resolved_intent_target_watts}
-      freeRide={freeRide || !step?.powerTarget} ramp={step?.powerTarget?.shape === 'RAMP'}
-      segment={isSegment ? { grade: ready ? routeFacts?.grade_percent ?? null : null,
-        altitude: ready ? routeFacts?.altitude_meters ?? null : null, difficulty, freeRide } : undefined}
-      cadenceTarget={step?.cadenceTarget ? [step.cadenceTarget.minRpm, step.cadenceTarget.maxRpm] : null} />}
+    hud={useOpenHudPack && activeHudPack ? (
+      <CockpitHudOverlay
+        hudPack={activeHudPack}
+        telemetryStore={telemetryStore}
+        sessionId={snapshot.diagnostics?.session_id ?? null}
+        ftpWatts={session.ftp}
+        weightKg={weightKg}
+        targetWatts={activity.resolved_intent_target_watts}
+        cadenceTarget={step?.cadenceTarget ? [step.cadenceTarget.minRpm, step.cadenceTarget.maxRpm] : null}
+        isFreeRide={resolveCockpitHudIsFreeRide({ isSegment, freeRide, hasPowerTarget: Boolean(step?.powerTarget) })}
+        isCourseMode={!isSegment}
+        altitudeMeters={ready ? routeFacts?.altitude_meters ?? null : null}
+        totalAscentMeters={ready ? routeFacts?.total_ascent_meters ?? null : null}
+        difficultyPercent={difficulty}
+        intensityPercent={activity.intensity_percent}
+      />
+    ) : (
+      <DualRingGauge speedStore={ready ? telemetryStore : undefined} ftp={session.ftp} telemetry={displaySnapshot.telemetry} target={activity.resolved_intent_target_watts}
+        freeRide={freeRide || !step?.powerTarget} ramp={step?.powerTarget?.shape === 'RAMP'}
+        segment={isSegment ? { grade: ready ? routeFacts?.grade_percent ?? null : null,
+          altitude: ready ? routeFacts?.altitude_meters ?? null : null, difficulty, freeRide } : undefined}
+        cadenceTarget={step?.cadenceTarget ? [step.cadenceTarget.minRpm, step.cadenceTarget.maxRpm] : null} />
+    )}
     assistant={toolbarSlots?.leading && toolbarSlots.trailing
       ? <>{createPortal(leading, toolbarSlots.leading)}{createPortal(trailing, toolbarSlots.trailing)}</>
       : <div className="activity-floating-bar activity-glass">{leading}{trailing}</div>}
     overlay={<>
-      {useOpenHudPack && activeHudPack && (
-        <CockpitHudOverlay
-          hudPack={activeHudPack}
-          telemetryStore={telemetryStore}
-          sessionId={snapshot.diagnostics?.session_id ?? null}
-          placementStyle={hudPlacementStyle}
-        />
-      )}
       {activity.state === 'paused' && (
         <button type="button" className="activity-paused-pill" disabled={!canPause} onClick={togglePause}>⏸ 已暂停 · 随时点击继续</button>
       )}
-      {isSegment ? <SectorRail live={segmentLive} /> : <WorkoutStepRail session={session} activity={activity} store={telemetryStore} />}
+      {isSegment ? <SectorRail live={segmentLive} /> : <WorkoutStepRail session={session} activity={activity} store={telemetryStore} liveTelemetry={displaySnapshot.telemetry} />}
       {peerStore && !settings && (
         <SquadCard
           peerStore={peerStore}
@@ -1319,6 +1533,7 @@ function Execution({ session, telemetryStore, peerStore, squadStartGate, onSquad
         id="ride-settings"
         className="ride-settings activity-glass"
         data-placement={drawerLayout.placement}
+        data-active-tab={settingsTab}
         style={{
           top: `${drawerLayout.top}px`,
           right: `${drawerLayout.trailing}px`,
@@ -1329,117 +1544,454 @@ function Execution({ session, telemetryStore, peerStore, squadStartGate, onSquad
         onKeyDown={event => { if (event.key === 'Escape') setSettings(false) }}
       >
         <div className="ride-settings__header">
-          <h2>骑行设置</h2>
-          <button
-            type="button"
-            className="ride-settings__close"
-            aria-label="关闭骑行设置"
-            onClick={() => setSettings(false)}
-          >
-            ×
-          </button>
-        </div>
-        <div className="ride-settings__body">
-          {devices.map(({kind, name, connection, connected, fresh}) => <div className="ride-device" key={kind}>
-            <span>{name} · {connected ? (fresh ? '已连接' : '已连接 · 信号未就绪') : ready && connection === 'connecting' ? '连接中' : '未连接'}</span>
-            {connection === 'disconnected' && canReconnect && bindings?.[kind] && onReconnect && <button type="button" disabled={busy || pending || endPending}
-              onClick={() => invoke(() => onReconnect(kind), '重连未完成，请检查设备或稍后重试。')}>重连{name}</button>}
-          </div>)}
-          {deviceChangesLocked && showDeviceRecovery && <div className="ride-device-note">
-            <p>训练进行中已锁定设备连接，请按住结束按钮 2 秒安全结束后在设备管理重连</p>
-            <button type="button" onClick={focusEnd}>定位到结束按钮</button>
-          </div>}
-          {ASSISTANT_CLIENT_ENABLED && voiceStatus && <p>语音设备 · {voiceStatus}</p>}
-          <fieldset className="ride-settings__quality">
-            <legend>
-              <span>3D 画质</span>
-              {graphics.preset === 'custom' && <span className="ride-settings__custom-tag">自定义</span>}
-            </legend>
-            <div className="ride-settings__preset-grid">
-              {qualities.map(([value, name]) => <button
-                key={value}
-                type="button"
-                aria-pressed={graphics.preset === value}
-                onClick={() => persist({ graphics: applyPresetSelection(graphics, value, resolvedAutoPreset) })}
-              >{name}</button>)}
-            </div>
-          </fieldset>
-          {viewMode === '3d' && activeWeatherSpec && (
-            <fieldset className="ride-settings__quality" data-testid="ride-settings-weather-fieldset">
-              <legend>
-                <span>
-                  {activeAtmosphereSpec?.dimensionTitle ??
-                    (activeWeatherSpec.wireKey === 'sayramSeason' ? '场景季节' : '场景天气')}
+          <div className="ride-settings__title-row">
+            <div className="ride-settings__title-group">
+              <h2>骑行设置</h2>
+              {inSquadRoom && (
+                <span className="ride-settings__squad-pill" data-testid="ride-settings-squad-pill">
+                  <span className="ride-settings__squad-dot" aria-hidden="true" />
+                  <span>{squadPeerCount} 席小队房 · 不断房</span>
                 </span>
-              </legend>
-              <div className="ride-settings__preset-grid">
-                {activeWeatherSpec.options.map(opt => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    aria-pressed={effectiveWeather === opt.id}
-                    onClick={() => {
-                      setSelectedWeather(opt.id)
-                      const next = saveWorldAtmospherePreference(
-                        activeWeatherWorldId,
-                        opt.id,
-                        preferences?.sceneAtmospherePreferences,
-                        updated => persist({ sceneAtmospherePreferences: updated })
-                      )
-                      void next
-                    }}
-                    data-testid={`ride-settings-weather-opt-${opt.id}`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-          )}
-          <div className="ride-settings__fps-row">
-            <span>帧率显示</span>
+              )}
+            </div>
             <button
               type="button"
-              role="switch"
-              aria-checked={graphics.showFps}
-              className={graphics.showFps ? 'ride-settings__toggle is-on' : 'ride-settings__toggle'}
-              onClick={() => persist({ graphics: { ...graphics, showFps: !graphics.showFps } })}
-              data-testid="ride-settings-show-fps"
+              className="ride-settings__close"
+              aria-label="关闭骑行设置"
+              onClick={() => setSettings(false)}
             >
-              {graphics.showFps ? '开' : '关'}
+              ×
             </button>
           </div>
-          <div className="ride-settings__runtime-summary" data-testid="ride-settings-runtime-summary">
-            <span>
-              3D 实时性能 ·{' '}
-              {liveGraphicsRuntime.actualBufferWidth && liveGraphicsRuntime.actualBufferHeight
-                ? `${liveGraphicsRuntime.actualBufferWidth}×${liveGraphicsRuntime.actualBufferHeight}`
-                : '--×--'}
-              {' · '}
-              {liveGraphicsRuntime.measuredFps !== null ? `${Math.round(liveGraphicsRuntime.measuredFps)} FPS` : '-- FPS'}
-              {liveGraphicsRuntime.effectiveFpsCap ? ` / ${liveGraphicsRuntime.effectiveFpsCap}` : ''}
-              {' · '}
-              {fpsPillEngineTag}
-            </span>
-            {liveGraphicsRuntime.restrictionReasons.length > 0 && (
-              <small>{liveGraphicsRuntime.restrictionReasons.map(formatRestrictionReasonZh).join(' · ')}</small>
-            )}
+          <div className="ride-settings__tabs" role="tablist" aria-label="骑行设置页签">
+            <button
+              type="button"
+              role="tab"
+              className="ride-settings__tab"
+              aria-selected={settingsTab === 'cockpit'}
+              aria-label="座舱与画面页签"
+              data-testid="ride-settings-tab-cockpit"
+              onClick={() => setSettingsTab('cockpit')}
+            >
+              座舱与画面
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className="ride-settings__tab"
+              aria-selected={settingsTab === 'devices'}
+              aria-label="设备与重连页签"
+              data-testid="ride-settings-tab-devices"
+              onClick={() => setSettingsTab('devices')}
+            >
+              <span>设备与重连</span>
+              {hasDeviceAttention && (
+                <span
+                  className="ride-settings__tab-dot"
+                  data-tone={!trainerConnected || hrDisconnectedAfterStart ? 'error' : 'warn'}
+                  aria-hidden="true"
+                />
+              )}
+            </button>
           </div>
-          <p>有效 FTP · <strong>{session.ftp} W</strong> · {session.ftpSource ? ftpSourceLabel[session.ftpSource] : '本次训练基准'}</p>
-          <p>训练期间账号切换与资源包选择已冻结。</p>
-          {(activeHudPack || activeSkinPackName || activeRiderPackName) && (
-            <p data-testid="ride-settings-active-packs">
-              当前资源包 · HUD：{activeHudPack ? getLocalizedPackName(activeHudPack.manifest.name, activeHudPack.manifest.id) : '内置'}
-              {activeSkinPackName ? ` · 皮肤：${activeSkinPackName}` : ''}
-              {activeRiderPackName ? ` · 车手：${activeRiderPackName}` : ''}
-            </p>
-          )}
-          <p>运行诊断 · {ready ? '训练服务就绪' : '训练服务不可用'} · {busy || pending ? 'Host 正在处理操作' : 'Host 无待处理操作'}</p>
-          <p className="ride-settings__more-hint">更多分辨率、帧率、细节特效与渲染引擎设置请于「设置 › 画面与渲染」调整（下次骑行生效）</p>
         </div>
+
+        <div className="ride-settings__body" role="tabpanel">
+          {settingsTab === 'cockpit' ? (
+            <>
+              {availableHudPacks.length > 0 && onSelectHudPack && (
+                <fieldset className="ride-settings__quality" data-testid="ride-settings-hud-switcher">
+                  <legend>
+                    <span>座舱 HUD（{availableHudPacks.length} 套一键热切）</span>
+                  </legend>
+                  <div className="ride-settings__hud-grid">
+                    {availableHudPacks.map(pack => {
+                      const selected = Boolean(activeHudPack) && packSelectionKeyEquals(activeHudPack!.key, pack.key)
+                      const label = getLocalizedPackName(pack.manifest.name, pack.manifest.id)
+                      const parts = label.split('·').map(s => s.trim())
+                      return (
+                        <button
+                          key={`${pack.source}:${pack.manifest.id}:${pack.manifest.version}`}
+                          type="button"
+                          className="ride-settings__hud-tile"
+                          aria-pressed={selected}
+                          aria-label={`切换座舱 HUD：${label}`}
+                          data-testid={`ride-settings-hud-${pack.manifest.id}`}
+                          onClick={() => void handleHotSwitchHud(pack)}
+                        >
+                          <strong>{parts[1] ?? label}</strong>
+                          <small>{parts[1] ? parts[0] : `${pack.entry.widgets.length} 图元 · 零模糊`}</small>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </fieldset>
+              )}
+
+              <fieldset className="ride-settings__quality">
+                <legend>
+                  <span>3D 画质预设</span>
+                  {graphics.preset === 'custom' && <span className="ride-settings__custom-tag">自定义</span>}
+                </legend>
+                <div className="ride-settings__preset-grid">
+                  {qualities.map(([value, name]) => <button
+                    key={value}
+                    type="button"
+                    aria-pressed={graphics.preset === value}
+                    aria-label={`画质预设：${name}`}
+                    onClick={() => persist({ graphics: applyPresetSelection(graphics, value, resolvedAutoPreset) })}
+                  >{name}</button>)}
+                </div>
+              </fieldset>
+
+              {viewMode === '3d' && activeWeatherSpec && (
+                <fieldset className="ride-settings__quality" data-testid="ride-settings-weather-fieldset">
+                  <legend>
+                    <span>
+                      {activeAtmosphereSpec?.dimensionTitle ??
+                        (activeWeatherSpec.wireKey === 'sayramSeason' ? '场景季节' : '场景天气')}
+                    </span>
+                  </legend>
+                  <div className="ride-settings__preset-grid">
+                    {activeWeatherSpec.options.map(opt => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        aria-pressed={effectiveWeather === opt.id}
+                        onClick={() => {
+                          setSelectedWeather(opt.id)
+                          const next = saveWorldAtmospherePreference(
+                            activeWeatherWorldId,
+                            opt.id,
+                            preferences?.sceneAtmospherePreferences,
+                            updated => persist({ sceneAtmospherePreferences: updated })
+                          )
+                          void next
+                        }}
+                        data-testid={`ride-settings-weather-opt-${opt.id}`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+
+              <div className="ride-settings__fps-row">
+                <span>帧率显示</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={graphics.showFps}
+                  className={graphics.showFps ? 'ride-settings__toggle is-on' : 'ride-settings__toggle'}
+                  onClick={() => persist({ graphics: { ...graphics, showFps: !graphics.showFps } })}
+                  data-testid="ride-settings-show-fps"
+                >
+                  {graphics.showFps ? '开' : '关'}
+                </button>
+              </div>
+
+              <div className="ride-settings__perf-grid" data-testid="ride-settings-runtime-summary">
+                <div className="ride-settings__perf-cell">
+                  <span>绘制缓冲</span>
+                  <strong>
+                    {liveGraphicsRuntime.actualBufferWidth && liveGraphicsRuntime.actualBufferHeight
+                      ? `${liveGraphicsRuntime.actualBufferWidth} × ${liveGraphicsRuntime.actualBufferHeight}`
+                      : '-- × --'}
+                  </strong>
+                </div>
+                <div className="ride-settings__perf-cell">
+                  <span>实测帧率 / 上限</span>
+                  <strong>
+                    {liveGraphicsRuntime.measuredFps !== null ? `${Math.round(liveGraphicsRuntime.measuredFps)} FPS` : '-- FPS'}
+                    {liveGraphicsRuntime.effectiveFpsCap ? ` / ${liveGraphicsRuntime.effectiveFpsCap}` : ''}
+                  </strong>
+                </div>
+                <div className="ride-settings__perf-cell">
+                  <span>实际引擎</span>
+                  <strong>{fpsPillEngineTag}</strong>
+                </div>
+                <div
+                  className="ride-settings__perf-cell"
+                  data-warn={liveGraphicsRuntime.restrictionReasons.length > 0 ? 'true' : undefined}
+                >
+                  <span>温控与限幅</span>
+                  <strong>
+                    {liveGraphicsRuntime.restrictionReasons.length > 0
+                      ? liveGraphicsRuntime.restrictionReasons.map(formatRestrictionReasonZh).join(' · ')
+                      : '正常 · 无降频'}
+                  </strong>
+                </div>
+              </div>
+
+              <p>有效 FTP · <strong>{session.ftp} W</strong> · {session.ftpSource ? ftpSourceLabel[session.ftpSource] : '本次训练基准'}</p>
+              {(activeHudPack || activeSkinPackName || activeRiderPackName) && (
+                <p data-testid="ride-settings-active-packs">
+                  当前资源包 · HUD：{activeHudPack ? getLocalizedPackName(activeHudPack.manifest.name, activeHudPack.manifest.id) : '内置'}
+                  {activeSkinPackName ? ` · 皮肤：${activeSkinPackName}` : ''}
+                  {activeRiderPackName ? ` · 车手：${activeRiderPackName}` : ''}
+                </p>
+              )}
+              <p className="ride-settings__more-hint">更多分辨率、细节特效与渲染引擎请前往「主设置 › 画面与渲染」（下次骑行生效）</p>
+            </>
+          ) : (
+            <div data-testid="ride-settings-devices-panel">
+              {inSquadRoom && (
+                <div className="ride-settings__squad-banner" data-testid="ride-settings-squad-protection">
+                  当前处于 {squadPeerCount} 席小队房，补连重连传感器不会退房
+                </div>
+              )}
+
+              {/* Slot 1: Smart Trainer (FTMS) */}
+              <div
+                className="ride-device-card"
+                data-device-slot="trainer"
+                data-state={trainerConnected ? 'connected' : 'disconnected'}
+                data-testid="ride-device-slot-trainer"
+              >
+                <div className="ride-device-card__head">
+                  <span className="ride-device-card__title">
+                    <span className="ride-device-card__dot" aria-hidden="true" />
+                    <span>智能骑行台 · {trainerDisplayName}</span>
+                  </span>
+                  <span className="ride-device-card__metric">
+                    {trainerConnected
+                      ? `${livePowerW !== null ? Math.round(livePowerW) : '—'} W · ${liveCadenceRpm !== null ? Math.round(liveCadenceRpm) : '—'} rpm`
+                      : '— W · — rpm'}
+                  </span>
+                </div>
+                <p className="ride-device-card__sub">
+                  {trainerConnected
+                    ? trainerFresh
+                      ? 'FTMS 控阻在线 · 遥测实时刷新'
+                      : '已连接 · 等待踩踏信号'
+                    : '连接中断 · 已暂停控阻（不会退出房间）'}
+                </p>
+
+                {trainerSoftRampNotice && (
+                  <div className="ride-device-card__ramp-banner" role="status" data-testid="trainer-soft-ramp-notice">
+                    {trainerSoftRampNotice}
+                  </div>
+                )}
+
+                {deviceErrorByKind.trainer && (
+                  <p className="ride-device-card__sub" style={{ color: '#FCA5A5' }} role="alert">
+                    {deviceErrorByKind.trainer}
+                  </p>
+                )}
+
+                {trainerConnected ? (
+                  <div className="ride-device-card__actions">
+                    <button
+                      type="button"
+                      disabled={busy || pending || endPending}
+                      onClick={() => setTrainerSwitchConfirm(true)}
+                      data-testid="trainer-switch-btn"
+                    >
+                      更换设备
+                    </button>
+                  </div>
+                ) : (
+                  <div className="ride-device-card__actions">
+                    {bindings?.trainer && onReconnect && (
+                      <button
+                        type="button"
+                        className="ride-device-card__btn-primary"
+                        disabled={!canReconnect || deviceActionBusy !== null}
+                        aria-label="立即重连骑行台"
+                        data-testid="trainer-reconnect-btn"
+                        onClick={() => void handleTriggerReconnect('trainer')}
+                      >
+                        {deviceActionBusy === 'reconnect:trainer' ? '正在重连骑行台…' : '立即重连'}
+                      </button>
+                    )}
+                    {onScanDevices && (
+                      <button
+                        type="button"
+                        disabled={deviceActionBusy !== null || (activity.state === 'running' && trainerConnected)}
+                        onClick={() => void handleInlineScan('trainer')}
+                        data-testid="trainer-scan-btn"
+                      >
+                        {deviceActionBusy === 'scan:trainer' ? '扫描中…' : '扫描并连接'}
+                      </button>
+                    )}
+                    {deviceErrorByKind.trainer && (
+                      <>
+                        {canControl && !freeRide && (
+                          <button type="button" onClick={() => invoke(() => onMode('free_ride', startControlTiming()))}>
+                            切自由骑继续
+                          </button>
+                        )}
+                        <button type="button" onClick={focusEnd}>安全结束</button>
+                      </>
+                    )}
+                  </div>
+                )}
+
+                {trainerSwitchConfirm && (
+                  <div className="ride-device-card__confirm" role="alertdialog" data-testid="trainer-switch-confirm">
+                    <strong>将先暂停控阻并切换骑行台</strong>
+                    <p>为防止飞轮阻力意外突跳，系统将先释放当前控阻并暂停计时，切换成功后再由你点击继续并柔启恢复。</p>
+                    <div className="ride-device-card__actions">
+                      <button type="button" onClick={() => setTrainerSwitchConfirm(false)}>取消</button>
+                      <button
+                        type="button"
+                        className="ride-device-card__btn-primary"
+                        onClick={() => {
+                          if (activity.state === 'running' && canPause) {
+                            invoke(onPause)
+                          }
+                          setTrainerSwitchConfirm(false)
+                          setTrainerScanExpanded(true)
+                        }}
+                      >
+                        确认暂停并切换
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {trainerScanExpanded && (
+                  <div className="ride-device-scan-list" data-testid="trainer-inline-scan-list">
+                    {scannedTrainerDevices.length === 0 ? (
+                      <p className="ride-device-card__sub">
+                        {isScanningBle ? '正在扫描附近 FTMS 骑行台…' : '未发现可切换骑行台，请轻踩踏板唤醒后重试'}
+                      </p>
+                    ) : (
+                      scannedTrainerDevices.map(dev => (
+                        <div key={dev.id} className="ride-device-scan-row">
+                          <div className="ride-device-scan-row__info">
+                            <strong>{dev.label}</strong>
+                            <small>{dev.id === bindings?.trainer?.id ? '上次使用 · FTMS' : 'FTMS 控阻'}</small>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={deviceActionBusy !== null}
+                            aria-label={`连接 ${dev.label}`}
+                            onClick={() => void handleInlineConnect('trainer', dev.id, dev.label)}
+                          >
+                            连接
+                          </button>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Slot 2: Heart Rate Monitor (BLE HR · Zero-Exit Hot-Connect!) */}
+              <div
+                className="ride-device-card"
+                data-device-slot="heart_rate"
+                data-state={hrConnected ? 'connected' : hrDisconnectedAfterStart ? 'disconnected' : 'unconnected'}
+                data-testid="ride-device-slot-hr"
+              >
+                <div className="ride-device-card__head">
+                  <span className="ride-device-card__title">
+                    <span className="ride-device-card__dot" aria-hidden="true" />
+                    <span>心率带 · {hrDisplayName}</span>
+                  </span>
+                  <span className="ride-device-card__metric">
+                    {hrConnected && liveHrBpm !== null ? `${Math.round(liveHrBpm)} bpm` : '— bpm'}
+                  </span>
+                </div>
+                <p className="ride-device-card__sub">
+                  {hrConnected
+                    ? hrFresh
+                      ? 'BLE 心率实时在线'
+                      : '已连接 · 等待心率读数'
+                    : hrDisconnectedAfterStart
+                      ? '信号中断 · 心率已降级 —（控阻与 3D 画面不受影响）'
+                      : '未连接 · 支持骑行中热补连。连接心率带不中断 3D 画面与控阻，不会退出当前房间，连上后 1 秒内恢复显示。'}
+                </p>
+
+                {deviceErrorByKind.heart_rate && (
+                  <p className="ride-device-card__sub" style={{ color: '#FCA5A5' }} role="alert">
+                    {deviceErrorByKind.heart_rate}
+                  </p>
+                )}
+
+                <div className="ride-device-card__actions">
+                  {!hrConnected && bindings?.heart_rate && onReconnect && (
+                    <button
+                      type="button"
+                      className="ride-device-card__btn-primary"
+                      disabled={deviceActionBusy !== null}
+                      aria-label="立即重连上次心率带"
+                      data-testid="hr-reconnect-btn"
+                      onClick={() => void handleTriggerReconnect('heart_rate')}
+                    >
+                      {deviceActionBusy === 'reconnect:heart_rate' ? '正在重连…' : '立即重连上次设备'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className={!hrConnected && !bindings?.heart_rate ? 'ride-device-card__btn-primary' : undefined}
+                    disabled={deviceActionBusy !== null}
+                    aria-label="扫描附近心率带"
+                    data-testid="hr-hot-scan-btn"
+                    onClick={() => void handleInlineScan('heart_rate')}
+                  >
+                    {deviceActionBusy === 'scan:heart_rate'
+                      ? '扫描中 (12s)…'
+                      : hrConnected
+                        ? '更换心率带'
+                        : '扫描并连接'}
+                  </button>
+                </div>
+
+                {hrScanExpanded && (
+                  <div className="ride-device-scan-list" data-testid="hr-inline-scan-list">
+                    {scannedHrDevices.length === 0 ? (
+                      <p className="ride-device-card__sub">
+                        {isScanningBle
+                          ? '正在扫描附近 BLE 心率带（仅过滤 0x180D，12 秒自动止扫）…'
+                          : '未找到心率带？确认已佩戴湿润电极后点击上方「扫描并连接」重试'}
+                      </p>
+                    ) : (
+                      scannedHrDevices.map(dev => (
+                        <div key={dev.id} className="ride-device-scan-row" data-testid={`hr-scan-item-${dev.id}`}>
+                          <div className="ride-device-scan-row__info">
+                            <strong>{dev.label}</strong>
+                            <small>
+                              {dev.id === bindings?.heart_rate?.id ? '上次使用 · ' : ''}
+                              BLE HR · {dev.rssi != null ? `${dev.rssi} dBm` : '信号良好'}
+                            </small>
+                          </div>
+                          <button
+                            type="button"
+                            className="ride-device-card__btn-primary"
+                            disabled={deviceActionBusy !== null}
+                            aria-label={`连接 ${dev.label}`}
+                            data-testid={`hr-hot-connect-${dev.id}`}
+                            onClick={() => void handleInlineConnect('heart_rate', dev.id, dev.label)}
+                          >
+                            {deviceActionBusy === `connect:${dev.id}` ? '连接中…' : '连接'}
+                          </button>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {ASSISTANT_CLIENT_ENABLED && voiceStatus && <p>语音设备 · {voiceStatus}</p>}
+              <p className="ride-settings__more-hint">
+                运行诊断 · {ready ? '训练服务就绪' : '训练服务不可用'} · {busy || pending ? 'Host 正在处理操作' : 'Host 无待处理操作'}
+              </p>
+            </div>
+          )}
+        </div>
+
         <div className="ride-settings__footer">
-          <button type="button" className="ride-settings__footer-btn" onClick={focusEnd}>
-            定位到按住 2 秒结束
+          <button
+            type="button"
+            className="ride-settings__footer-btn"
+            aria-label="紧急优雅三步卸阻，安全释放骑行台阻力"
+            data-testid="ride-settings-emergency-unload"
+            onClick={handleEmergencyUnload}
+          >
+            紧急优雅 3 步卸阻
           </button>
         </div>
       </section>}
@@ -1493,7 +2045,7 @@ function Execution({ session, telemetryStore, peerStore, squadStartGate, onSquad
         <output>{difficulty}%</output>
         <button type="button" disabled={!canDifficulty || difficulty >= 100} onClick={() => changeDifficulty(5)}>＋5%</button>
       </div> : <div className="control-dock__intensity">
-        <small>INTENSITY</small>
+        <small>强度</small>
         <button type="button" aria-label="Intensity 减少 1%" disabled={!canIntensity || activity.intensity_percent <= 50} onClick={() => changeIntensity(-1)}>−</button>
         <output>{activity.intensity_percent}%</output>
         <button type="button" aria-label="Intensity 增加 1%" disabled={!canIntensity || activity.intensity_percent >= 125} onClick={() => changeIntensity(1)}>＋</button>

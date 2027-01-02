@@ -84,7 +84,11 @@ struct MainShellView: View {
                         },
                         onToggleTheme: {
                             shellStore.toggleTheme()
-                            webController.syncTheme(darkTheme: shellStore.isDarkTheme)
+                            openPackStore.setResolvedDarkTheme(shellStore.isDarkTheme)
+                            webController.syncTheme(
+                                darkTheme: shellStore.isDarkTheme,
+                                backgroundColor: openPackStore.activeSkinWindowUIColor(isDark: shellStore.isDarkTheme)
+                            )
                         },
                         onOpenAvatarSheet: {
                             shellStore.openAvatarSheet()
@@ -125,6 +129,7 @@ struct MainShellView: View {
                     config: roamCfg,
                     preferences: preferences,
                     activeRiderPackBinding: openPackStore.activeRiderPackRuntimeBinding,
+                    packMode: openPackStore.buildMode,
                     onLaunchSegment: { group, segmentId in
                         shellStore.openLaunchSheet(.segment(group, initialSegmentId: segmentId))
                     },
@@ -153,10 +158,29 @@ struct MainShellView: View {
                     rideEngineState: shellStore.rideEngineState,
                     activeHudPack: openPackStore.activeHudPack,
                     activeRiderPackBinding: openPackStore.activeRiderPackRuntimeBinding,
+                    packMode: openPackStore.buildMode,
+                    hudPacks: openPackStore.hudRegistry.packs,
+                    onSelectHudPack: { key in
+                        _ = openPackStore.selectPack(key)
+                    },
+                    isScanningHr: shellStore.isScanningBle,
+                    hrCandidates: shellStore.inRideHrScanCandidates,
+                    isReconnectingTrainer: shellStore.isReconnectingInRideTrainer,
+                    deviceActionNotice: shellStore.inRideDeviceNotice,
+                    onReconnectTrainer: {
+                        await shellStore.reconnectInRideTrainerAsync()
+                    },
+                    onStartHrScan: {
+                        shellStore.startInRideHrScan()
+                    },
+                    onHotConnectHr: { candidate in
+                        await shellStore.hotConnectInRideHrAsync(candidate)
+                    },
                     initialPausedOverlay: shellStore.cockpitInitialPausedOverlay,
                     initial2dMode: shellStore.cockpitInitial2dMode,
                     initialSettingsOpen: shellStore.cockpitInitialSettingsOpen,
                     initialHoldLoadingCover: shellStore.cockpitInitialHoldLoadingCover,
+                    previewSuppressLoadingCover: shellStore.cockpitPreviewSuppressLoadingCover,
                     onRetryStartRide: {
                         shellStore.retryActiveRideEngineStart()
                     },
@@ -232,6 +256,7 @@ struct MainShellView: View {
                                 owner: authManager.owner,
                                 isCurrent: { authManager.matches(capturedEpoch) && authManager.canUpload },
                                 syncToIntervalsIcu: syncToIntervalsIcu,
+                                packSelection: openPackStore.packSelectionAnalyticsPayload,
                                 onSessionRevoked: {
                                     authManager.handleSessionRevoked()
                                 },
@@ -337,7 +362,17 @@ struct MainShellView: View {
             pushShellContextToWeb()
         }
         .onChange(of: shellStore.isDarkTheme) { _, dark in
-            webController.syncTheme(darkTheme: dark)
+            openPackStore.setResolvedDarkTheme(dark)
+            webController.syncTheme(
+                darkTheme: dark,
+                backgroundColor: openPackStore.activeSkinWindowUIColor(isDark: dark)
+            )
+        }
+        .onChange(of: openPackStore.activeSkinPack?.selectionKey) { _, _ in
+            webController.syncTheme(
+                darkTheme: shellStore.isDarkTheme,
+                backgroundColor: openPackStore.activeSkinWindowUIColor(isDark: shellStore.isDarkTheme)
+            )
         }
         .onChange(of: preferences.safetyMaxErgWatts) { _, watts in
             shellStore.runtimeBridge.setSafetyMaxErgWatts(watts)
@@ -457,6 +492,7 @@ struct MainShellView: View {
                             apiOrigin: authManager.cloudConfig.apiOrigin ?? "",
                             owner: authManager.owner,
                             isCurrent: { authManager.matches(capturedEpoch) && authManager.canUpload },
+                            packSelection: openPackStore.packSelectionAnalyticsPayload,
                             onSessionRevoked: {
                                 authManager.handleSessionRevoked()
                             },
@@ -760,7 +796,8 @@ struct MainShellView: View {
                 EmbeddedPlatformWebViewHost(
                     controller: webController,
                     initialUrl: webController.resolvedRestoreUrl(darkTheme: shellStore.isDarkTheme),
-                    darkTheme: shellStore.isDarkTheme
+                    darkTheme: shellStore.isDarkTheme,
+                    backgroundColor: openPackStore.activeSkinWindowUIColor(isDark: shellStore.isDarkTheme)
                 )
                 .id(webController.generation)
                 .opacity(shellStore.activeChannel.isEmbeddedCloud ? 1 : 0)
@@ -776,6 +813,8 @@ struct MainShellView: View {
                     todaySnapshot: shellStore.todaySnapshot,
                     localRecords: preferences.localRecords,
                     heroArt: preferences.heroArt,
+                    activeSkinPresentation: openPackStore.activeSkinPresentation,
+                    activeSkinAttribution: openPackStore.activeSkinPack?.manifest.author.name,
                     effectiveFtpWatts: preferences.ftpWatts,
                     selectedCompanionSceneId: preferences.selectedCompanionSceneId,
                     isAuthenticated: authManager.isAuthenticated,
@@ -1160,6 +1199,7 @@ struct MainShellView: View {
                     apiOrigin: authManager.cloudConfig.apiOrigin ?? "",
                     owner: authManager.owner,
                     isCurrent: { authManager.matches(capturedEpoch) && authManager.canUpload },
+                    packSelection: openPackStore.packSelectionAnalyticsPayload,
                     onSessionRevoked: {
                         authManager.handleSessionRevoked()
                     },

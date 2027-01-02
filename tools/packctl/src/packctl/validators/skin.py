@@ -16,6 +16,11 @@ from ..constants import (
     SKIN_MIN_PAUSE_END_SPACING_DP,
     SKIN_MIN_TEXT_CONTRAST,
     SKIN_PROTECTED_PREFIXES,
+    SKIN_V2_HERO_ARTWORK_MAX_BYTES,
+    SKIN_V2_HERO_ARTWORK_MAX_EDGE_PX,
+    SKIN_V2_HERO_MEDIA_TYPES,
+    SKIN_V2_SCRIM_MAX_STOPS,
+    SKIN_V2_SCRIM_MIN_STOPS,
 )
 from ..report import ValidationContext
 from ..schema_engine import load_schema_validator
@@ -124,6 +129,136 @@ def _check_mode_contrast(mode_name: str, tokens: Dict[str, Any], ctx: Validation
             )
 
 
+def _validate_skin_v2_extensions(
+    common: CommonValidationResult,
+    skin: Dict[str, Any],
+    ctx: ValidationContext,
+) -> Optional[str]:
+    """Validate optional v0.2 heroArtworkRef and scrimStops fields. Returns allowed hero path if valid."""
+    hero_ref = skin.get("heroArtworkRef")
+    allowed_hero_path: Optional[str] = None
+    if hero_ref is not None:
+        if not isinstance(hero_ref, str) or not hero_ref.strip():
+            ctx.add_error(
+                "SKIN_HERO_ARTWORK_INVALID",
+                "schema",
+                "heroArtworkRef must be a non-empty relative path string",
+                path="skin.json",
+                json_pointer="/heroArtworkRef",
+            )
+        elif hero_ref.startswith("/") or "\\" in hero_ref or ".." in hero_ref.split("/"):
+            ctx.add_error(
+                "SKIN_HERO_ARTWORK_PATH_INVALID",
+                "security",
+                f"heroArtworkRef must be a safe pack-local relative path: {hero_ref!r}",
+                path="skin.json",
+                json_pointer="/heroArtworkRef",
+            )
+        elif hero_ref not in common.file_digests:
+            ctx.add_error(
+                "SKIN_HERO_ARTWORK_UNDECLARED",
+                "checksums",
+                f"heroArtworkRef {hero_ref!r} must be declared in manifest.files[] with SHA-256",
+                path="skin.json",
+                json_pointer="/heroArtworkRef",
+            )
+        else:
+            allowed_hero_path = hero_ref
+            media_type = common.file_media_types.get(hero_ref, "")
+            if media_type not in SKIN_V2_HERO_MEDIA_TYPES:
+                ctx.add_error(
+                    "SKIN_HERO_ARTWORK_MEDIA_TYPE_FORBIDDEN",
+                    "binary",
+                    f"heroArtworkRef {hero_ref!r} mediaType {media_type!r} must be image/webp or image/jpeg",
+                    path=hero_ref,
+                    json_pointer="/heroArtworkRef",
+                )
+            byte_size = common.file_bytes.get(hero_ref, 0)
+            ctx.metrics["heroArtworkBytes"] = byte_size
+            if byte_size > SKIN_V2_HERO_ARTWORK_MAX_BYTES:
+                ctx.add_error(
+                    "BUDGET_SKIN_HERO_ARTWORK_BYTES_EXCEEDED",
+                    "budget",
+                    f"heroArtworkRef {hero_ref!r} size ({byte_size} bytes) exceeds 1.5 MiB limit ({SKIN_V2_HERO_ARTWORK_MAX_BYTES} bytes)",
+                    path=hero_ref,
+                    json_pointer="/heroArtworkRef",
+                    unit="bytes",
+                    measured=byte_size,
+                    limit=SKIN_V2_HERO_ARTWORK_MAX_BYTES,
+                )
+            img = common.images.get(hero_ref)
+            if img is not None:
+                max_edge = max(img.width, img.height)
+                ctx.metrics["heroArtworkMaxEdgePx"] = max_edge
+                if max_edge > SKIN_V2_HERO_ARTWORK_MAX_EDGE_PX:
+                    ctx.add_error(
+                        "BUDGET_SKIN_HERO_ARTWORK_EDGE_EXCEEDED",
+                        "budget",
+                        f"heroArtworkRef {hero_ref!r} longest edge ({max_edge}px) exceeds {SKIN_V2_HERO_ARTWORK_MAX_EDGE_PX}px limit",
+                        path=hero_ref,
+                        json_pointer="/heroArtworkRef",
+                        unit="px",
+                        measured=max_edge,
+                        limit=SKIN_V2_HERO_ARTWORK_MAX_EDGE_PX,
+                    )
+
+    scrim_stops = skin.get("scrimStops")
+    if scrim_stops is not None and isinstance(scrim_stops, dict):
+        angle = scrim_stops.get("angleDeg")
+        if not isinstance(angle, (int, float)) or isinstance(angle, bool) or not (0 <= angle <= 360):
+            ctx.add_error(
+                "SKIN_SCRIM_ANGLE_INVALID",
+                "schema",
+                f"scrimStops.angleDeg must be within [0, 360], got {angle!r}",
+                path="skin.json",
+                json_pointer="/scrimStops/angleDeg",
+            )
+        stops = scrim_stops.get("stops")
+        if isinstance(stops, list):
+            if not (SKIN_V2_SCRIM_MIN_STOPS <= len(stops) <= SKIN_V2_SCRIM_MAX_STOPS):
+                ctx.add_error(
+                    "SKIN_SCRIM_STOP_COUNT_INVALID",
+                    "schema",
+                    f"scrimStops.stops must contain {SKIN_V2_SCRIM_MIN_STOPS}..{SKIN_V2_SCRIM_MAX_STOPS} stops",
+                    path="skin.json",
+                    json_pointer="/scrimStops/stops",
+                )
+            prev_pos: Optional[float] = None
+            for idx, stop in enumerate(stops):
+                if not isinstance(stop, dict):
+                    continue
+                pos = stop.get("position")
+                col = stop.get("color")
+                if isinstance(pos, (int, float)) and not isinstance(pos, bool):
+                    if not (0.0 <= pos <= 1.0):
+                        ctx.add_error(
+                            "SKIN_SCRIM_STOP_POSITION_OUT_OF_RANGE",
+                            "schema",
+                            f"scrimStops.stops[{idx}].position ({pos}) must be in [0, 1]",
+                            path="skin.json",
+                            json_pointer=f"/scrimStops/stops/{idx}/position",
+                        )
+                    elif prev_pos is not None and pos < prev_pos:
+                        ctx.add_error(
+                            "SKIN_SCRIM_STOPS_NOT_MONOTONIC",
+                            "type_checks",
+                            f"scrimStops.stops[{idx}].position ({pos}) must be >= previous stop ({prev_pos})",
+                            path="skin.json",
+                            json_pointer=f"/scrimStops/stops/{idx}/position",
+                        )
+                    prev_pos = float(pos)
+                if not isinstance(col, str) or parse_color(col) is None:
+                    ctx.add_error(
+                        "SKIN_SCRIM_STOP_COLOR_INVALID",
+                        "schema",
+                        f"scrimStops.stops[{idx}].color is not a valid #RRGGBB/#RRGGBBAA/rgba(...) color",
+                        path="skin.json",
+                        json_pointer=f"/scrimStops/stops/{idx}/color",
+                    )
+
+    return allowed_hero_path
+
+
 def validate_skin(
     common: CommonValidationResult,
     spec_dir: Optional[Path],
@@ -134,18 +269,24 @@ def validate_skin(
     # Reject protected surface override attempts explicitly before/alongside schema checks
     _check_protected_keys_recursive(skin, ctx)
 
-    # Skin packs must not bundle images, models, or font assets (pure semantic tokens only)
+    allowed_hero_path: Optional[str] = None
+    if common.spec_series == "v0.2":
+        allowed_hero_path = _validate_skin_v2_extensions(common, skin, ctx)
+
+    # Skin packs must not bundle arbitrary binaries; v0.2 permits ONLY the validated heroArtworkRef
     for rel in common.file_digests:
         if rel == "skin.json" or rel.endswith(".txt") or rel.endswith(".md"):
+            continue
+        if common.spec_series == "v0.2" and allowed_hero_path is not None and rel == allowed_hero_path:
             continue
         ctx.add_error(
             "SKIN_BINARY_OR_MEDIA_ASSET_FORBIDDEN",
             "inert",
-            f"Skin pack must be pure semantic tokens (only skin.json and license text allowed): {rel}",
+            f"Skin pack must not bundle unreferenced binary/media assets: {rel}",
             path=rel,
         )
 
-    schema = load_schema_validator("skin.schema.json", spec_dir=spec_dir)
+    schema = load_schema_validator("skin.schema.json", spec_dir=spec_dir, spec_series=common.spec_series)
     for viol in schema.validate(skin):
         ctx.add_error(viol.rule_id, "schema", viol.message, path="skin.json", json_pointer=viol.json_pointer)
 

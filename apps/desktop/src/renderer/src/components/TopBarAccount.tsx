@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { resolveEffectiveFtp, type AthleteProfile, type IdentityState, type Preferences } from '../api'
+import { formatIdentityLoginError } from '../identityLoginError'
 import { ftpRangeWarning, ftpSourceLabel } from './accountFacts'
 
 export const accountTrainingLock = '训练进行中，暂不可切换或退出账号'
@@ -21,7 +22,12 @@ export function TopBarAccount({ identity, profile, preferences, isActivityActive
     setBusy(true)
     setNotice(null)
     try { await operation() } catch (error) {
-      setNotice(String(error).includes('ACTIVITY_IN_PROGRESS') ? accountTrainingLock : '操作未完成，请稍后重试。')
+      if (String(error).includes('ACTIVITY_IN_PROGRESS')) {
+        setNotice(accountTrainingLock)
+      } else {
+        const formatted = formatIdentityLoginError(error)
+        if (formatted) setNotice(formatted)
+      }
     } finally { inFlight.current = false; setBusy(false) }
   }
   const lockHint = isActivityActive ? accountTrainingLock : undefined

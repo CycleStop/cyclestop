@@ -13,6 +13,8 @@ struct TodayScreen: View {
     let todaySnapshot: TodayStatusSnapshot?
     let localRecords: [LocalRideRecord]
     let heroArt: HomeHeroArt
+    var activeSkinPresentation: ResolvedSkinV2Presentation? = nil
+    var activeSkinAttribution: String? = nil
     let effectiveFtpWatts: Int
     let selectedCompanionSceneId: String
     let isAuthenticated: Bool
@@ -31,6 +33,25 @@ struct TodayScreen: View {
     @Environment(\.cycleStopPalette) private var palette
     @Environment(\.csBottomSafeInset) private var shellBottomSafeInset
     @State private var activeSessionIndex: Int = 0
+
+    private var resolvedHeroScrimGradient: LinearGradient {
+        guard let pres = activeSkinPresentation,
+              pres.scrimStops.count >= 2 else {
+            return palette.heroScrimGradient
+        }
+        let stops = pres.scrimStops.map { item in
+            Gradient.Stop(
+                color: Color(packRgba: item.color),
+                location: CGFloat(min(max(item.position, 0.0), 1.0))
+            )
+        }
+        let rad = ((pres.scrimAngleDeg ?? 90.0) - 90.0) * .pi / 180.0
+        let dx = cos(rad) * 0.5
+        let dy = sin(rad) * 0.5
+        let startPt = UnitPoint(x: 0.5 - dx, y: 0.5 - dy)
+        let endPt = UnitPoint(x: 0.5 + dx, y: 0.5 + dy)
+        return LinearGradient(gradient: Gradient(stops: stops), startPoint: startPt, endPoint: endPt)
+    }
 
     private var todayIso: String { TodayHomeModel.isoDateString() }
     private var eyebrowDate: String { TodayHomeModel.formatHomeEyebrowDate() }
@@ -86,15 +107,24 @@ struct TodayScreen: View {
         CSSafeStageContainer {
             GeometryReader { bgGeo in
                 ZStack {
-                    DesignV2AssetImage(
-                        subpath: heroArt.assetSubpath,
-                        contentMode: .fill,
-                        alignment: .trailing
-                    )
-                    .frame(width: bgGeo.size.width, height: bgGeo.size.height)
-                    .clipped()
+                    if let skinHeroURL = activeSkinPresentation?.heroArtworkURL,
+                       let uiImg = UIImage(contentsOfFile: skinHeroURL.path) {
+                        Image(uiImage: uiImg)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: bgGeo.size.width, height: bgGeo.size.height, alignment: .trailing)
+                            .clipped()
+                    } else {
+                        DesignV2AssetImage(
+                            subpath: heroArt.assetSubpath,
+                            contentMode: .fill,
+                            alignment: .trailing
+                        )
+                        .frame(width: bgGeo.size.width, height: bgGeo.size.height)
+                        .clipped()
+                    }
 
-                    palette.heroScrimGradient
+                    resolvedHeroScrimGradient
                         .frame(width: bgGeo.size.width, height: bgGeo.size.height)
                 }
             }

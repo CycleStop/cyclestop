@@ -4,8 +4,10 @@ import { describe, expect, it } from 'vitest'
 import type { RuntimeSnapshot } from '../contracts'
 import {
   PackLoader,
+  buildPackSelectionAnalyticsPayload,
   createHudTelemetryProjector,
   evaluateRideStartSafety,
+  inferSkinPackPolarity,
   parseOpenPackSelectionState,
   projectHudTelemetry,
   resolveAllPackSelections,
@@ -222,5 +224,118 @@ describe('Shared Open Asset Packs validation, trust model & registries', () => {
     const fReg = projector.ingest(regressed, 1300, 'sess-1')
     expect(fReg.droppedRegression).toBe(true)
     expect(fReg.sequence).toBe(11)
+  })
+
+  it('resolves dual-slot lightSkin & darkSkin independently based on active polarity while preserving legacy skin fallback', () => {
+    const validSha = 'c'.repeat(64)
+    const makeSkin = (id: string, bgLight: string, bgDark: string, inkLight: string, inkDark: string): OpenPackIndexEntry<'skin'> => ({
+      source: 'local',
+      path: `local/${id}`,
+      digest: `sha256:${id.replace(/[^a-f0-9]/g, 'a').padEnd(64, '0').slice(0, 64)}`,
+      manifest: {
+        schemaVersion: '0.2.0',
+        type: 'skin',
+        id,
+        version: '1.0.0',
+        engineApi: '>=1.0.0 <2.0.0',
+        name: { 'zh-CN': id, en: id },
+        entry: 'skin.json',
+        targetZone: 'community',
+        capabilities: ['skin.tokens.v1'],
+        license: 'Apache-2.0',
+        author: { name: 'Test Author' },
+        contributors: [],
+        files: [{ path: 'skin.json', mediaType: 'application/json', bytes: 256, sha256: validSha, rights: 'r1' }],
+        rights: [{ id: 'r1', source: 'original', holder: 'Test Author', license: 'Apache-2.0', redistributionScope: 'community-distribution' }]
+      },
+      entry: {
+        schemaVersion: '0.2.0',
+        modes: {
+          light: {
+            'window.background': bgLight,
+            'surface.primary': bgLight,
+            'text.primary': inkLight,
+            'text.secondary': inkLight,
+            'accent.primary': '#D43326',
+            'border.subtle': '#CBD5E1'
+          },
+          dark: {
+            'window.background': bgDark,
+            'surface.primary': bgDark,
+            'text.primary': inkDark,
+            'text.secondary': inkDark,
+            'accent.primary': '#E84538',
+            'border.subtle': '#334155'
+          }
+        },
+        typography: {
+          systemFontRole: 'system-sans',
+          bodyFontSizePx: 14,
+          headingFontSizePx: 20,
+          captionFontSizePx: 12,
+          supportsTextScale: true
+        },
+        metrics: {
+          radiusSmPx: 6,
+          radiusMdPx: 10,
+          radiusLgPx: 14,
+          spacingUnitPx: 8
+        },
+        touchTargets: { desktopMinPx: 36, ipadosMinPt: 44, androidMinDp: 48, pauseEndSpacingDp: 12 },
+        protectedSurfaces: {
+          respectEmergencyUnloadZone: true,
+          respectLegalAndConsentZones: true,
+          respectBrandAndSystemAlerts: true,
+          respectRidingHudIsolation: true
+        }
+      }
+    })
+
+    const lightA = makeSkin('cn.cyclestop.test.skin.bright-a', '#F6F5F0', '#F2F0EA', '#12151B', '#12151B')
+    const lightB = makeSkin('cn.cyclestop.test.skin.bright-b', '#F8FAFC', '#F1F5F9', '#0F172A', '#0F172A')
+    const darkA = makeSkin('cn.cyclestop.test.skin.night-a', '#0D1117', '#0B0F16', '#F2F1EC', '#F2F1EC')
+    const darkB = makeSkin('cn.cyclestop.test.skin.night-b', '#12151E', '#0F1218', '#F8FAFC', '#F8FAFC')
+
+    const loaded = PackLoader.load({ mode: 'demo', entries: [lightA, lightB, darkA, darkB] })
+    const packs = loaded.themes.list()
+    expect(packs).toHaveLength(4)
+    expect(inferSkinPackPolarity(packs[0])).toBe('light')
+    expect(inferSkinPackPolarity(packs[2])).toBe('dark')
+
+    // Defaults auto-bind polarity-matching skins
+    const defaultLight = resolveAllPackSelections(loaded, {}, 'light')
+    expect(defaultLight.skin?.manifest.id).toBe('cn.cyclestop.test.skin.bright-a')
+    expect(defaultLight.lightSkin?.manifest.id).toBe('cn.cyclestop.test.skin.bright-a')
+    expect(defaultLight.darkSkin?.manifest.id).toBe('cn.cyclestop.test.skin.night-a')
+
+    const defaultDark = resolveAllPackSelections(loaded, {}, 'dark')
+    expect(defaultDark.skin?.manifest.id).toBe('cn.cyclestop.test.skin.night-a')
+
+    // Explicit dual-slot bindings persist independently and drive active skin + analytics payload
+    const persisted = parseOpenPackSelectionState({
+      lightSkin: packs[1].key,
+      darkSkin: packs[3].key
+    })
+    expect(persisted?.lightSkin?.id).toBe('cn.cyclestop.test.skin.bright-b')
+    expect(persisted?.darkSkin?.id).toBe('cn.cyclestop.test.skin.night-b')
+
+    const resolvedLight = resolveAllPackSelections(loaded, persisted, 'light')
+    const resolvedDark = resolveAllPackSelections(loaded, persisted, 'dark')
+    expect(resolvedLight.skin?.manifest.id).toBe('cn.cyclestop.test.skin.bright-b')
+    expect(resolvedDark.skin?.manifest.id).toBe('cn.cyclestop.test.skin.night-b')
+
+    // Legacy single `skin` field maps cleanly into its matching slot
+    const legacyResolved = resolveAllPackSelections(loaded, { skin: packs[3].key }, 'dark')
+    expect(legacyResolved.darkSkin?.manifest.id).toBe('cn.cyclestop.test.skin.night-b')
+    expect(legacyResolved.skin?.manifest.id).toBe('cn.cyclestop.test.skin.night-b')
+
+    // Analytics payload always tracks active effective skin
+    const analytics = buildPackSelectionAnalyticsPayload({
+      skinId: resolvedDark.skin?.manifest.id ?? null,
+      skinSource: resolvedDark.skin?.source ?? null,
+      hudId: null,
+      hudSource: null
+    })
+    expect(analytics.ui_skin_id).toBe('community_custom')
   })
 })

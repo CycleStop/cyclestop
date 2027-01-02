@@ -42,8 +42,8 @@ public enum OpenPackType: String, Sendable, Equatable, Hashable, Codable, CaseIt
         switch self {
         case .scene: return ["scene.render.v1", "scene.route.v1"]
         case .rider: return ["rider.render.v1", "rider.avatar.v1"]
-        case .skin: return ["skin.tokens.v1"]
-        case .hud: return ["hud.read.v1"]
+        case .skin: return ["skin.tokens.v1", "skin.artwork.v2"]
+        case .hud: return ["hud.read.v1", "hud.primitives.v2"]
         }
     }
 }
@@ -548,9 +548,31 @@ public struct SkinProtectedSurfacesSpec: Sendable, Equatable, Codable {
     public let respectRidingHudIsolation: Bool
 }
 
+public struct SkinScrimStopSpec: Sendable, Equatable, Codable {
+    public let position: Double
+    public let color: String
+
+    public init(position: Double, color: String) {
+        self.position = position
+        self.color = color
+    }
+}
+
+public struct SkinScrimStopsSpec: Sendable, Equatable, Codable {
+    public let angleDeg: Double
+    public let stops: [SkinScrimStopSpec]
+
+    public init(angleDeg: Double, stops: [SkinScrimStopSpec]) {
+        self.angleDeg = angleDeg
+        self.stops = stops
+    }
+}
+
 public struct SkinPackEntry: Sendable, Equatable, Codable {
     public let schemaVersion: String
     public let designReference: SkinDesignReferenceSpec?
+    public let heroArtworkRef: String?
+    public let scrimStops: SkinScrimStopsSpec?
     public let modes: [String: [String: String]]
     public let typography: SkinTypographySpec
     public let metrics: SkinMetricsSpec
@@ -630,14 +652,134 @@ public struct HudWidgetGridSpec: Sendable, Equatable, Codable {
 
 public struct HudWidgetSpec: Sendable, Equatable, Codable, Identifiable {
     public let id: String
-    public let kind: String // "number" | "ring" | "bar" | "label"
+    public let kind: String // v0.1: "number" | "ring" | "bar" | "label"; v0.2: "display-number" | "arc-gauge" | "diagonal-bar" | "inclinometer" | "sparkline"
     public let bind: String?
+    public let fallbackKind: String?
     public let text: String?
     public let hostTruncate: Bool?
     public let emptyFallback: String?
     public let slot: String
     public let grid: HudWidgetGridSpec
     public let foregroundColor: String?
+    // v0.2 display-number
+    public let face: String?
+    public let fontRole: String?
+    public let size: String?
+    public let zoneEdge: String?
+    public let headerFillMode: String?
+    public let powerCardStyle: String?
+    public let keylinePx: Double?
+    // v0.2 arc-gauge
+    public let startAngleDeg: Double?
+    public let sweepDeg: Int?
+    public let ticksStep: Double?
+    public let tickCount: Int?
+    public let tickStyle: String?
+    public let zoneSegmented: Bool?
+    public let targetBracket: Bool?
+    public let needleStyle: String?
+    // v0.2 diagonal-bar
+    public let skewDeg: Double?
+    public let segments: Int?
+    public let scaleMax: Double?
+    public let colorRamp: String?
+    // v0.2 inclinometer
+    public let minGrade: Double?
+    public let maxGrade: Double?
+    public let colorScale: String?
+    public let inclinometerStyle: String?
+    public let showHorizonBike: Bool?
+    public let scrimMode: String?
+    // v0.2 sparkline
+    public let samples: Int?
+    public let windowSec: Double?
+    public let strokeWidthPx: Double?
+    public let fillAlpha: Double?
+    public let zoneColored: Bool?
+
+    public init(
+        id: String,
+        kind: String,
+        bind: String? = nil,
+        fallbackKind: String? = nil,
+        text: String? = nil,
+        hostTruncate: Bool? = nil,
+        emptyFallback: String? = nil,
+        slot: String,
+        grid: HudWidgetGridSpec,
+        foregroundColor: String? = nil,
+        face: String? = nil,
+        fontRole: String? = nil,
+        size: String? = nil,
+        zoneEdge: String? = nil,
+        headerFillMode: String? = nil,
+        powerCardStyle: String? = nil,
+        keylinePx: Double? = nil,
+        startAngleDeg: Double? = nil,
+        sweepDeg: Int? = nil,
+        ticksStep: Double? = nil,
+        tickCount: Int? = nil,
+        tickStyle: String? = nil,
+        zoneSegmented: Bool? = nil,
+        targetBracket: Bool? = nil,
+        needleStyle: String? = nil,
+        skewDeg: Double? = nil,
+        segments: Int? = nil,
+        scaleMax: Double? = nil,
+        colorRamp: String? = nil,
+        minGrade: Double? = nil,
+        maxGrade: Double? = nil,
+        colorScale: String? = nil,
+        inclinometerStyle: String? = nil,
+        showHorizonBike: Bool? = nil,
+        scrimMode: String? = nil,
+        samples: Int? = nil,
+        windowSec: Double? = nil,
+        strokeWidthPx: Double? = nil,
+        fillAlpha: Double? = nil,
+        zoneColored: Bool? = nil
+    ) {
+        self.id = id
+        self.kind = kind
+        self.bind = bind
+        self.fallbackKind = fallbackKind
+        self.text = text
+        self.hostTruncate = hostTruncate
+        self.emptyFallback = emptyFallback
+        self.slot = slot
+        self.grid = grid
+        self.foregroundColor = foregroundColor
+        self.face = face
+        self.fontRole = fontRole
+        self.size = size
+        self.zoneEdge = zoneEdge
+        self.headerFillMode = headerFillMode
+        self.powerCardStyle = powerCardStyle
+        self.keylinePx = keylinePx
+        self.startAngleDeg = startAngleDeg
+        self.sweepDeg = sweepDeg
+        self.ticksStep = ticksStep
+        self.tickCount = tickCount
+        self.tickStyle = tickStyle
+        self.zoneSegmented = zoneSegmented
+        self.targetBracket = targetBracket
+        self.needleStyle = needleStyle
+        self.skewDeg = skewDeg
+        self.segments = segments
+        self.scaleMax = scaleMax
+        self.colorRamp = colorRamp
+        self.minGrade = minGrade
+        self.maxGrade = maxGrade
+        self.colorScale = colorScale
+        self.inclinometerStyle = inclinometerStyle
+        self.showHorizonBike = showHorizonBike
+        self.scrimMode = scrimMode
+        self.samples = samples
+        self.windowSec = windowSec
+        self.strokeWidthPx = strokeWidthPx
+        self.fillAlpha = fillAlpha
+        self.zoneColored = zoneColored
+    }
 }
 
 public struct HudPackEntry: Sendable, Equatable, Codable {
@@ -701,6 +843,23 @@ public struct ValidatedOpenPack: Sendable, Equatable, Identifiable {
     public var hudEntry: HudPackEntry? {
         if case .hud(let h) = entry { return h }
         return nil
+    }
+
+    /// Safe local file URL to a Skin v0.2 pack's validated `heroArtworkRef`, if declared and present.
+    public var heroArtworkURL: URL? {
+        guard let root = rootDirectoryURL,
+              case .skin(let skin) = entry,
+              let rel = skin.heroArtworkRef,
+              OpenAssetPackLoader.isSafeRelativePackPath(rel),
+              manifest.files.contains(where: { $0.path == rel && ($0.mediaType == "image/webp" || $0.mediaType == "image/jpeg") }) else {
+            return nil
+        }
+        let url = root.appendingPathComponent(rel).standardizedFileURL
+        guard url.path.hasPrefix(root.standardizedFileURL.path + "/"),
+              FileManager.default.fileExists(atPath: url.path) else {
+            return nil
+        }
+        return url
     }
 
     /// Safe local file URL to the pack's own declared `preview.thumbnailPath` (e.g. `assets/preview.png`), if present.

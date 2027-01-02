@@ -821,7 +821,7 @@ private fun SegmentEffortsSummaryCard(
                 val vStr = "${best.vamMPerH.roundToInt()} m/h"
                 val cleanStr = if (best.cleanEffort) "纯净成绩" else "非纯净"
                 Text(
-                    text = "$pStr · $hStr · VAM $vStr · $cleanStr",
+                    text = "$pStr · $hStr · 爬升率 $vStr · $cleanStr",
                     style = tabularStyle(TextStyle(color = cs.ink2, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)),
                 )
             }
@@ -836,7 +836,7 @@ private fun SegmentEffortsSummaryCard(
                     Text("净成绩", color = cs.ink3, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.9f))
                     Text("均功", color = cs.ink3, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.7f))
                     Text("均心率", color = cs.ink3, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.7f))
-                    Text("VAM", color = cs.ink3, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.8f))
+                    Text("爬升率", color = cs.ink3, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.8f))
                 }
                 efforts.forEach { effort ->
                     Row(

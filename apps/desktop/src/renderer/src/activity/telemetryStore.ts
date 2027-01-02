@@ -112,10 +112,32 @@ export class ActivityTelemetryStore {
   private cursor = 0
   private subscribers = new Set<Subscriber>()
   private speedSubscribers = new Set<SpeedSubscriber>()
+  private sceneLoading = false
+  private deferredLoadingPublish = false
 
   constructor(private readonly capacity = 1800) {
     if (!Number.isSafeInteger(capacity) || capacity < 1) throw new RangeError('Invalid telemetry capacity')
     this.ring = new Array(capacity)
+  }
+
+  /**
+   * While the 3D scene is actively loading (`sceneReady === false`), skip redundant
+   * 20Hz deep 2D projection comparisons and non-semantic HUD re-renders while still
+   * keeping `latest` up-to-date and immediately propagating semantic/safety state edges.
+   */
+  setSceneLoading(loading: boolean): void {
+    const next = Boolean(loading)
+    if (this.sceneLoading === next) return
+    this.sceneLoading = next
+    if (!next && this.deferredLoadingPublish) {
+      this.deferredLoadingPublish = false
+      this.publish(true)
+      this.publishSpeedDisplay()
+    }
+  }
+
+  isSceneLoading(): boolean {
+    return this.sceneLoading
   }
 
   push(snapshot: Snapshot): void {
@@ -154,6 +176,11 @@ export class ActivityTelemetryStore {
       this.count = Math.min(this.count + 1, this.capacity)
     }
     const immediate = reset || !previous || semanticChange(previous.snapshot, snapshot)
+    if (this.sceneLoading && !immediate) {
+      // Defer non-semantic 20Hz 2D HUD diffing & re-renders while 3D pipelines are compiling.
+      this.deferredLoadingPublish = true
+      return
+    }
     if (immediate || append || !same2dProjection(previous.snapshot, snapshot)) this.publish(immediate)
     this.publishSpeedDisplay()
   }

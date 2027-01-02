@@ -1,6 +1,18 @@
 import { InfoTip } from './components/InfoTip'
+import { formatIdentityLoginError } from './identityLoginError'
 import { resolveDesktopPlatform } from './styles/platform'
-import { ActivityIntroOverlay, mountIntroView, type BeginIntro, type IntroLaunch } from './activity/ActivityIntroOverlay'
+import { ActivityIntroOverlay, mountIntroView, type BeginIntro, type IntroLaunch, type LoadingRouteBrief } from './activity/ActivityIntroOverlay'
+import {
+  buildSceneQualityKey,
+  buildShaderWarmKey,
+  predictLoadExpectation,
+  readLoadingHistoryFromStorage,
+  recordStartupTimingHistory,
+  writeLoadingHistoryToStorage,
+  type LoadingStatusMessage,
+  type StageTimingMap
+} from '../../shared/loadingProtocol'
+import { resolveWorldLoadingComplexity } from './activity/worldSceneRegistry'
 import type { ActivityViewMode } from './activity/ActivityViewport'
 import { segmentCatalogClient } from './SegmentBrowser'
 import type { CatalogSegment, CreateSegmentActivityIntent } from '../../shared/segmentContracts'
@@ -88,7 +100,16 @@ import { LocalPttMicController } from './localPttMic'
 import { WorkoutThumbnail } from './WorkoutThumbnail'
 import { toCatalogWorkoutView, workoutCatalogClient, type CatalogWorkout } from './workoutCatalog'
 import { findPairedSegment, restoreActivitySession, shouldRestoreActivity } from './sessionLifecycle'
-import { getDesktopTheme, setDesktopTheme, type DesktopTheme } from './styles/theme'
+import {
+  applyDesktopTheme,
+  getDesktopThemeMode,
+  getSystemPrefersDark,
+  resolveDesktopTheme,
+  setDesktopThemeMode,
+  subscribeSystemTheme,
+  type DesktopTheme,
+  type DesktopThemeMode
+} from './styles/theme'
 import { resolveSceneVisualId, type SceneBadgeId } from './assets/design-v2/sceneVisualRegistry'
 import {
   LeftRailShell,
@@ -669,7 +690,18 @@ export default function App({
   const [activeTab, setActiveTab] = useState<PrimaryChannelId | 'me'>('today')
   const [returnChannelBeforeMe, setReturnChannelBeforeMe] = useState<PrimaryChannelId>('today')
   const [embeddedSubPath, setEmbeddedSubPath] = useState<string | undefined>(undefined)
-  const [theme, setTheme] = useState<DesktopTheme>(() => getDesktopTheme())
+  const [themeMode, setThemeMode] = useState<DesktopThemeMode>(() => getDesktopThemeMode())
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() => getSystemPrefersDark())
+  const theme: DesktopTheme = useMemo(
+    () => resolveDesktopTheme(themeMode, systemPrefersDark),
+    [themeMode, systemPrefersDark]
+  )
+  useEffect(() => {
+    return subscribeSystemTheme(setSystemPrefersDark)
+  }, [])
+  useEffect(() => {
+    applyDesktopTheme(theme)
+  }, [theme])
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine))
   const [embeddedStatus, setEmbeddedStatus] = useState<EmbeddedWebStatus>({ state: 'idle', tab: null })
   const [embeddedFreezeFrame, setEmbeddedFreezeFrame] = useState<string | null>(null)
@@ -766,11 +798,105 @@ export default function App({
   }, [])
   useEffect(() => () => clearTimeout(squadToastTimerRef.current), [])
 
+  const triggerIdentityLogin = useCallback(() => {
+    const loginFn = window.cycleStopDesktop?.identityLogin
+    if (!loginFn) {
+      showSquadToast('当前环境未启用云端登录')
+      return
+    }
+    void loginFn().catch(err => {
+      const message = formatIdentityLoginError(err)
+      if (message) {
+        showSquadToast(message)
+      }
+    })
+  }, [showSquadToast])
+
   const [intro, setIntro] = useState<IntroLaunch | null>(null)
+  const [minimalEnterSignal, setMinimalEnterSignal] = useState(0)
+  const introMetaRef = useRef<{ worldId: string; qualityKey: string; warmKey: string } | null>(null)
+  const loadingPrefsRef = useRef<{ preset: string; effectiveEngine: string }>({
+    preset: 'auto',
+    effectiveEngine: 'webgpu'
+  })
   const closeIntro = useCallback(() => setIntro(null), [])
   const launchIntro: BeginIntro = useCallback(presentation => {
-    setIntro({ presentation, activityMounted: false, sceneReady: false })
-    return () => setIntro(current => (current?.presentation === presentation ? null : current))
+    const seg = presentation.segment as CatalogSegment | null
+    const worldId = seg?.worldBinding?.worldId ?? seg?.id ?? 'alpine-lakeside'
+    const presetKey = loadingPrefsRef.current.preset
+    const gpuTier = loadingPrefsRef.current.effectiveEngine
+    const warmKey = buildShaderWarmKey({
+      appBuild: '0.9.0',
+      osVersion: resolveDesktopPlatform(),
+      gpuTier,
+      worldId,
+      qualityKey: presetKey
+    })
+    const sceneQualityKey = buildSceneQualityKey(worldId, presetKey)
+    const history = readLoadingHistoryFromStorage()
+    const cacheWarmth: 'cold' | 'warm' = history.warmKeys.includes(warmKey) ? 'warm' : 'cold'
+    const hasHeavyVisuals = presetKey === 'high' || presetKey === 'auto'
+    const sceneComplexity = resolveWorldLoadingComplexity(worldId, {
+      totalTrackMeters: seg?.trackBounds?.totalTrackMeters,
+      hasHeavyVisuals
+    })
+    const expectation =
+      presentation.expectation ??
+      predictLoadExpectation({
+        sceneComplexity,
+        cacheWarmth,
+        isMobile: false,
+        hasHeavyVisuals,
+        emaStartupMs: history.emaBySceneKey[sceneQualityKey] ?? null
+      })
+    const routeBrief: LoadingRouteBrief | null = presentation.routeBrief ?? (seg
+      ? {
+          distanceText:
+            seg.metrics?.distanceMeters
+              ? `${(seg.metrics.distanceMeters / 1000).toFixed(1)} km`
+              : undefined,
+          elevationGainText:
+            seg.metrics?.totalAscentMeters !== undefined
+              ? `${Math.round(seg.metrics.totalAscentMeters)} m`
+              : undefined,
+          avgGradeText:
+            seg.metrics?.avgGradePercent !== undefined
+              ? `${seg.metrics.avgGradePercent.toFixed(1)}%`
+              : undefined
+        }
+      : null)
+    introMetaRef.current = { worldId, qualityKey: presetKey, warmKey }
+    const enrichedPresentation = {
+      ...presentation,
+      expectation,
+      routeBrief
+    }
+    setIntro({ presentation: enrichedPresentation, activityMounted: false, sceneReady: false, loadingStatus: null })
+    return () => setIntro(current => (current?.presentation === enrichedPresentation ? null : current))
+  }, [])
+  useEffect(() => {
+    telemetryStore.setSceneLoading(Boolean(intro && !intro.sceneReady))
+    return () => {
+      telemetryStore.setSceneLoading(false)
+    }
+  }, [intro, telemetryStore])
+  const handleSceneLoadingStatus = useCallback((loadingStatus: LoadingStatusMessage) => {
+    setIntro(current => (current ? { ...current, loadingStatus } : current))
+  }, [])
+  const handleSceneStageTimings = useCallback((_timings: StageTimingMap, totalMs: number) => {
+    const meta = introMetaRef.current
+    if (!meta) return
+    const current = readLoadingHistoryFromStorage()
+    const updated = recordStartupTimingHistory(current, {
+      warmKey: meta.warmKey,
+      sceneQualityKey: buildSceneQualityKey(meta.worldId, meta.qualityKey),
+      startupMs: totalMs
+    })
+    writeLoadingHistoryToStorage(updated)
+  }, [])
+  const handleLoadingSwitchToMinimal = useCallback(() => {
+    setMinimalEnterSignal(v => v + 1)
+    setIntro(null)
   }, [])
   const executeSquadGoRef = useRef<() => Promise<void>>(async () => undefined)
   const handleGateSceneReady = useCallback(() => {
@@ -804,6 +930,10 @@ export default function App({
   const loadDebugSegments = useCallback(() => segmentCatalogClient.query({}), [])
   const [debugScene, setDebugScene] = useState<{ segment: CatalogSegment | null; atmosphereId?: string | null } | null>(null)
   const account = useAccountFacts()
+  loadingPrefsRef.current = {
+    preset: account.preferences.graphics?.preset ?? account.preferences.qualityPreset ?? 'auto',
+    effectiveEngine: account.preferences.graphicsRuntime?.effectiveEngine ?? 'webgpu'
+  }
   const { favoriteIds, toggleFavorite } = useCoursePlazaFavorites(account)
   const platform = resolveDesktopPlatform()
   const [leading, setLeading] = useState<HTMLDivElement | null>(null)
@@ -894,10 +1024,7 @@ export default function App({
     }
   }, [])
 
-  // Sync Windows titleBarOverlay color with active light/dark theme
-  useEffect(() => {
-    void window.cycleStopDesktop?.setWindowTheme?.(theme).catch(() => undefined)
-  }, [theme])
+  // Window & embedded web theme synchronization runs right after openPacks resolves activeSkinWindowBg.
 
   // Subscribe to main-process TodayStatusService (0 backend changes)
   useEffect(() => {
@@ -1107,13 +1234,35 @@ export default function App({
   weightKgRef.current = weightKg
   const sessionId = runtime.snapshot?.diagnostics?.session_id ?? runtime.snapshot?.result?.activityId ?? null
   const isActivityActive = Boolean(activity && activity.state !== 'ended' && !runtime.desktopEnd)
+  const handleSelectThemeMode = useCallback((nextMode: DesktopThemeMode) => {
+    const persisted = setDesktopThemeMode(nextMode)
+    setThemeMode(persisted.mode)
+    void getEmbeddedWebApi()?.syncTheme(persisted.theme).catch(() => undefined)
+  }, [])
+
   const openPacks = useOpenPacksHost({
     scope: account.scope,
     persistedPreferences: account.preferences.openPackSelections,
     updatePreferences: account.updatePreferences,
     theme,
+    onRequestThemeMode: handleSelectThemeMode,
     frozen: isActivityActive || Boolean(squadStartGate)
   })
+  const openPacksAnalyticsRef = useRef(openPacks.analyticsPayload)
+  openPacksAnalyticsRef.current = openPacks.analyticsPayload
+
+  // Sync Electron native window (nativeTheme.themeSource, backgroundColor, Windows titleBarOverlay)
+  // and embedded WebContentsView with resolved theme & active skin surface color.
+  useEffect(() => {
+    void window.cycleStopDesktop
+      ?.setWindowTheme?.({
+        theme,
+        themeSource: themeMode,
+        backgroundColor: openPacks.activeSkinWindowBg ?? undefined
+      })
+      .catch(() => undefined)
+    void getEmbeddedWebApi()?.syncTheme(theme).catch(() => undefined)
+  }, [theme, themeMode, openPacks.activeSkinWindowBg])
   const effectiveSegments = useMemo(() => {
     const packSegments = openPacks.loaded.scenes.listSegments()
     if (openPacks.mode === 'demo') {
@@ -1131,18 +1280,10 @@ export default function App({
     }
     return merged
   }, [openPacks.loaded.scenes, openPacks.mode, segments])
-  const activeActivityHudPack =
-    openPacks.mode === 'demo'
-      ? openPacks.selections.hud
-      : openPacks.persistedSelections.hud
-        ? openPacks.selections.hud
-        : null
-  const activeSkinPackName =
-    openPacks.mode === 'demo' || openPacks.persistedSelections.skin
-      ? openPacks.selections.skin
-        ? getLocalizedPackName(openPacks.selections.skin.manifest.name, openPacks.selections.skin.manifest.id)
-        : null
-      : null
+  const activeActivityHudPack = openPacks.selections.hud
+  const activeSkinPackName = openPacks.selections.skin
+    ? getLocalizedPackName(openPacks.selections.skin.manifest.name, openPacks.selections.skin.manifest.id)
+    : null
   const activeRiderPackRuntime = useMemo(
     () =>
       resolveDesktopRiderPackSelection({
@@ -1901,7 +2042,7 @@ export default function App({
       setEmbeddedStatus(status)
     })
     const stopTheme = api.onBridgeThemeSync(nextTheme => {
-      setTheme(setDesktopTheme(nextTheme))
+      handleSelectThemeMode(nextTheme)
     })
     const stopTab = api.onBridgeTabSelect(tab => {
       const normalized = normalizeWorkbenchTab(tab)
@@ -1972,7 +2113,14 @@ export default function App({
       }
       if (payload.action === 'upload') {
         void resolveTitleAsync()
-          .then(resolvedTitle => desktop.historyUploadFit?.(payload.activityId, resolvedTitle))
+          .then(resolvedTitle =>
+            desktop.historyUploadFit?.(
+              payload.activityId,
+              resolvedTitle,
+              undefined,
+              openPacksAnalyticsRef.current
+            )
+          )
           .then(res => {
             if (!res) return
             refreshLocalHistory()
@@ -2207,9 +2355,7 @@ export default function App({
 
   const handleToggleTheme = () => {
     const next: DesktopTheme = theme === 'dark' ? 'light' : 'dark'
-    setTheme(setDesktopTheme(next))
-    void getEmbeddedWebApi()?.syncTheme(next).catch(() => undefined)
-    void window.cycleStopDesktop?.setWindowTheme?.(next).catch(() => undefined)
+    handleSelectThemeMode(next)
   }
 
   const discoverDevices = () => {
@@ -2327,10 +2473,41 @@ export default function App({
     }
   }
 
+  const [inRideSettingsOpen, setInRideSettingsOpen] = useState(false)
+
   const reconnect = async (kind: DeviceKind) => {
     const binding = runtime.bindings?.[kind]
     if (!binding) throw new Error('没有可用的已绑定设备')
+    const runtimeBridge = typeof window !== 'undefined' ? window.cycleStopDesktop : undefined
+    if (isActivityActive && typeof runtimeBridge?.reconnectDevice === 'function') {
+      await runtimeBridge.reconnectDevice({ kind, deviceId: binding.id })
+      return
+    }
     await runtime.connectDevice(kind, binding.id)
+  }
+
+  const scanDevicesInRide = async (options?: { kind?: DeviceKind; timeoutSeconds?: number }) => {
+    const runtimeBridge = typeof window !== 'undefined' ? window.cycleStopDesktop : undefined
+    if (typeof runtimeBridge?.scanDevices === 'function') {
+      return runtimeBridge.scanDevices(options)
+    }
+    return undefined
+  }
+
+  const connectDeviceInRide = async (kind: DeviceKind, deviceId: string, generation: number) => {
+    const runtimeBridge = typeof window !== 'undefined' ? window.cycleStopDesktop : undefined
+    if (typeof runtimeBridge?.connectDevice === 'function') {
+      return runtimeBridge.connectDevice({ kind, deviceId, generation })
+    }
+    return runtime.connectDevice(kind, deviceId)
+  }
+
+  const disconnectDeviceInRide = async (kind: DeviceKind) => {
+    const runtimeBridge = typeof window !== 'undefined' ? window.cycleStopDesktop : undefined
+    if (typeof runtimeBridge?.disconnectDevice === 'function') {
+      return runtimeBridge.disconnectDevice({ kind })
+    }
+    return runtime.disconnectDevice(kind)
   }
 
   const activeSceneId =
@@ -2427,6 +2604,7 @@ export default function App({
               }
               plannedWorkoutId={activePlannedWorkoutId}
               sceneId={activeSceneId}
+              packSelectionAnalytics={openPacks.analyticsPayload}
               fitRecording={runtime.snapshot?.fit_recording ?? null}
               identity={account.identity}
               unavailable={resultUnavailable}
@@ -2462,6 +2640,9 @@ export default function App({
               onCancelSquadStartGate={handleCancelSquadStartGate}
               preferences={account.preferences}
               activeHudPack={activeActivityHudPack}
+              availableHudPacks={openPacks.loaded.huds.list()}
+              onSelectHudPack={key => openPacks.selectPack('hud', key)}
+              packSelectionAnalytics={openPacks.analyticsPayload}
               activeRiderPack={activeRiderPackRuntime.selection}
               activeSkinPackName={activeSkinPackName}
               activeRiderPackName={activeRiderPackName}
@@ -2472,10 +2653,17 @@ export default function App({
               onActivityView={activityViewMounted}
               onMinimalModeChange={handleMinimalModeChange}
               minimalExitSignal={minimalExitSignal}
+              minimalEnterSignal={minimalEnterSignal}
+              onLoadingStatus={handleSceneLoadingStatus}
+              onStageTimings={handleSceneStageTimings}
               onSceneReady={sceneBecameReady}
               modalOpen={anyOverlayModalOpen}
               bindings={runtime.bindings}
               onReconnect={reconnect}
+              onScanDevices={scanDevicesInRide}
+              onConnectDevice={connectDeviceInRide}
+              onDisconnectDevice={disconnectDeviceInRide}
+              onSettingsOpenChange={setInRideSettingsOpen}
               voiceStatus={
                 ASSISTANT_CLIENT_ENABLED && (runtime.assistant.binding || runtime.assistant.status.state === 'connected')
                   ? connectionLabel(runtime.assistant.status.state)
@@ -2533,10 +2721,15 @@ export default function App({
                     setLaunchModal({ kind: 'segment', sceneId, initialSegmentId })
                   }
                   onOpenLocalHistory={() => setLocalHistoryOpen(true)}
-                  onRequestLogin={() => void window.cycleStopDesktop?.identityLogin?.().catch(() => undefined)}
+                  onRequestLogin={triggerIdentityLogin}
                   onQuickDrawerOpenChange={setHomeQuickDrawerOpen}
                   onNavigateTab={(tab, subPath) => navigateTab(tab, subPath)}
                   onNavigateCourse={navigateCourse}
+                  skinHeroUrl={openPacks.activeSkinHeroUrl}
+                  skinScrimGradient={openPacks.activeSkinScrimGradient}
+                  skinHeroAlt={activeSkinPackName}
+                  skinHeroTone={openPacks.activeSkinHeroTone}
+                  skinPackId={openPacks.selections.skin?.manifest.id ?? null}
                 />
               )}
 
@@ -2684,7 +2877,7 @@ export default function App({
             onSceneDebug={seg => openSceneDebug(seg)}
             onRequestLogin={() => {
               setLaunchModal(null)
-              void window.cycleStopDesktop?.identityLogin?.().catch(() => undefined)
+              triggerIdentityLogin()
             }}
             onSquadLaunchConfigChange={config => {
               squadLaunchConfigRef.current = config
@@ -2712,6 +2905,7 @@ export default function App({
                   key={account.scope}
                   identity={account.identity}
                   embeddedInModal
+                  packSelectionAnalytics={openPacks.analyticsPayload}
                   onOpenCloudDetail={cloudActivityId => {
                     setLocalHistoryOpen(false)
                     handleOpenCloudDetail(cloudActivityId)
@@ -2765,7 +2959,7 @@ export default function App({
           appVersion={feedbackAppVersion}
           platform={platform}
           onClose={() => setAvatarSheetOpen(false)}
-          onLogin={() => void window.cycleStopDesktop?.identityLogin?.().catch(() => undefined)}
+          onLogin={triggerIdentityLogin}
           onRefreshIdentity={() => void window.cycleStopDesktop?.identityRefresh?.().catch(() => undefined)}
           onLogout={() => void window.cycleStopDesktop?.identityLogout?.().catch(() => undefined)}
           onOpenNicknameEdit={() => setNicknameModalOpen(true)}
@@ -2800,6 +2994,8 @@ export default function App({
             telemetryStore={telemetryStore}
             openPacks={openPacks}
             theme={theme}
+            themeMode={themeMode}
+            onSelectThemeMode={handleSelectThemeMode}
             onToggleTheme={handleToggleTheme}
             activityActive={sceneDebugActivityActive}
             liveGraphicsRuntime={liveGraphicsRuntime}
@@ -2936,9 +3132,14 @@ export default function App({
       {intro && (
         <ActivityIntroOverlay
           {...intro.presentation}
+          packMode={openPacks.mode}
+          settingsOpen={inRideSettingsOpen}
           activityMounted={intro.activityMounted}
           sceneReady={intro.sceneReady}
+          loadingStatus={intro.loadingStatus}
           escapeBlocked={anyOverlayModalOpen}
+          onSwitchToMinimal={handleLoadingSwitchToMinimal}
+          onReturnToPrep={closeIntro}
           onDismiss={closeIntro}
         />
       )}

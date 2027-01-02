@@ -1,0 +1,340 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cyclestop.cn/schemas/asset-packs/v0.2/hud.schema.json",
+  "title": "CycleStop Cockpit HUD / Instrument Pack Descriptor v0.2",
+  "description": "Pure declarative read-only Cockpit HUD layout descriptor v0.2. Backward-compatible with v0.1 widgets (number, ring, bar, label) and adds 5 closed pure-declarative host primitives (display-number, arc-gauge, diagonal-bar, inclinometer, sparkline) with mandatory explicit v0.1 fallbackKind. Enforces all 7 invariant guardrails: zero scripts/expressions/URLs/custom SVG paths, zero blur, <=16 widgets, <=10Hz throttle, p95 <=1.0ms, forced tabular-nums, immutable safetyTopLayer, and mandatory elapsedSec binding.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "layout",
+    "telemetryContract",
+    "typography",
+    "scrim",
+    "effects",
+    "performance",
+    "viewportCoordination",
+    "widgets"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^0\\.2\\.[0-9]+$"
+    },
+    "layout": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "columns", "rows"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+        "columns": { "type": "integer", "minimum": 1, "maximum": 12 },
+        "rows": { "type": "integer", "minimum": 1, "maximum": 8 }
+      }
+    },
+    "telemetryContract": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["readOnly", "requiredFields", "optionalFields", "staleValuePolicy", "zeroValueDisplay"],
+      "properties": {
+        "readOnly": { "type": "boolean", "const": true },
+        "requiredFields": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 7,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "elapsedSec",
+              "powerW",
+              "heartRateBpm",
+              "cadenceRpm",
+              "gradePct",
+              "progress01"
+            ]
+          }
+        },
+        "optionalFields": {
+          "type": "array",
+          "maxItems": 7,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "speedKmh",
+              "powerW",
+              "heartRateBpm",
+              "cadenceRpm",
+              "gradePct",
+              "progress01"
+            ]
+          }
+        },
+        "staleValuePolicy": {
+          "type": "string",
+          "const": "show-missing-placeholder"
+        },
+        "zeroValueDisplay": {
+          "type": "string",
+          "const": "show-zero"
+        }
+      }
+    },
+    "typography": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tabularNums", "textColor", "accentColor", "trackColor"],
+      "properties": {
+        "tabularNums": { "type": "boolean", "const": true },
+        "textColor": { "$ref": "#/$defs/colorValue" },
+        "accentColor": { "$ref": "#/$defs/colorValue" },
+        "trackColor": { "$ref": "#/$defs/colorValue" }
+      }
+    },
+    "scrim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "color", "opacity", "blurPx"],
+      "properties": {
+        "enabled": { "type": "boolean", "const": true },
+        "color": { "$ref": "#/$defs/hexRgb" },
+        "opacity": { "type": "number", "minimum": 0.35, "maximum": 0.95 },
+        "blurPx": { "type": "number", "const": 0 }
+      }
+    },
+    "effects": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["blurPx", "backdropFilter", "shadowBlurPx", "offscreenFilter"],
+      "properties": {
+        "blurPx": { "type": "number", "const": 0 },
+        "backdropFilter": { "type": "string", "const": "none" },
+        "shadowBlurPx": { "type": "number", "const": 0 },
+        "offscreenFilter": { "type": "string", "const": "none" }
+      }
+    },
+    "performance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["refreshHz", "estimatedMainThreadP95Ms"],
+      "properties": {
+        "refreshHz": { "type": "number", "exclusiveMinimum": 0, "maximum": 10 },
+        "estimatedMainThreadP95Ms": { "type": "number", "minimum": 0, "maximum": 1.0 }
+      }
+    },
+    "viewportCoordination": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "inputPassthrough",
+        "respectsTopRightToolbar",
+        "settingsDrawerMode",
+        "respectsFpsCapsule",
+        "fpsCapsuleBlurPx",
+        "safetyTopLayer"
+      ],
+      "properties": {
+        "inputPassthrough": { "type": "boolean", "const": true },
+        "respectsTopRightToolbar": { "type": "boolean", "const": true },
+        "settingsDrawerMode": { "type": "string", "const": "A2+A1" },
+        "respectsFpsCapsule": { "type": "boolean", "const": true },
+        "fpsCapsuleBlurPx": { "type": "number", "const": 0 },
+        "safetyTopLayer": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["reserved", "allowHide", "allowRebind", "allowOverlap"],
+          "properties": {
+            "reserved": { "type": "boolean", "const": true },
+            "allowHide": { "type": "boolean", "const": false },
+            "allowRebind": { "type": "boolean", "const": false },
+            "allowOverlap": { "type": "boolean", "const": false }
+          }
+        }
+      }
+    },
+    "widgets": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": { "$ref": "#/$defs/widget" }
+    }
+  },
+  "$defs": {
+    "hexRgb": {
+      "type": "string",
+      "pattern": "^#[0-9A-Fa-f]{6}$"
+    },
+    "colorValue": {
+      "type": "string",
+      "pattern": "^(?:#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?|rgba\\(\\s*(?:25[0-5]|2[0-4][0-9]|1?[0-9]{1,2})\\s*,\\s*(?:25[0-5]|2[0-4][0-9]|1?[0-9]{1,2})\\s*,\\s*(?:25[0-5]|2[0-4][0-9]|1?[0-9]{1,2})\\s*,\\s*(?:0|1|0\\.[0-9]{1,4})\\s*\\))$"
+    },
+    "grid": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["col", "row", "colSpan", "rowSpan"],
+      "properties": {
+        "col": { "type": "integer", "minimum": 0, "maximum": 11 },
+        "row": { "type": "integer", "minimum": 0, "maximum": 7 },
+        "colSpan": { "type": "integer", "minimum": 1, "maximum": 12 },
+        "rowSpan": { "type": "integer", "minimum": 1, "maximum": 8 }
+      }
+    },
+    "slotEnum": {
+      "type": "string",
+      "enum": [
+        "primary",
+        "secondary",
+        "left",
+        "right",
+        "upper",
+        "lower",
+        "track",
+        "aux"
+      ]
+    },
+    "widgetId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 48,
+      "pattern": "^[a-z0-9][a-z0-9._-]*$"
+    },
+    "telemetryBindAll": {
+      "type": "string",
+      "enum": [
+        "elapsedSec",
+        "powerW",
+        "heartRateBpm",
+        "cadenceRpm",
+        "gradePct",
+        "progress01",
+        "speedKmh"
+      ]
+    },
+    "widgetV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "slot", "grid"],
+      "properties": {
+        "id": { "$ref": "#/$defs/widgetId" },
+        "kind": { "type": "string", "enum": ["number", "ring", "bar", "label"] },
+        "bind": { "$ref": "#/$defs/telemetryBindAll" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "\\S" },
+        "hostTruncate": { "type": "boolean" },
+        "emptyFallback": { "type": "string", "minLength": 1, "maxLength": 16, "pattern": "\\S" },
+        "slot": { "$ref": "#/$defs/slotEnum" },
+        "grid": { "$ref": "#/$defs/grid" },
+        "foregroundColor": { "$ref": "#/$defs/colorValue" }
+      }
+    },
+    "widgetDisplayNumber": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "bind", "fallbackKind", "slot", "grid"],
+      "properties": {
+        "id": { "$ref": "#/$defs/widgetId" },
+        "kind": { "type": "string", "const": "display-number" },
+        "bind": { "$ref": "#/$defs/telemetryBindAll" },
+        "fallbackKind": { "type": "string", "const": "number" },
+        "slot": { "$ref": "#/$defs/slotEnum" },
+        "grid": { "$ref": "#/$defs/grid" },
+        "foregroundColor": { "$ref": "#/$defs/colorValue" },
+        "face": { "type": "string", "enum": ["upright", "race"] },
+        "fontRole": { "type": "string", "enum": ["condensed-italic", "metric-bold", "upright", "race"] },
+        "size": { "type": "string", "enum": ["S", "M", "L"] },
+        "zoneEdge": { "type": "string", "enum": ["left", "top", "none"] },
+        "headerFillMode": { "type": "string", "enum": ["none", "solid-gold", "zone-band", "dark-tint"] },
+        "powerCardStyle": { "type": "string", "enum": ["minimal-dark", "zone-fill-block", "frameless-keyline", "standard"] },
+        "keylinePx": { "type": "number", "minimum": 0, "maximum": 3 }
+      }
+    },
+    "widgetArcGauge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "bind", "fallbackKind", "slot", "grid"],
+      "properties": {
+        "id": { "$ref": "#/$defs/widgetId" },
+        "kind": { "type": "string", "const": "arc-gauge" },
+        "bind": { "type": "string", "enum": ["powerW", "cadenceRpm", "speedKmh"] },
+        "fallbackKind": { "type": "string", "const": "ring" },
+        "slot": { "$ref": "#/$defs/slotEnum" },
+        "grid": { "$ref": "#/$defs/grid" },
+        "foregroundColor": { "$ref": "#/$defs/colorValue" },
+        "startAngleDeg": { "type": "number", "minimum": -360, "maximum": 360 },
+        "sweepDeg": { "type": "integer", "enum": [180, 224, 243, 270] },
+        "ticksStep": { "type": "number", "exclusiveMinimum": 0, "maximum": 200 },
+        "tickCount": { "type": "integer", "minimum": 0, "maximum": 91 },
+        "tickStyle": { "type": "string", "enum": ["precision-fine", "zone-radial", "wing-blades", "minimal"] },
+        "zoneSegmented": { "type": "boolean" },
+        "targetBracket": { "type": "boolean" },
+        "needleStyle": { "type": "string", "enum": ["pointer", "wedge", "wing", "dot", "none"] }
+      }
+    },
+    "widgetDiagonalBar": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "bind", "fallbackKind", "slot", "grid"],
+      "properties": {
+        "id": { "$ref": "#/$defs/widgetId" },
+        "kind": { "type": "string", "const": "diagonal-bar" },
+        "bind": { "type": "string", "enum": ["speedKmh", "powerW", "cadenceRpm", "progress01"] },
+        "fallbackKind": { "type": "string", "const": "bar" },
+        "slot": { "$ref": "#/$defs/slotEnum" },
+        "grid": { "$ref": "#/$defs/grid" },
+        "foregroundColor": { "$ref": "#/$defs/colorValue" },
+        "skewDeg": { "type": "number", "minimum": -24, "maximum": 0 },
+        "segments": { "type": "integer", "minimum": 8, "maximum": 32 },
+        "scaleMax": { "type": "number", "exclusiveMinimum": 0, "maximum": 2000 },
+        "colorRamp": { "type": "string", "enum": ["speed-spectrum", "power-zone", "cadence-cyan", "warm-gold", "monochrome"] }
+      }
+    },
+    "widgetInclinometer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "bind", "fallbackKind", "slot", "grid"],
+      "properties": {
+        "id": { "$ref": "#/$defs/widgetId" },
+        "kind": { "type": "string", "const": "inclinometer" },
+        "bind": { "type": "string", "const": "gradePct" },
+        "fallbackKind": { "type": "string", "const": "number" },
+        "slot": { "$ref": "#/$defs/slotEnum" },
+        "grid": { "$ref": "#/$defs/grid" },
+        "foregroundColor": { "$ref": "#/$defs/colorValue" },
+        "minGrade": { "type": "number", "minimum": -25, "maximum": 0 },
+        "maxGrade": { "type": "number", "minimum": 0, "maximum": 30 },
+        "colorScale": { "type": "string", "const": "climbpro6" },
+        "inclinometerStyle": { "type": "string", "enum": ["road-bike", "aero-horizon", "minimal-bar"] },
+        "showHorizonBike": { "type": "boolean" },
+        "scrimMode": { "type": "string", "enum": ["radial", "linear", "none"] }
+      }
+    },
+    "widgetSparkline": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "bind", "fallbackKind", "slot", "grid"],
+      "properties": {
+        "id": { "$ref": "#/$defs/widgetId" },
+        "kind": { "type": "string", "const": "sparkline" },
+        "bind": { "type": "string", "enum": ["heartRateBpm", "powerW", "speedKmh"] },
+        "fallbackKind": { "type": "string", "enum": ["bar", "number"] },
+        "slot": { "$ref": "#/$defs/slotEnum" },
+        "grid": { "$ref": "#/$defs/grid" },
+        "foregroundColor": { "$ref": "#/$defs/colorValue" },
+        "samples": { "type": "integer", "minimum": 8, "maximum": 32 },
+        "windowSec": { "type": "number", "minimum": 30, "maximum": 120 },
+        "strokeWidthPx": { "type": "number", "minimum": 1.5, "maximum": 3 },
+        "fillAlpha": { "type": "number", "minimum": 0, "maximum": 0.35 },
+        "zoneColored": { "type": "boolean" }
+      }
+    },
+    "widget": {
+      "oneOf": [
+        { "$ref": "#/$defs/widgetV1" },
+        { "$ref": "#/$defs/widgetDisplayNumber" },
+        { "$ref": "#/$defs/widgetArcGauge" },
+        { "$ref": "#/$defs/widgetDiagonalBar" },
+        { "$ref": "#/$defs/widgetInclinometer" },
+        { "$ref": "#/$defs/widgetSparkline" }
+      ]
+    }
+  }
+}

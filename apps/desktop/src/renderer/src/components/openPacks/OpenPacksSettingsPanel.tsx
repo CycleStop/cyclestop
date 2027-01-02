@@ -2,6 +2,7 @@ import { useState } from 'react'
 import {
   formatPackAuthorSummary,
   getLocalizedPackName,
+  inferSkinPackPolarity,
   packSelectionKeyEquals,
   type HudPackEntry,
   type PackType,
@@ -12,14 +13,14 @@ import {
 } from '../../../../shared/openPacks'
 import type { OpenPacksHostController } from '../../openPacks/useOpenPacksHost'
 import { checkRiderPackDesktop3dSupport } from '../../openPacks/riderPackSelection'
-import type { DesktopTheme } from '../../styles/theme'
+import type { DesktopTheme, DesktopThemeMode } from '../../styles/theme'
 import { PackAttributionDetail, PackSourceBadge } from './PackAttributionBlock'
 
 const DOMAIN_META: ReadonlyArray<{ type: PackType; title: string; subtitle: string }> = [
   { type: 'scene', title: '场景 Scene', subtitle: '路线几何、天气预设与可解析渲染资产' },
   { type: 'rider', title: '车手 Rider', subtitle: '标准骨架、车架锚点与多车手并发 LOD' },
   { type: 'skin', title: '皮肤 Skin', subtitle: '语义色板 Token、系统字体与无障碍热区底线' },
-  { type: 'hud', title: '座舱 HUD', subtitle: '只读遥测图元（≤10Hz、零模糊、宿主安全顶层锁定）' }
+  { type: 'hud', title: '座舱 HUD', subtitle: '骑行中可实时切换的运动仪表与数字布局' }
 ]
 
 function renderPackSummaryMeta(pack: VerifiedPack, theme: DesktopTheme) {
@@ -46,13 +47,16 @@ function renderPackSummaryMeta(pack: VerifiedPack, theme: DesktopTheme) {
   }
   if (pack.type === 'skin') {
     const entry = pack.entry as SkinPackEntry
-    const palette = theme === 'dark' ? entry.modes.dark : entry.modes.light
+    const pol = inferSkinPackPolarity(pack as VerifiedPack<'skin'>)
+    const palette =
+      pol === 'dark' ? entry.modes.dark : pol === 'light' ? entry.modes.light : theme === 'dark' ? entry.modes.dark : entry.modes.light
     const swatches = [
       palette['window.background'],
       palette['surface.primary'],
       palette['text.primary'],
       palette['accent.primary']
     ].filter((c): c is string => Boolean(c))
+    const polLabel = pol === 'dark' ? '暗色皮肤' : pol === 'light' ? '亮色皮肤' : '自适应'
     return (
       <div className="cs-pack-spec-row">
         <span className="cs-pack-swatches" aria-hidden="true">
@@ -60,15 +64,15 @@ function renderPackSummaryMeta(pack: VerifiedPack, theme: DesktopTheme) {
             <i key={i} style={{ background: hex }} />
           ))}
         </span>
-        <span>{entry.typography.systemFontRole} · 热区 ≥{entry.touchTargets.desktopMinPx}px</span>
+        <span>{polLabel} · 热区 ≥{entry.touchTargets.desktopMinPx}px</span>
       </div>
     )
   }
   const entry = pack.entry as HudPackEntry
   return (
     <div className="cs-pack-spec-row">
-      <span>{entry.widgets.length} 图元 · ≤{entry.performance.refreshHz}Hz</span>
-      <span>零模糊 · 安全顶层锁定</span>
+      <span>{entry.widgets.length} 项仪表组件</span>
+      <span>骑行中可实时切换</span>
     </div>
   )
 }
@@ -76,11 +80,15 @@ function renderPackSummaryMeta(pack: VerifiedPack, theme: DesktopTheme) {
 export function OpenPacksSettingsPanel({
   openPacks,
   theme = 'light',
+  themeMode = theme,
+  onSelectThemeMode,
   onToggleTheme,
   onOpenAboutCredits
 }: {
   openPacks: OpenPacksHostController
   theme?: DesktopTheme
+  themeMode?: DesktopThemeMode
+  onSelectThemeMode?: (mode: DesktopThemeMode) => void
   onToggleTheme?: () => void
   onOpenAboutCredits?: () => void
 }) {
@@ -113,6 +121,21 @@ export function OpenPacksSettingsPanel({
     setBusyDomain(type)
     setStatusMsg(null)
     try {
+      if (type === 'skin') {
+        const pol = inferSkinPackPolarity(pack as VerifiedPack<'skin'>)
+        const targetSlot: 'light' | 'dark' = pol === 'dark' ? 'dark' : pol === 'light' ? 'light' : theme
+        const shouldSwitch = themeMode !== 'system' && theme !== targetSlot
+        const res = await openPacks.selectSkinForSlot(targetSlot, pack.key, {
+          switchThemeToSlot: shouldSwitch
+        })
+        if (res.ok) {
+          const slotLabel = targetSlot === 'dark' ? '暗色槽位' : '亮色槽位'
+          setStatusMsg(`已绑定${slotLabel}皮肤：${getLocalizedPackName(pack.manifest.name, pack.manifest.id)}`)
+        } else if (res.reason) {
+          setStatusMsg(res.reason)
+        }
+        return
+      }
       const res = await openPacks.selectPack(type, pack.key)
       if (res.ok) {
         setStatusMsg(`已切换 ${type} 资源包：${getLocalizedPackName(pack.manifest.name, pack.manifest.id)}`)
@@ -128,13 +151,13 @@ export function OpenPacksSettingsPanel({
     <div className="cs-open-packs-panel" data-testid="open-packs-settings-panel">
       <section className="wb-settings-card cs-pack-overview-card">
         <div className="wb-settings-card__head">
-          <h3>开放资产包宿主（四域注册表）</h3>
+          <h3>开放资源包</h3>
           <span className="wb-settings-pill wb-settings-pill--ok" data-testid="open-packs-mode-pill">
             {openPacks.mode === 'demo' ? '公开示范模式 (demo)' : '官方模式 (official)'}
           </span>
         </div>
         <p className="wb-settings-hint">
-          支持 Scene / Rider / Skin / HUD 四类独立校验、按 (source, type, id, version, digest) 持久化及按域安全回退。社区包允许任意画风配色，宿主强制校验对比度、路径与安全顶层护栏。
+          支持场景、车手、皮肤与座舱仪表四类资源包独立切换，并保留官方默认与安全回退机制。
         </p>
         <div className="cs-pack-overview-actions">
           <button
@@ -146,7 +169,16 @@ export function OpenPacksSettingsPanel({
           >
             重新扫描本地资源包
           </button>
-          {onToggleTheme && (
+          {onSelectThemeMode ? (
+            <button
+              type="button"
+              className="wb-btn-sm"
+              onClick={() => onSelectThemeMode(theme === 'dark' ? 'light' : 'dark')}
+              data-testid="open-packs-toggle-theme-btn"
+            >
+              切换明暗模式（当前：{themeMode === 'system' ? `跟随系统·${theme === 'dark' ? '暗' : '亮'}` : theme === 'dark' ? '暗色' : '亮色'}）
+            </button>
+          ) : onToggleTheme ? (
             <button
               type="button"
               className="wb-btn-sm"
@@ -155,7 +187,7 @@ export function OpenPacksSettingsPanel({
             >
               切换明暗模式（当前：{theme === 'dark' ? '深色' : '浅色'}）
             </button>
-          )}
+          ) : null}
           {onOpenAboutCredits && (
             <button
               type="button"
@@ -219,11 +251,31 @@ export function OpenPacksSettingsPanel({
                     domain.type === 'rider'
                       ? checkRiderPackDesktop3dSupport(pack as VerifiedPack<'rider'>)
                       : { supported: true, unsupportedReason: null }
+                  const isLightBound =
+                    domain.type === 'skin' &&
+                    Boolean(openPacks.selections.lightSkin) &&
+                    packSelectionKeyEquals(openPacks.selections.lightSkin!.key, pack.key)
+                  const isDarkBound =
+                    domain.type === 'skin' &&
+                    Boolean(openPacks.selections.darkSkin) &&
+                    packSelectionKeyEquals(openPacks.selections.darkSkin!.key, pack.key)
                   const selected =
+                    riderSupport.supported &&
+                    ((Boolean(active) && packSelectionKeyEquals(active!.key, pack.key)) || isLightBound || isDarkBound)
+                  const isActiveNow =
                     riderSupport.supported &&
                     Boolean(active) &&
                     packSelectionKeyEquals(active!.key, pack.key)
                   const name = getLocalizedPackName(pack.manifest.name, pack.manifest.id)
+                  const statusLabel = !riderSupport.supported
+                    ? '暂不支持渲染'
+                    : isActiveNow
+                      ? '✓ 当前生效'
+                      : isLightBound
+                        ? '✓ 亮色槽位'
+                        : isDarkBound
+                          ? '✓ 暗色槽位'
+                          : '点击选用'
                   return (
                     <button
                       key={`${pack.source}:${pack.manifest.id}:${pack.manifest.version}:${pack.digest}`}
@@ -246,13 +298,7 @@ export function OpenPacksSettingsPanel({
                       {renderPackSummaryMeta(pack, theme)}
                       <div className="cs-pack-select-card__foot">
                         <code>{pack.manifest.id}@{pack.manifest.version}</code>
-                        <span>
-                          {!riderSupport.supported
-                            ? '暂不支持渲染'
-                            : selected
-                              ? '✓ 当前生效'
-                              : '点击选用'}
-                        </span>
+                        <span>{statusLabel}</span>
                       </div>
                     </button>
                   )

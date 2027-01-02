@@ -1,0 +1,172 @@
+{
+  "schemaVersion": "0.2.0",
+  "layout": {
+    "name": "v2-conformance-grid",
+    "columns": 12,
+    "rows": 8
+  },
+  "telemetryContract": {
+    "readOnly": true,
+    "requiredFields": [
+      "elapsedSec",
+      "powerW",
+      "heartRateBpm",
+      "cadenceRpm",
+      "gradePct",
+      "progress01"
+    ],
+    "optionalFields": [
+      "speedKmh"
+    ],
+    "staleValuePolicy": "show-missing-placeholder",
+    "zeroValueDisplay": "show-zero"
+  },
+  "typography": {
+    "tabularNums": true,
+    "textColor": "#F8FAFC",
+    "accentColor": "#FFE39A",
+    "trackColor": "#94A3B8"
+  },
+  "scrim": {
+    "enabled": true,
+    "color": "#0A0E14",
+    "opacity": 0.78,
+    "blurPx": 0
+  },
+  "effects": {
+    "blurPx": 6,
+    "backdropFilter": "blur(6px)",
+    "shadowBlurPx": 4,
+    "offscreenFilter": "none"
+  },
+  "performance": {
+    "refreshHz": 10,
+    "estimatedMainThreadP95Ms": 0.65
+  },
+  "viewportCoordination": {
+    "inputPassthrough": true,
+    "respectsTopRightToolbar": true,
+    "settingsDrawerMode": "A2+A1",
+    "respectsFpsCapsule": true,
+    "fpsCapsuleBlurPx": 0,
+    "safetyTopLayer": {
+      "reserved": true,
+      "allowHide": false,
+      "allowRebind": false,
+      "allowOverlap": false
+    }
+  },
+  "widgets": [
+    {
+      "id": "elapsed-main",
+      "kind": "display-number",
+      "bind": "elapsedSec",
+      "fallbackKind": "number",
+      "slot": "upper",
+      "grid": {
+        "col": 0,
+        "row": 0,
+        "colSpan": 3,
+        "rowSpan": 1
+      },
+      "face": "upright",
+      "fontRole": "metric-bold",
+      "size": "M",
+      "zoneEdge": "none",
+      "headerFillMode": "dark-tint",
+      "keylinePx": 1
+    },
+    {
+      "id": "power-display",
+      "kind": "display-number",
+      "bind": "powerW",
+      "fallbackKind": "number",
+      "slot": "primary",
+      "grid": {
+        "col": 3,
+        "row": 0,
+        "colSpan": 4,
+        "rowSpan": 2
+      },
+      "face": "race",
+      "fontRole": "condensed-italic",
+      "size": "L",
+      "zoneEdge": "left",
+      "headerFillMode": "solid-gold",
+      "keylinePx": 2
+    },
+    {
+      "id": "power-wing-arc",
+      "kind": "arc-gauge",
+      "bind": "powerW",
+      "fallbackKind": "ring",
+      "slot": "right",
+      "grid": {
+        "col": 8,
+        "row": 0,
+        "colSpan": 4,
+        "rowSpan": 4
+      },
+      "startAngleDeg": 158,
+      "sweepDeg": 224,
+      "ticksStep": 25,
+      "tickCount": 28,
+      "zoneSegmented": true,
+      "targetBracket": true,
+      "needleStyle": "wing"
+    },
+    {
+      "id": "speed-beam",
+      "kind": "diagonal-bar",
+      "bind": "speedKmh",
+      "fallbackKind": "bar",
+      "slot": "lower",
+      "grid": {
+        "col": 0,
+        "row": 5,
+        "colSpan": 6,
+        "rowSpan": 2
+      },
+      "skewDeg": -18,
+      "segments": 16,
+      "scaleMax": 55,
+      "colorRamp": "speed-spectrum"
+    },
+    {
+      "id": "slope-inclinometer",
+      "kind": "inclinometer",
+      "bind": "gradePct",
+      "fallbackKind": "number",
+      "slot": "left",
+      "grid": {
+        "col": 0,
+        "row": 1,
+        "colSpan": 3,
+        "rowSpan": 2
+      },
+      "minGrade": -12,
+      "maxGrade": 16,
+      "colorScale": "climbpro6",
+      "showHorizonBike": true,
+      "scrimMode": "radial"
+    },
+    {
+      "id": "hr-sparkline",
+      "kind": "sparkline",
+      "bind": "heartRateBpm",
+      "fallbackKind": "bar",
+      "slot": "left",
+      "grid": {
+        "col": 0,
+        "row": 3,
+        "colSpan": 5,
+        "rowSpan": 2
+      },
+      "samples": 24,
+      "windowSec": 60,
+      "strokeWidthPx": 2,
+      "fillAlpha": 0.22,
+      "zoneColored": true
+    }
+  ]
+}

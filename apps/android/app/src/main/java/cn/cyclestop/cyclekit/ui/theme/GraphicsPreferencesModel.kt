@@ -1032,6 +1032,86 @@ data class InRideSettingsDrawerLayout(
     val hidesSquadCard: Boolean = true
 )
 
+data class CockpitViewportModeDecision(
+    val effectiveMinimalMode: Boolean,
+    val use2dHudFallback: Boolean,
+    val isLoadingCoverActive: Boolean,
+)
+
+data class LoadingCoverExitPresentation(
+    val buttonLabelZh: String,
+    val requiresConfirmation: Boolean,
+    val dialogTitleZh: String,
+    val dialogBodyZh: String,
+    val confirmLabelZh: String,
+)
+
+/**
+ * Distinguishes pre-start prep navigation from an active ride session on the 15s 3D loading
+ * escape bar (Codex R2 P1-1): once a ride activity is active, the exit action MUST clearly
+ * disclose ending the ride (and leaving any active squad room) and require explicit confirmation
+ * before invoking graceful trainer release and ride settlement.
+ */
+object LoadingCoverExitPolicy {
+    fun resolve(
+        isActivityActive: Boolean,
+        isInSquadRoom: Boolean,
+    ): LoadingCoverExitPresentation {
+        if (!isActivityActive) {
+            return LoadingCoverExitPresentation(
+                buttonLabelZh = "返回准备页",
+                requiresConfirmation = false,
+                dialogTitleZh = "",
+                dialogBodyZh = "",
+                confirmLabelZh = "返回准备页",
+            )
+        }
+        return if (isInSquadRoom) {
+            LoadingCoverExitPresentation(
+                buttonLabelZh = "结束骑行",
+                requiresConfirmation = true,
+                dialogTitleZh = "结束当前骑行并退出小队房？",
+                dialogBodyZh = "3D 场景仍在加载中。确认后将安全释放骑行台阻力、退出当前小队房间并结束本次骑行记录；如需继续骑行，建议选择「切换极简视图」。",
+                confirmLabelZh = "确认结束并退房",
+            )
+        } else {
+            LoadingCoverExitPresentation(
+                buttonLabelZh = "结束骑行",
+                requiresConfirmation = true,
+                dialogTitleZh = "结束当前骑行？",
+                dialogBodyZh = "3D 场景仍在加载中。确认后将安全释放骑行台阻力并结束本次骑行记录；如需继续骑行，建议选择「切换极简视图」。",
+                confirmLabelZh = "确认安全结束",
+            )
+        }
+    }
+}
+
+/**
+ * Unified Android 3D loading-cover & 15s minimal-view escape state policy (Codex P1-1 & R2 P2).
+ * Ensures tapping "切换极简视图" immediately exits the loading cover into an operable 2D cockpit,
+ * a late `viewport3dReady = true` after escaping never flips back to 3D or re-shows cover, and an
+ * explicit manual tap on "3D 座舱" clears `hudMinimalMode` while still honoring split-screen policy.
+ */
+object CockpitLoadingEscapePolicy {
+    fun resolve(
+        splitScreenForcedMinimal: Boolean,
+        hudMinimalMode: Boolean,
+        requested2dFallback: Boolean,
+        downgradedByThermalOrCrash: Boolean,
+        viewport3dReady: Boolean,
+        settingsOpen: Boolean,
+    ): CockpitViewportModeDecision {
+        val effectiveMinimal = splitScreenForcedMinimal || hudMinimalMode
+        val use2d = downgradedByThermalOrCrash || requested2dFallback
+        val coverActive = !use2d && !viewport3dReady && !settingsOpen && !effectiveMinimal
+        return CockpitViewportModeDecision(
+            effectiveMinimalMode = effectiveMinimal,
+            use2dHudFallback = use2d,
+            isLoadingCoverActive = coverActive,
+        )
+    }
+}
+
 object InRideSettingsDrawerLayoutMath {
     const val COURSE_TIER1_MIN_ABOVE_GAUGE_DP = 380.0
     const val WIDE_SIDE_BY_SIDE_MIN_WIDTH_DP = 960.0
@@ -1040,6 +1120,25 @@ object InRideSettingsDrawerLayoutMath {
     const val DEFAULT_DRAWER_WIDTH_DP = 292.0
     const val GAUGE_TO_DRAWER_GAP_DP = 12.0
     const val VERTICAL_GAP_DP = 8.0
+
+    /**
+     * Single source of truth for the active TopEnd HUD width (dp) so the in-ride settings drawer
+     * always reserves the exact actual HUD width with >= 12dp horizontal separation (Codex P1-2).
+     */
+    fun resolveTopRightHudMaxWidthDp(
+        compositionModeName: String?,
+        hasActiveHudPack: Boolean,
+        fallbackGaugeWidthDp: Double,
+    ): Double {
+        if (!hasActiveHudPack) return fallbackGaugeWidthDp
+        return when (compositionModeName) {
+            "WATCHMAKER_DUAL_RING", "CHRONO_DUAL_RING" -> 252.0
+            "DIGITS_STEALTH", "DIGITS_PROBLOCK" -> 292.0
+            "ACTION_WING" -> 236.0
+            "ACTION_AERO" -> 232.0
+            else -> 320.0
+        }
+    }
 
     fun resolve(
         viewportWidthDp: Double,
@@ -1052,7 +1151,8 @@ object InRideSettingsDrawerLayoutMath {
         sideInsetDp: Double,
         isSegmentMode: Boolean,
         isMinimalMode: Boolean,
-        bottomDockReservedHeightDp: Double = 160.0
+        bottomDockReservedHeightDp: Double = 160.0,
+        unifiedTopRightHud: Boolean = false,
     ): InRideSettingsDrawerLayout {
         val vw = max(320.0, viewportWidthDp)
         val vh = max(320.0, viewportHeightDp)
@@ -1067,12 +1167,20 @@ object InRideSettingsDrawerLayoutMath {
             middleBandHeightDp - topToolbarHeightDp - VERTICAL_GAP_DP - gaugeTotalHeightDp - VERTICAL_GAP_DP
         )
 
-        if (isSegmentMode || isMinimalMode) {
+        // Unified top-right HUD (segment, minimal, or Build 904 course HUD pack): drawer MUST sit
+        // strictly LEFT_OF_GAUGE with >= GAUGE_TO_DRAWER_GAP_DP clearance (never RIGHT_ABOVE_GAUGE).
+        if (isSegmentMode || isMinimalMode || unifiedTopRightHud) {
             val maxHeight = max(180.0, vh - topOffset - bottomDockReservedHeightDp - VERTICAL_GAP_DP)
-            return if (vw >= WIDE_SIDE_BY_SIDE_MIN_WIDTH_DP) {
+            val leftSpaceAvailable = vw - sideInsetDp * 2.0 - gaugeWidthDp - GAUGE_TO_DRAWER_GAP_DP
+            return if (vw >= WIDE_SIDE_BY_SIDE_MIN_WIDTH_DP || leftSpaceAvailable >= 240.0) {
+                val fittedWidth = if (vw >= WIDE_SIDE_BY_SIDE_MIN_WIDTH_DP) {
+                    min(drawerWidth, max(240.0, floor(leftSpaceAvailable)))
+                } else {
+                    min(COMPACT_DRAWER_WIDTH_DP, floor(leftSpaceAvailable))
+                }
                 InRideSettingsDrawerLayout(
                     placement = InRideSettingsDrawerPlacement.LEFT_OF_GAUGE,
-                    widthDp = drawerWidth,
+                    widthDp = fittedWidth,
                     topOffsetDp = topOffset,
                     trailingOffsetDp = sideInsetDp + gaugeWidthDp + GAUGE_TO_DRAWER_GAP_DP,
                     maxHeightDp = maxHeight,

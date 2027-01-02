@@ -12,6 +12,7 @@ export interface BuildIdentity {
   loginOrigin: string
   source: string
   product: string
+  oauthClientId?: string
   authExternalVariable: string
   legacyLimitVariable: string
   authModeVariable: string
@@ -23,6 +24,7 @@ if (import.meta.env.CYCLESTOP_PACK_MODE === 'official' && !buildIdentity) {
 }
 export const platformOriginDefault = buildIdentity?.platform ?? 'https://example.invalid'
 export const apiOriginDefault = buildIdentity?.api ?? 'https://example.invalid'
+export const oauthClientIdDefault: string | undefined = buildIdentity?.oauthClientId?.trim() || undefined
 export const sessionSource = buildIdentity?.source ?? 'cyclekit'
 export const productKey = buildIdentity?.product ?? 'cyclestop-cyclekit'
 export const communityLabel = buildIdentity ? null : 'Community Build · Powered by CycleStop Open Core（非官方签名发行版）'

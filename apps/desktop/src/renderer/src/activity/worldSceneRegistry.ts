@@ -1,5 +1,6 @@
 import openPacksIndex from 'virtual:cyclestop-open-packs'
 import type { CanonicalSegmentDefinition } from '../../../shared/segmentContracts'
+import { inferGenericSceneComplexity, type SceneComplexityTier } from '../../../shared/loadingProtocol'
 import type { SceneRoute } from './routeModel'
 
 export type WalkthroughLandmark = { s: number; label: string; turnaroundPreview?: true; portalExitPreview?: true }
@@ -48,6 +49,7 @@ export type WorldSceneProfile = {
   readonly portalLoop?: PortalLoopSpec
   readonly laoshanSeason?: LaoshanSeasonProfile
   readonly longjingSeason?: LongjingSeasonProfile
+  readonly loadingComplexity?: SceneComplexityTier
   readonly walkthroughLandmarks?: (direction: 1 | -1) => WalkthroughLandmark[]
 }
 
@@ -79,6 +81,19 @@ const demoSceneProfiles = buildDemoSceneProfiles()
 export function resolveWorldSceneProfile(route: SceneRoute): WorldSceneProfile {
   if (route.closedLoop) return defaultProfile
   return demoSceneProfiles.get(route.world?.route.routeId ?? route.routeId) ?? defaultProfile
+}
+
+export function resolveWorldLoadingComplexity(
+  worldOrSegmentId?: string | null,
+  options?: { totalTrackMeters?: number | null; hasHeavyVisuals?: boolean }
+): SceneComplexityTier {
+  const key = worldOrSegmentId?.trim()
+  const profile = key ? demoSceneProfiles.get(key) : undefined
+  if (profile?.loadingComplexity) return profile.loadingComplexity
+  return inferGenericSceneComplexity({
+    totalTrackMeters: options?.totalTrackMeters,
+    hasHeavyVisuals: options?.hasHeavyVisuals
+  })
 }
 
 export function resolveLaoshanSeasonConfig(

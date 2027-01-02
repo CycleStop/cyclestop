@@ -150,7 +150,11 @@ export function createValidatedIpcHandlers(options: {
     catalogGet: (value: unknown) => options.catalogGet(parseWorkoutId(value)),
     connectDevice: async (value: unknown) => {
       const request = parseConnectDeviceIntent(value)
-      requireDeviceChangesAllowed()
+      // Read-only BLE heart-rate sensors may be hot-connected during an active ride without
+      // interrupting FTMS control, 3D rendering, or squad room membership.
+      if (request.kind !== 'heart_rate') {
+        requireDeviceChangesAllowed()
+      }
       const current = options.currentDevice(request.kind)
       if (
         options.isBindingClearPending(request.kind)
@@ -185,7 +189,9 @@ export function createValidatedIpcHandlers(options: {
     },
     disconnectDevice: async (value: unknown) => {
       const { kind } = parseDeviceKindIntent(value)
-      requireDeviceChangesAllowed()
+      if (kind !== 'heart_rate') {
+        requireDeviceChangesAllowed()
+      }
       options.suppressAutoConnect(kind)
       let snapshot: RuntimeSnapshot
       try {
@@ -317,7 +323,7 @@ export function createHistoryIpcHandlers(options: {
   fitStatus?(owner: OwnerScope, activityId: unknown): Promise<LocalFitStatus>
   exportFit?(activityId: unknown, suggestedName?: unknown): Promise<FitExportResult>
   uploadStatus?(activityId: unknown): Promise<FitUploadState>
-  uploadFit?(activityId: unknown, title?: unknown, plannedWorkoutId?: unknown): Promise<FitUploadState>
+  uploadFit?(activityId: unknown, title?: unknown, plannedWorkoutId?: unknown, packSelection?: unknown): Promise<FitUploadState>
   openCloudActivity?(activityId: unknown): Promise<void>
 }) {
   const read = async <T>(operation: (owner: OwnerScope) => Promise<T>) => {
@@ -362,12 +368,14 @@ export function createHistoryIpcHandlers(options: {
       if (!options.uploadStatus) throw new Error('FIT_UPLOAD_UNAVAILABLE')
       return options.uploadStatus(id)
     },
-    uploadFit: async (id: unknown, title?: unknown, plannedWorkoutId?: unknown) => {
+    uploadFit: async (id: unknown, title?: unknown, plannedWorkoutId?: unknown, packSelection?: unknown) => {
       if (!options.uploadFit) throw new Error('FIT_UPLOAD_UNAVAILABLE')
       const resolvedTitle = hasNonEmptyTitle(title)
         ? title
         : await resolveStoredTitle(id)
-      return options.uploadFit(id, resolvedTitle, plannedWorkoutId)
+      return packSelection !== undefined
+        ? options.uploadFit(id, resolvedTitle, plannedWorkoutId, packSelection)
+        : options.uploadFit(id, resolvedTitle, plannedWorkoutId)
     },
     openCloudActivity: (id: unknown) => {
       if (!options.openCloudActivity) throw new Error('FIT_UPLOAD_UNAVAILABLE')

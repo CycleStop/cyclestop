@@ -138,6 +138,58 @@ describe('WP-M2-06 ipcHandlers reconnect whitelist (#11)', () => {
       /no original bound trainer/
     )
   })
+
+  it('allows read-only heart_rate hot-connect and hot-swap during an active workout while keeping trainer locked', async () => {
+    const connectSpy = vi.fn(async (kind: 'trainer' | 'heart_rate', deviceId: string) => ({
+      success: true,
+      kind,
+      device_id: deviceId,
+      label: 'Polar H10'
+    }))
+    const disconnectSpy = vi.fn(async () => ({ devices: {} }) as never)
+    const { handlers } = buildHandlers({
+      deviceChangesBlocked: true,
+      currentConnection: 'disconnected'
+    })
+    const customHandlers = createValidatedIpcHandlers({
+      catalogQuery: vi.fn(),
+      catalogGet: vi.fn(),
+      connectDevice: connectSpy,
+      reconnectDevice: vi.fn(),
+      saveBinding: vi.fn(async binding => ({ trainer: null, heart_rate: binding, voice: null })),
+      readBindings: vi.fn(async () => ({ trainer: null, heart_rate: null, voice: null })),
+      disconnectDevice: disconnectSpy,
+      clearBinding: vi.fn(async () => ({ trainer: null, heart_rate: null, voice: null })),
+      currentDevice: () => ({ id: null, label: null, connection: 'disconnected' }),
+      isBindingClearPending: () => false,
+      deviceChangesBlocked: () => true,
+      getDeviceIssue: () => null,
+      setDeviceIssue: vi.fn(),
+      suppressAutoConnect: vi.fn(),
+      allowAutoConnect: vi.fn(),
+      createActivity: vi.fn(),
+      intensity: vi.fn(),
+      mode: vi.fn(),
+      end: vi.fn(),
+      diagnostics: vi.fn(),
+      desktopEnvelope: vi.fn(),
+      currentGenerationId: () => 'gen-1'
+    })
+
+    // Trainer connect stays strictly blocked during active ride
+    await expect(
+      handlers.connectDevice({ kind: 'trainer', deviceId: 'trainer-2', generation: 1 })
+    ).rejects.toThrow(/unavailable during an active workout/)
+
+    // Read-only HR hot-connect succeeds mid-ride without disrupting trainer or room
+    const hrRes = await customHandlers.connectDevice({ kind: 'heart_rate', deviceId: 'polar-h10', generation: 2 })
+    expect(connectSpy).toHaveBeenCalledWith('heart_rate', 'polar-h10', 2)
+    expect(hrRes.connected).toMatchObject({ kind: 'heart_rate', device_id: 'polar-h10' })
+
+    // Read-only HR hot-disconnect for hot-swap also succeeds mid-ride
+    await customHandlers.disconnectDevice({ kind: 'heart_rate' })
+    expect(disconnectSpy).toHaveBeenCalledWith('heart_rate')
+  })
 })
 
 describe('embeddedWeb & embed:* bridge IPC handlers', () => {

@@ -160,6 +160,7 @@ data class RiderAppearanceState(
 data class CycleKitPreferencesState(
     val ftpWatts: Int = CycleKitPreferencesStore.DEFAULT_FTP_WATTS,
     val riderWeightKg: Double = CycleKitPreferencesStore.DEFAULT_RIDER_WEIGHT_KG,
+    val themeMode: cn.cyclestop.cyclekit.hudv2.AppThemeMode = cn.cyclestop.cyclekit.hudv2.AppThemeMode.SYSTEM,
     val darkTheme: Boolean = false,
     val heroArt: HomeHeroArt = HomeHeroArt.STUDIO,
     val favoriteWorkoutIds: Set<String> = emptySet(),
@@ -177,6 +178,7 @@ data class CycleKitPreferencesState(
  * Pure key-value backend abstraction so `CycleKitPreferencesStore` is 100% testable in JVM unit tests.
  */
 interface CycleKitPreferencesBackend {
+    fun contains(key: String): Boolean
     fun getInt(key: String, defaultValue: Int): Int
     fun putInt(key: String, value: Int)
     fun getFloat(key: String, defaultValue: Float): Float
@@ -191,6 +193,8 @@ interface CycleKitPreferencesBackend {
 
 class InMemoryPreferencesBackend : CycleKitPreferencesBackend {
     private val map = LinkedHashMap<String, Any>()
+
+    override fun contains(key: String): Boolean = map.containsKey(key)
 
     override fun getInt(key: String, defaultValue: Int): Int =
         (map[key] as? Int) ?: defaultValue
@@ -232,6 +236,7 @@ class InMemoryPreferencesBackend : CycleKitPreferencesBackend {
 private class SharedPreferencesBackend(
     private val prefs: SharedPreferences
 ) : CycleKitPreferencesBackend {
+    override fun contains(key: String): Boolean = prefs.contains(key)
     override fun getInt(key: String, defaultValue: Int): Int = prefs.getInt(key, defaultValue)
     override fun putInt(key: String, value: Int) {
         prefs.edit().putInt(key, value).apply()
@@ -275,7 +280,21 @@ class CycleKitPreferencesStore(
     private fun readState(): CycleKitPreferencesState {
         val rawFtp = backend.getInt(KEY_FTP_WATTS, DEFAULT_FTP_WATTS)
         val rawWeight = backend.getFloat(KEY_RIDER_WEIGHT_KG, DEFAULT_RIDER_WEIGHT_KG.toFloat()).toDouble()
-        val dark = backend.getBoolean(KEY_DARK_THEME, false)
+        val rawThemeMode = backend.getString(KEY_THEME_MODE, null)
+        val legacyDarkExplicit: Boolean? = if (backend.contains(KEY_DARK_THEME)) {
+            backend.getBoolean(KEY_DARK_THEME, false)
+        } else {
+            null
+        }
+        val themeMode = cn.cyclestop.cyclekit.hudv2.AppThemeMode.fromStorageValue(
+            raw = rawThemeMode,
+            legacyDarkTheme = if (rawThemeMode == null) legacyDarkExplicit else null,
+        )
+        val dark = when (themeMode) {
+            cn.cyclestop.cyclekit.hudv2.AppThemeMode.DARK -> true
+            cn.cyclestop.cyclekit.hudv2.AppThemeMode.LIGHT -> false
+            cn.cyclestop.cyclekit.hudv2.AppThemeMode.SYSTEM -> legacyDarkExplicit ?: false
+        }
         val heroArt = HomeHeroArt.fromStorageValue(backend.getString(KEY_HERO_ART, HomeHeroArt.STUDIO.storageValue))
         val favorites = backend.getStringSet(KEY_FAVORITE_WORKOUTS, emptySet())
             .map { it.trim() }
@@ -311,6 +330,7 @@ class CycleKitPreferencesStore(
         return CycleKitPreferencesState(
             ftpWatts = clampFtpWatts(rawFtp),
             riderWeightKg = clampRiderWeightKg(rawWeight),
+            themeMode = themeMode,
             darkTheme = dark,
             heroArt = heroArt,
             favoriteWorkoutIds = favorites,
@@ -339,9 +359,18 @@ class CycleKitPreferencesStore(
         return clamped
     }
 
+    fun setThemeMode(mode: cn.cyclestop.cyclekit.hudv2.AppThemeMode, systemIsDark: Boolean = _state.value.darkTheme) {
+        backend.putString(KEY_THEME_MODE, mode.wireValue)
+        val resolved = mode.resolveIsDark(systemIsDark)
+        backend.putBoolean(KEY_DARK_THEME, resolved)
+        _state.update { it.copy(themeMode = mode, darkTheme = resolved) }
+    }
+
     fun setDarkTheme(dark: Boolean) {
+        val mode = if (dark) cn.cyclestop.cyclekit.hudv2.AppThemeMode.DARK else cn.cyclestop.cyclekit.hudv2.AppThemeMode.LIGHT
+        backend.putString(KEY_THEME_MODE, mode.wireValue)
         backend.putBoolean(KEY_DARK_THEME, dark)
-        _state.update { it.copy(darkTheme = dark) }
+        _state.update { it.copy(themeMode = mode, darkTheme = dark) }
     }
 
     fun toggleDarkTheme(): Boolean {
@@ -478,14 +507,30 @@ class CycleKitPreferencesStore(
         backend.putString(packSelectionPrefKey(type), key?.toJson()?.toString().orEmpty())
     }
 
+    override fun getSkinSlotSelection(isDarkSlot: Boolean): PackSelectionKey? {
+        val key = if (isDarkSlot) KEY_SKIN_SLOT_DARK else KEY_SKIN_SLOT_LIGHT
+        val raw = backend.getString(key, null) ?: return null
+        if (raw.isBlank()) return null
+        val obj = runCatching { JSONObject(raw) }.getOrNull() ?: return null
+        return PackSelectionKey.fromJson(obj)
+    }
+
+    override fun setSkinSlotSelection(isDarkSlot: Boolean, key: PackSelectionKey?) {
+        val prefKey = if (isDarkSlot) KEY_SKIN_SLOT_DARK else KEY_SKIN_SLOT_LIGHT
+        backend.putString(prefKey, key?.toJson()?.toString().orEmpty())
+    }
+
     private fun packSelectionPrefKey(type: PackType): String =
         "${KEY_PACK_SELECTION_PREFIX}${type.wireValue}"
 
     companion object {
         private const val PREFS_NAME = Distribution.PREFS
         private const val KEY_PACK_SELECTION_PREFIX = "open_pack_selection_"
+        private const val KEY_SKIN_SLOT_LIGHT = "open_pack_skin_slot_light"
+        private const val KEY_SKIN_SLOT_DARK = "open_pack_skin_slot_dark"
         private const val KEY_FTP_WATTS = "ftp_watts"
         private const val KEY_RIDER_WEIGHT_KG = "rider_weight_kg"
+        private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_DARK_THEME = "dark_theme"
         private const val KEY_HERO_ART = "home_hero_art"
         private const val KEY_FAVORITE_WORKOUTS = "favorite_workout_ids"

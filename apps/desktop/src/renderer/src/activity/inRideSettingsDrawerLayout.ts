@@ -15,6 +15,7 @@ export type InRideSettingsDrawerLayoutInput = {
   sideInset: number
   isSegmentMode: boolean
   isMinimalMode?: boolean
+  unifiedTopRightHud?: boolean
   bottomDockHeight?: number
   defaultDrawerWidth?: number
 }
@@ -35,33 +36,75 @@ export const COURSE_TIER1_MIN_ABOVE_GAUGE = 380
 export const WIDE_SIDE_BY_SIDE_MIN_WIDTH = 960
 export const COMPACT_SIDE_BY_SIDE_MAX_WIDTH = 1023
 export const COMPACT_DRAWER_WIDTH = 276
+export const B904_COMPACT_DRAWER_WIDTH = 308
+export const B904_MEDIUM_DRAWER_WIDTH = 312
+export const B904_WIDE_DRAWER_WIDTH = 320
 export const GAUGE_TO_DRAWER_GAP = 12
+export const COMPACT_GAUGE_TO_DRAWER_GAP = 10
 export const VERTICAL_GAP = 8
 
 /**
- * Diana v1.1.1 §1.5.2 three-platform unified coexistence layout for
- * InRideSettingsDrawer and DualRingPowerCadenceGauge.
+ * Three-platform unified coexistence layout for InRideSettingsDrawer and primary HUD.
+ * - When `unifiedTopRightHud: true` (Build 904 v2.0.1 §1.2.2): all 6 HUDs anchor at top-right
+ *   in both segment & course modes, and the 2-tab drawer opens side-by-side to the left (`A1`).
+ * - When omitted: preserves Diana v1.1.1 §1.5.2 course-bottom-right regression geometry.
  */
 export function resolveInRideSettingsDrawerLayout(
   input: InRideSettingsDrawerLayoutInput
 ): InRideSettingsDrawerLayout {
   const vw = Math.max(320, input.viewportWidth)
   const vh = Math.max(320, input.viewportHeight)
-  const defaultWidth = input.defaultDrawerWidth ?? 292
-  const width =
-    vw >= WIDE_SIDE_BY_SIDE_MIN_WIDTH && vw <= COMPACT_SIDE_BY_SIDE_MAX_WIDTH
-      ? COMPACT_DRAWER_WIDTH
-      : defaultWidth
-
   const top = input.topToolbarBottom + VERTICAL_GAP
   const availableAboveGauge = Math.max(
     0,
     input.middleBandHeight - input.topToolbarHeight - VERTICAL_GAP - input.gaugeTotalHeight - VERTICAL_GAP
   )
 
+  if (input.unifiedTopRightHud) {
+    const b904Width =
+      input.defaultDrawerWidth ??
+      (vw >= 1280 ? B904_WIDE_DRAWER_WIDTH : vw >= 1080 ? B904_MEDIUM_DRAWER_WIDTH : B904_COMPACT_DRAWER_WIDTH)
+    const gap = vw >= WIDE_SIDE_BY_SIDE_MIN_WIDTH && vw <= 1079 ? COMPACT_GAUGE_TO_DRAWER_GAP : GAUGE_TO_DRAWER_GAP
+    const sideTrailing = input.sideInset + input.gaugeWidth + gap
+    const sideBySideWidth =
+      vw >= 1080
+        ? Math.min(b904Width, Math.max(248, Math.floor(vw / 2 - sideTrailing)))
+        : Math.min(b904Width, Math.max(240, vw - sideTrailing - input.sideInset))
+    const bottomReserved = (input.bottomDockHeight ?? (input.isSegmentMode ? 184 : 148)) + VERTICAL_GAP
+    const maxHeight = Math.max(0, vh - top - bottomReserved)
+    if (vw >= WIDE_SIDE_BY_SIDE_MIN_WIDTH) {
+      return {
+        placement: 'left_of_gauge',
+        width: sideBySideWidth,
+        top,
+        trailing: sideTrailing,
+        maxHeight,
+        availableAboveGauge,
+        hidesGauge: false,
+        overlaysGauge: false,
+        hidesSquadCard: true
+      }
+    }
+    return {
+      placement: 'narrow_overlay_top_right',
+      width: Math.min(b904Width, Math.max(240, vw - input.sideInset * 2)),
+      top,
+      trailing: input.sideInset,
+      maxHeight,
+      availableAboveGauge,
+      hidesGauge: false,
+      overlaysGauge: true,
+      hidesSquadCard: true
+    }
+  }
+
+  const defaultWidth = input.defaultDrawerWidth ?? 292
+  const width =
+    vw >= WIDE_SIDE_BY_SIDE_MIN_WIDTH && vw <= COMPACT_SIDE_BY_SIDE_MAX_WIDTH
+      ? COMPACT_DRAWER_WIDTH
+      : defaultWidth
+
   const sideTrailing = input.sideInset + input.gaugeWidth + GAUGE_TO_DRAWER_GAP
-  // P1-08: When side-by-side at >= 1024px (e.g. 1080x700), tighten drawer width so drawerLeft >= viewportWidth / 2
-  // (keeping >= 248px usable width for sticky header + controls, while 960..1023 keeps Diana's 276px compact width).
   const sideBySideWidth =
     vw > COMPACT_SIDE_BY_SIDE_MAX_WIDTH
       ? Math.min(width, Math.max(248, Math.floor(vw / 2 - sideTrailing)))
@@ -69,7 +112,6 @@ export function resolveInRideSettingsDrawerLayout(
 
   if (input.isSegmentMode || input.isMinimalMode) {
     const bottomReserved = (input.bottomDockHeight ?? 156) + VERTICAL_GAP
-    // P1-08: Never impose a minHeight floor that exceeds available space above bottom docks (zero overlap + >=8px gap).
     const maxHeight = Math.max(0, vh - top - bottomReserved)
     if (vw >= WIDE_SIDE_BY_SIDE_MIN_WIDTH) {
       return {
@@ -97,7 +139,6 @@ export function resolveInRideSettingsDrawerLayout(
     }
   }
 
-  // Course standard mode (DualRingGauge at bottom-right)
   if (availableAboveGauge >= COURSE_TIER1_MIN_ABOVE_GAUGE) {
     return {
       placement: 'right_above_gauge',
@@ -131,7 +172,6 @@ export function resolveInRideSettingsDrawerLayout(
     }
   }
 
-  // P1-08: Never impose a minHeight that exceeds availableAboveGauge; intersection with DualRingGauge must be 0.
   return {
     placement: 'narrow_right_above_gauge',
     width: Math.min(width, Math.max(240, vw - input.sideInset * 2)),
@@ -159,6 +199,8 @@ export type MeasuredDrawerGeometry = {
 
 export const ACTIVITY_DRAWER_OBSERVED_SELECTORS = [
   '.activity-page',
+  '.cs-cockpit-hud-primary',
+  '.cs-cockpit-hud-pack',
   '.dual-ring-gauge',
   '.product-assistant-anchor',
   '.activity-floating-bar',
@@ -230,7 +272,10 @@ export function measureActivityDrawerGeometryFromDom(
     measuredToolbarHeight > 0 ? measuredToolbarHeight : 40
   )
 
-  const gaugeEl = doc.querySelector('.dual-ring-gauge')
+  const gaugeEl =
+    doc.querySelector('.cs-cockpit-hud-primary') ??
+    doc.querySelector('.cs-cockpit-hud-pack') ??
+    doc.querySelector('.dual-ring-gauge')
   const gaugeRect = gaugeEl?.getBoundingClientRect()
   const defaultGaugeW = Math.min(256, Math.max(236, Math.min(vw * 0.21, vh * 0.27)))
   const gaugeWidth = gaugeRect && gaugeRect.width > 0 ? Math.ceil(gaugeRect.width) : Math.ceil(defaultGaugeW)
@@ -241,7 +286,8 @@ export function measureActivityDrawerGeometryFromDom(
       ? Math.max(8, Math.round(rootRight - gaugeRect.right))
       : Math.round(defaultEdge)
 
-  // Compute provisional horizontal drawer bounds to detect intersecting top segment header and bottom docks.
+  const hasUnifiedHudPack = Boolean(doc.querySelector('.cs-cockpit-hud-pack'))
+  // Compute provisional horizontal drawer bounds to detect intersecting top segment/course header and bottom docks.
   const provisional = resolveInRideSettingsDrawerLayout({
     viewportWidth: vw,
     viewportHeight: vh,
@@ -253,16 +299,17 @@ export function measureActivityDrawerGeometryFromDom(
     sideInset,
     isSegmentMode: isSegment,
     isMinimalMode: false,
+    unifiedTopRightHud: hasUnifiedHudPack,
     bottomDockHeight: isSegment ? 184 : 170,
-    defaultDrawerWidth: 292
+    defaultDrawerWidth: hasUnifiedHudPack ? undefined : 292
   })
   const drawerLeftAbs = rootRight - provisional.trailing - provisional.width
   const drawerRightAbs = rootRight - provisional.trailing
 
-  // In segment mode, when the left-shifted drawer horizontally intersects the top segment data card
-  // (`.activity-header.segment-capsule--unified`), anchor drawer top below the card's bottom (+ 8px gap).
+  // When the left-shifted drawer horizontally intersects the top segment or course header card
+  // (`.activity-header`), anchor drawer top cleanly below the card's bottom (+ 8px gap).
   let topToolbarBottom = baseTopToolbarBottom
-  if (isSegment) {
+  if (isSegment || hasUnifiedHudPack) {
     const headerEls = Array.from(
       doc.querySelectorAll('.activity-header.segment-capsule--unified, .activity-header')
     )

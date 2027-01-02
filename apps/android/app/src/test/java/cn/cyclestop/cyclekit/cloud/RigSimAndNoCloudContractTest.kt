@@ -26,6 +26,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 import java.io.IOException
@@ -43,10 +44,20 @@ class RigSimAndNoCloudContractTest {
     }
 
     private fun locateStagedOpenPacksDir(): File {
+        val explicitProp = System.getProperty("cyclestop.openPacks.stagedDir")?.trim().orEmpty()
+        if (explicitProp.isNotEmpty()) {
+            val fromProp = File(explicitProp)
+            check(File(fromProp, "index.json").isFile) {
+                "Missing staged open-packs index.json at cyclestop.openPacks.stagedDir=${fromProp.absolutePath}"
+            }
+            return fromProp
+        }
         val appDir = resolveAppDir()
-        val stagedDir = File(appDir, "build/generated/openPacks/${BuildConfig.PACK_MODE}/staged")
+        val mode = BuildConfig.PACK_MODE
+        val relBase = if (mode == "official") "build/official/generated/openPacks/$mode/staged" else "build/generated/openPacks/$mode/staged"
+        val stagedDir = File(appDir, relBase)
         check(File(stagedDir, "index.json").isFile) {
-            "Missing staged open-packs dir for mode=${BuildConfig.PACK_MODE} at ${stagedDir.absolutePath}"
+            "Missing staged open-packs dir for mode=$mode at ${stagedDir.absolutePath}"
         }
         return stagedDir
     }
@@ -215,6 +226,7 @@ class RigSimAndNoCloudContractTest {
 
     @Test
     fun rigSimEndToEndContractLoopPassesAutoConnectErgSimDisconnectRecoverReleaseHonestyAndFit() {
+        assumeTrue("Demo-staged RigSim loop contract test runs only in community/demo packMode", BuildConfig.IS_DEMO_PACK_MODE)
         val stagedDir = locateStagedOpenPacksDir()
         val snap = PackLoader(DirectoryPackBinaryAssetSource(stagedDir), demoMode = true).loadAll()
         val registry = SceneRegistry(snap.scenes, snap.quarantinedSegmentIds)
@@ -321,6 +333,7 @@ class RigSimAndNoCloudContractTest {
 
     @Test
     fun dianaP2FixesDemoHudLabelAndNeutralRiderGarageWith20Bones() {
+        assumeTrue("Demo HUD/Rider pack assertions run only in community/demo packMode", BuildConfig.IS_DEMO_PACK_MODE)
         val stagedDir = locateStagedOpenPacksDir()
         val snap = PackLoader(DirectoryPackBinaryAssetSource(stagedDir), demoMode = true).loadAll()
 

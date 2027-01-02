@@ -355,30 +355,45 @@ class SchemaValidator:
                 self._validate_node(instance, schema["else"], pointer, out)
 
 
-def resolve_spec_dir(override: Optional[Path] = None) -> Path:
-    """Locate spec/asset-packs/v0.1 either from explicit flag, repo tree, or wheel bundle."""
+def resolve_spec_dir(override: Optional[Path] = None, spec_series: str = "v0.1") -> Path:
+    """Locate spec/asset-packs/<spec_series> either from explicit flag, repo tree, or wheel bundle."""
     if override is not None:
-        return override.resolve()
+        resolved = override.resolve()
+        if spec_series != "v0.1" and resolved.name == "v0.1":
+            sibling = resolved.parent / spec_series
+            if sibling.is_dir():
+                return sibling
+        return resolved
 
     here = Path(__file__).resolve()
     # Repo tree: tools/packctl/src/packctl/schema_engine.py -> repo root is parents[4]
     if len(here.parents) >= 5:
-        repo_spec = here.parents[4] / "spec" / "asset-packs" / "v0.1"
+        repo_spec = here.parents[4] / "spec" / "asset-packs" / spec_series
         if (repo_spec / "manifest.schema.json").is_file():
             return repo_spec
 
-    bundled = here.parent / "_bundled_schemas"
+    bundled = here.parent / ("_bundled_schemas" if spec_series == "v0.1" else f"_bundled_schemas_{spec_series}")
     if (bundled / "manifest.schema.json").is_file():
         return bundled
 
     raise FileNotFoundError(
-        "Unable to locate spec/asset-packs/v0.1/*.schema.json; pass --spec-dir explicitly."
+        f"Unable to locate spec/asset-packs/{spec_series}/*.schema.json; pass --spec-dir explicitly."
     )
 
 
-def load_schema_validator(name: str, spec_dir: Optional[Path] = None) -> SchemaValidator:
-    base = resolve_spec_dir(spec_dir)
+def load_schema_validator(
+    name: str,
+    spec_dir: Optional[Path] = None,
+    spec_series: str = "v0.1",
+) -> SchemaValidator:
+    base = resolve_spec_dir(spec_dir, spec_series=spec_series)
     schema_path = base / name
+    if not schema_path.is_file() and spec_series != "v0.1":
+        # Shared contracts & scene/rider schemas fall back to v0.1 when unchanged in v0.2
+        fallback_base = resolve_spec_dir(spec_dir, spec_series="v0.1")
+        fallback_path = fallback_base / name
+        if fallback_path.is_file():
+            schema_path = fallback_path
     if not schema_path.is_file():
         raise FileNotFoundError(f"Schema file not found: {schema_path}")
     return SchemaValidator.from_file(schema_path)

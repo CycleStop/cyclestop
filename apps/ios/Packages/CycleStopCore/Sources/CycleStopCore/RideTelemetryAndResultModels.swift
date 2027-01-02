@@ -48,6 +48,7 @@ public struct ParsedTelemetryDelta: Sendable, Equatable {
     public let activeSectorVam: Double
     public let activeSectorAvgPowerW: Double?
     public let activeSectorAvgHrBpm: Double?
+    public let activeSectorAvgCadenceRpm: Double?
     public let cleanEffort: Bool
     public let activeStepIndex: Int?
     public let globalMode: String?
@@ -116,6 +117,7 @@ public struct ParsedTelemetryDelta: Sendable, Equatable {
         activeSectorVam: Double = 0,
         activeSectorAvgPowerW: Double? = nil,
         activeSectorAvgHrBpm: Double? = nil,
+        activeSectorAvgCadenceRpm: Double? = nil,
         cleanEffort: Bool = true,
         activeStepIndex: Int? = nil,
         globalMode: String? = nil,
@@ -169,6 +171,7 @@ public struct ParsedTelemetryDelta: Sendable, Equatable {
         self.activeSectorVam = activeSectorVam
         self.activeSectorAvgPowerW = activeSectorAvgPowerW
         self.activeSectorAvgHrBpm = activeSectorAvgHrBpm
+        self.activeSectorAvgCadenceRpm = activeSectorAvgCadenceRpm
         self.cleanEffort = cleanEffort
         self.activeStepIndex = activeStepIndex
         self.globalMode = globalMode
@@ -419,6 +422,11 @@ public enum TelemetryDeltaParser {
             if hasActiveSectorKey, segClock?["active_sector"] is NSNull { return nil }
             return previous.activeSectorAvgHrBpm
         }()
+        let activeSectorAvgCadenceRpm: Double? = {
+            if let activeSectorObj { return optDouble(activeSectorObj["avg_cadence_rpm"]) }
+            if hasActiveSectorKey, segClock?["active_sector"] is NSNull { return nil }
+            return previous.activeSectorAvgCadenceRpm
+        }()
 
         let cleanEffort: Bool = {
             if let b = optBool(segSession?["clean_effort"]) { return b }
@@ -480,6 +488,7 @@ public enum TelemetryDeltaParser {
             activeSectorVam: max(0, activeSectorVam),
             activeSectorAvgPowerW: activeSectorAvgPowerW,
             activeSectorAvgHrBpm: activeSectorAvgHrBpm,
+            activeSectorAvgCadenceRpm: activeSectorAvgCadenceRpm,
             cleanEffort: cleanEffort,
             activeStepIndex: activeStepIndex,
             globalMode: globalMode,
@@ -809,6 +818,32 @@ public enum CycleKit3dProtocolBuilder {
         case "wasm": return "application/wasm"
         default: return "application/octet-stream"
         }
+    }
+
+    public static func cacheControlHeader(forAssetPath safeRelPath: String) -> String {
+        let lower = safeRelPath.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if lower == "index.html" || lower.hasSuffix("/index.html") || lower.hasSuffix(".html") || lower.hasSuffix(".htm") {
+            return "no-cache"
+        }
+        return "public, max-age=31536000, immutable"
+    }
+
+    public static func buildRiderAppearanceQuerySuffix(appearance: RiderAppearanceState) -> String {
+        let fields: [(String, String)] = [
+            ("raBody", appearance.bodyProfileId),
+            ("raKit", appearance.kitId),
+            ("raHelmet", appearance.helmetId),
+            ("raShoe", appearance.shoeId),
+            ("raLens", appearance.lensId),
+            ("raSock", appearance.sockTone),
+            ("raBike", appearance.bikeModelId)
+        ]
+        var suffix = ""
+        for (key, value) in fields {
+            let encoded = value.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? value
+            suffix += "&\(key)=\(encoded)"
+        }
+        return suffix
     }
 
     // 赛段 ID 会进入直接调用的 JS 字符串，只接受内置目录的 ASCII 标识符。
@@ -1202,6 +1237,7 @@ public struct SegmentCompletedEffortSummary: Sendable, Equatable, Codable, Ident
     public let timerSeconds: Double
     public let avgPowerWatts: Int?
     public let avgHeartRateBpm: Int?
+    public let avgCadenceRpm: Int?
     public let vamMPerH: Double
     public let cleanEffort: Bool
 
@@ -1212,6 +1248,7 @@ public struct SegmentCompletedEffortSummary: Sendable, Equatable, Codable, Ident
         timerSeconds: Double,
         avgPowerWatts: Int? = nil,
         avgHeartRateBpm: Int? = nil,
+        avgCadenceRpm: Int? = nil,
         vamMPerH: Double = 0,
         cleanEffort: Bool = true
     ) {
@@ -1221,6 +1258,7 @@ public struct SegmentCompletedEffortSummary: Sendable, Equatable, Codable, Ident
         self.timerSeconds = max(0, timerSeconds)
         self.avgPowerWatts = avgPowerWatts
         self.avgHeartRateBpm = avgHeartRateBpm
+        self.avgCadenceRpm = avgCadenceRpm
         self.vamMPerH = max(0, vamMPerH)
         self.cleanEffort = cleanEffort
     }
@@ -1474,12 +1512,14 @@ public enum PendingFitUploadContract {
     }
 
     /// Builds a strict whitelisted multipart/form-data payload (`file`, `uploadSource`, optional `title`,
-    /// optional UUID `clientActivityId`). Never emits non-whitelisted fields such as `syncToIntervalsIcu`.
+    /// optional UUID `clientActivityId`, and optional zero-PII normalized `ui_skin_id` / `cockpit_hud_id`).
+    /// Never emits non-whitelisted fields such as `syncToIntervalsIcu`.
     public static func buildMultipartBody(
         boundary: String,
         fitData: Data,
         title: String?,
-        clientActivityId: String?
+        clientActivityId: String?,
+        packSelection: PackTelemetryAnalytics.SelectionPayload? = nil
     ) -> Data {
         var body = Data()
 
@@ -1496,6 +1536,12 @@ public enum PendingFitUploadContract {
         }
         if let cleanTitle = sanitizeUploadTitle(title) {
             appendTextField(name: "title", value: cleanTitle)
+        }
+        if let packSelection {
+            let safeSkin = PackTelemetryAnalytics.normalizeUiSkinId(packSelection.uiSkinId)
+            let safeHud = PackTelemetryAnalytics.normalizeCockpitHudId(packSelection.cockpitHudId)
+            appendTextField(name: "ui_skin_id", value: safeSkin)
+            appendTextField(name: "cockpit_hud_id", value: safeHud)
         }
 
         body.append(Data("--\(boundary)\r\n".utf8))

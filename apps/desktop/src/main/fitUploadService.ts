@@ -11,6 +11,18 @@ import { inspectLocalFit, readReadyLocalFit } from './fitExportService'
 import type { IdentityService } from './identityService'
 import { canonicalUserId, isIsoDate, object, readLocalJson } from './localJson'
 import { ownerDirectory, userScope } from './ownerScope'
+import {
+  buildPackSelectionAnalyticsPayload,
+  type PackSelectionAnalyticsPayload,
+  type PackSource
+} from '../shared/openPacks'
+
+export interface FitUploadPackSelectionInput {
+  readonly skinId?: string | null
+  readonly skinSource?: PackSource | null
+  readonly hudId?: string | null
+  readonly hudSource?: PackSource | null
+}
 
 export const FIT_UPLOAD_PATH = '/platform/api/v1/main/activity-fit-uploads'
 export const FIT_UPLOAD_MAX_BYTES = 10 * 1024 * 1024 // 10 MiB (10,485,760 bytes)
@@ -311,11 +323,21 @@ export class FitUploadService {
     community?: boolean
     canUpload?(): boolean
     currentOwner(): OwnerScope
+    resolvePackSelection?: () =>
+      | FitUploadPackSelectionInput
+      | PackSelectionAnalyticsPayload
+      | null
+      | undefined
+      | Promise<FitUploadPackSelectionInput | PackSelectionAnalyticsPayload | null | undefined>
     fetch?: typeof fetch
     timeoutMs?: number
     openExternal?(url: string): Promise<void>
     publish(state: FitUploadState): void
     diagnostic?(code: string): void
+    logger?: {
+      info(event: string, data?: Record<string, unknown>): void
+      warn(event: string, data?: Record<string, unknown>): void
+    }
   }) {}
 
   connect(identity: IdentityPort, coreOrigin: string, allowLoopback: boolean): void {
@@ -514,7 +536,12 @@ export class FitUploadService {
     )
   }
 
-  async upload(activityId: unknown, title?: unknown, plannedWorkoutId?: unknown): Promise<FitUploadState> {
+  async upload(
+    activityId: unknown,
+    title?: unknown,
+    plannedWorkoutId?: unknown,
+    packSelection?: FitUploadPackSelectionInput | PackSelectionAnalyticsPayload | null
+  ): Promise<FitUploadState> {
     if (!isActivityId(activityId)) throw new Error('INVALID_ACTIVITY_ID')
     if (this.options.canUpload?.() === false) throw new Error('CLOUD_FIT_UPLOAD_DISABLED')
     const sanitizedPlannedWorkoutId = sanitizePlannedWorkoutId(plannedWorkoutId)
@@ -576,6 +603,16 @@ export class FitUploadService {
     const existingFlight = this.inFlight.get(flightKey)
     if (existingFlight) return existingFlight.promise
 
+    const rawPackSelection = packSelection ?? (await this.options.resolvePackSelection?.()) ?? null
+    const analyticsPayload: PackSelectionAnalyticsPayload | null = rawPackSelection
+      ? 'ui_skin_id' in rawPackSelection && 'cockpit_hud_id' in rawPackSelection
+        ? buildPackSelectionAnalyticsPayload({
+            skinId: rawPackSelection.ui_skin_id,
+            hudId: rawPackSelection.cockpit_hud_id
+          })
+        : buildPackSelectionAnalyticsPayload(rawPackSelection)
+      : null
+
     const controller = new AbortController()
     const run = this.executeUpload({
       activityId,
@@ -587,6 +624,7 @@ export class FitUploadService {
       identity: this.identity,
       title: sanitizeUploadTitle(title),
       plannedWorkoutId: sanitizedPlannedWorkoutId,
+      packSelectionAnalytics: analyticsPayload,
       controller,
       key,
       flightKey
@@ -619,13 +657,14 @@ export class FitUploadService {
     identity: IdentityPort
     title: string | undefined
     plannedWorkoutId: string | undefined
+    packSelectionAnalytics: PackSelectionAnalyticsPayload | null
     controller: AbortController
     key: string
     flightKey: string
   }): Promise<FitUploadState> {
     const {
       activityId, ownerScope, userId, epoch, targetOrigin, originUrl,
-      identity, title, controller, key
+      identity, title, packSelectionAnalytics, controller, key
     } = params
 
     const existingSidecar = await readSidecar(this.options.root, ownerScope, activityId)
@@ -707,6 +746,14 @@ export class FitUploadService {
     const endpoint = new URL(FIT_UPLOAD_PATH, originUrl).href
     const timeoutMs = this.options.timeoutMs ?? FIT_UPLOAD_TIMEOUT_MS
     const fetcher = this.options.fetch ?? fetch
+    this.options.logger?.info('fit.upload_started', {
+      activityId,
+      targetOrigin,
+      bytes: fitBytes.byteLength,
+      fileSha256Prefix,
+      ui_skin_id: packSelectionAnalytics?.ui_skin_id ?? null,
+      cockpit_hud_id: packSelectionAnalytics?.cockpit_hud_id ?? null
+    })
 
     const sendOnce = () => identity.withAuthorization(async (authorization, authorized) => {
       if (!isCurrent() || authorized.epoch !== epoch || authorized.user?.id !== userId) {
@@ -719,6 +766,10 @@ export class FitUploadService {
       form.append('clientActivityId', activityId)
       if (title !== undefined) form.append('title', title)
       if (effectivePlannedWorkoutId !== undefined) form.append('plannedWorkoutId', effectivePlannedWorkoutId)
+      if (packSelectionAnalytics) {
+        form.append('ui_skin_id', packSelectionAnalytics.ui_skin_id)
+        form.append('cockpit_hud_id', packSelectionAnalytics.cockpit_hud_id)
+      }
 
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(timeoutMs)])
       const response = await fetcher(endpoint, {
@@ -775,6 +826,16 @@ export class FitUploadService {
           || result.body.status === 'already_imported'
           || result.body.alreadyImported === true
         if (cloudActivityId) {
+          this.options.logger?.info('fit.upload_succeeded', {
+            activityId,
+            cloudActivityId,
+            targetOrigin,
+            status: result.status,
+            alreadyImported,
+            requestId: result.requestId,
+            ui_skin_id: packSelectionAnalytics?.ui_skin_id ?? null,
+            cockpit_hud_id: packSelectionAnalytics?.cockpit_hud_id ?? null
+          })
           return commitEntry({
             targetOrigin,
             userId,
@@ -795,6 +856,16 @@ export class FitUploadService {
       }
 
       const errorCode = extractErrorCode(result.body)
+      this.options.logger?.warn('fit.upload_failed', {
+        activityId,
+        targetOrigin,
+        status: result.status,
+        code: errorCode ?? `HTTP_${result.status}`,
+        okJson: result.okJson,
+        requestId: result.requestId,
+        ui_skin_id: packSelectionAnalytics?.ui_skin_id ?? null,
+        cockpit_hud_id: packSelectionAnalytics?.cockpit_hud_id ?? null
+      })
 
       // 401 after single refresh retry -> invalidate online session + retryable failed
       if (result.status === 401) {
@@ -904,6 +975,14 @@ export class FitUploadService {
         })
       }
       const isTimeout = errName === 'TimeoutError' || errName === 'AbortError'
+      this.options.logger?.warn('fit.upload_failed', {
+        activityId,
+        targetOrigin,
+        code: isTimeout ? 'UPLOAD_TIMEOUT' : 'NETWORK_UNAVAILABLE',
+        errorName: errName || 'Error',
+        ui_skin_id: packSelectionAnalytics?.ui_skin_id ?? null,
+        cockpit_hud_id: packSelectionAnalytics?.cockpit_hud_id ?? null
+      })
       return commitEntry({
         targetOrigin, userId, status: 'failed',
         code: isTimeout ? 'UPLOAD_TIMEOUT' : 'NETWORK_UNAVAILABLE',

@@ -24,6 +24,7 @@ final class EmbeddedPlatformWebViewController: NSObject, ObservableObject, WKNav
     private weak var attachedWebView: WKWebView?
     private var urlObservation: NSKeyValueObservation?
     private var currentDarkTheme: Bool = false
+    private var currentBackgroundColor: UIColor?
     private var pageReadyForSpa: Bool = false
     private var hasLoadedAnyPage: Bool = false
     private var lastLoadedUrl: String
@@ -85,9 +86,12 @@ final class EmbeddedPlatformWebViewController: NSObject, ObservableObject, WKNav
         currentSpaUrl = canonical
     }
 
-    func makeWebView(initialUrl: String, darkTheme: Bool) -> WKWebView {
+    func makeWebView(initialUrl: String, darkTheme: Bool, backgroundColor: UIColor? = nil) -> WKWebView {
         detachAttachedWebView(preserveUrl: false)
         currentDarkTheme = darkTheme
+        if let backgroundColor {
+            currentBackgroundColor = backgroundColor
+        }
         pageReadyForSpa = false
 
         let userContent = WKUserContentController()
@@ -111,7 +115,7 @@ final class EmbeddedPlatformWebViewController: NSObject, ObservableObject, WKNav
         webView.navigationDelegate = self
         // Full-bleed solid backing eliminates unnecessary CoreAnimation alpha compositing over 5.6M pixels.
         webView.isOpaque = true
-        applyBackgroundColor(to: webView, darkTheme: darkTheme)
+        applyBackgroundColor(to: webView, darkTheme: darkTheme, backgroundColor: backgroundColor)
         webView.scrollView.contentInsetAdjustmentBehavior = .never
 
         attachedWebView = webView
@@ -294,14 +298,17 @@ final class EmbeddedPlatformWebViewController: NSObject, ObservableObject, WKNav
         webView.evaluateJavaScript(Self.buildAuthChangedScript(authenticated: authenticated))
     }
 
-    func syncTheme(darkTheme: Bool) {
+    func syncTheme(darkTheme: Bool, backgroundColor: UIColor? = nil) {
         currentDarkTheme = darkTheme
+        if let backgroundColor {
+            currentBackgroundColor = backgroundColor
+        }
         lastLoadedUrl = canonicalize(lastLoadedUrl, darkTheme: darkTheme)
         if let pending = pendingInitialUrl {
             pendingInitialUrl = canonicalize(pending, darkTheme: darkTheme)
         }
         guard let webView = attachedWebView else { return }
-        applyBackgroundColor(to: webView, darkTheme: darkTheme)
+        applyBackgroundColor(to: webView, darkTheme: darkTheme, backgroundColor: backgroundColor)
         if let currentUrl = webView.url?.absoluteString,
            EmbeddedFetchAllowlist.isSamePlatformOrigin(
                candidateUrl: currentUrl,
@@ -558,10 +565,12 @@ final class EmbeddedPlatformWebViewController: NSObject, ObservableObject, WKNav
         )
     }
 
-    private func applyBackgroundColor(to webView: WKWebView, darkTheme: Bool) {
-        let color = darkTheme
+    private func applyBackgroundColor(to webView: WKWebView, darkTheme: Bool, backgroundColor: UIColor? = nil) {
+        let fallback = darkTheme
             ? UIColor(red: 15.0 / 255.0, green: 18.0 / 255.0, blue: 24.0 / 255.0, alpha: 1.0) // #0F1218
             : UIColor(red: 246.0 / 255.0, green: 245.0 / 255.0, blue: 240.0 / 255.0, alpha: 1.0) // #F6F5F0
+        let color = backgroundColor ?? currentBackgroundColor ?? fallback
+        webView.isOpaque = true
         webView.backgroundColor = color
         webView.scrollView.backgroundColor = color
     }
@@ -670,9 +679,10 @@ struct EmbeddedPlatformWebViewHost: UIViewRepresentable {
     @ObservedObject var controller: EmbeddedPlatformWebViewController
     let initialUrl: String
     let darkTheme: Bool
+    var backgroundColor: UIColor? = nil
 
     func makeUIView(context: Context) -> WKWebView {
-        controller.makeWebView(initialUrl: initialUrl, darkTheme: darkTheme)
+        controller.makeWebView(initialUrl: initialUrl, darkTheme: darkTheme, backgroundColor: backgroundColor)
     }
 
     func updateUIView(_ uiView: WKWebView, context: Context) {

@@ -29,6 +29,8 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 import java.nio.charset.StandardCharsets
@@ -46,10 +48,19 @@ class OpenPackLoaderAndRegistriesTest {
     }
 
     private fun locateStagedOpenPacksDir(): File {
+        val explicitProp = System.getProperty("cyclestop.openPacks.stagedDir")?.trim().orEmpty()
+        if (explicitProp.isNotEmpty()) {
+            val fromProp = File(explicitProp)
+            check(File(fromProp, "index.json").isFile) {
+                "Missing staged open-packs index.json at systemProperty cyclestop.openPacks.stagedDir=${fromProp.absolutePath}"
+            }
+            return fromProp
+        }
         val appDir = resolveAppDir()
         val mode = BuildConfig.PACK_MODE
         // Strictly resolve ONLY the current build mode's staged output — never fall back to another mode's cache!
-        val stagedDir = File(appDir, "build/generated/openPacks/$mode/staged")
+        val relBase = if (mode == "official") "build/official/generated/openPacks/$mode/staged" else "build/generated/openPacks/$mode/staged"
+        val stagedDir = File(appDir, relBase)
         check(File(stagedDir, "index.json").isFile) {
             "Missing current-mode staged open-packs dir for mode=$mode at ${stagedDir.absolutePath}"
         }
@@ -89,6 +100,7 @@ class OpenPackLoaderAndRegistriesTest {
 
     @Test
     fun loadsAllStagedDemoPacksWithExactCanonicalDigestsNoticesAndLaunch() {
+        assumeTrue("Demo-staged 5-pack contract test runs only in community/demo packMode", BuildConfig.IS_DEMO_PACK_MODE)
         val stagedDir = locateStagedOpenPacksDir()
         val hasHairpins = File(stagedDir, "packs/scene/hairpins/manifest.json").isFile
         val loader = PackLoader(
@@ -173,6 +185,7 @@ class OpenPackLoaderAndRegistriesTest {
 
     @Test
     fun removingSecondSceneHairpinsKeepsShortClimbAndOtherThreeDomainsHealthy() {
+        assumeTrue("Demo-staged scene pack test runs only in community/demo packMode", BuildConfig.IS_DEMO_PACK_MODE)
         val stagedDir = locateStagedOpenPacksDir()
         val tempRoot = Files.createTempDirectory("open-packs-no-hairpins").toFile()
         try {
@@ -225,6 +238,7 @@ class OpenPackLoaderAndRegistriesTest {
 
     @Test
     fun trustModelBlocksDemoOverrideSelfCertificationUnwhitelistedOfficialAndTamperedLocal() {
+        assumeTrue("Demo-staged trust override test runs only in community/demo packMode", BuildConfig.IS_DEMO_PACK_MODE)
         val stagedDir = locateStagedOpenPacksDir()
         val vectorsDir = locateSpecValidVectorsDir()
         val tempLocal = Files.createTempDirectory("open-packs-local-sandbox").toFile()
@@ -319,6 +333,7 @@ class OpenPackLoaderAndRegistriesTest {
 
     @Test
     fun selectionPersistenceDomainIsolatedFallbackRideFreezeAndLaunchSafetyGate() {
+        assumeTrue("Demo-staged 4-domain persistence test runs only in community/demo packMode", BuildConfig.IS_DEMO_PACK_MODE)
         val stagedDir = locateStagedOpenPacksDir()
         val prefsBackend = InMemoryPreferencesBackend()
         val prefsStore = CycleKitPreferencesStore(prefsBackend)
@@ -400,6 +415,7 @@ class OpenPackLoaderAndRegistriesTest {
 
     @Test
     fun rideFrozenReloadDoesNotReselectActivePacks() {
+        assumeTrue("Demo-staged scene freeze test runs only in community/demo packMode", BuildConfig.IS_DEMO_PACK_MODE)
         val stagedDir = locateStagedOpenPacksDir()
         val prefsStore = CycleKitPreferencesStore(InMemoryPreferencesBackend())
         val loader = PackLoader(DirectoryPackBinaryAssetSource(stagedDir), demoMode = true)
@@ -435,6 +451,7 @@ class OpenPackLoaderAndRegistriesTest {
 
     @Test
     fun packLoaderRejectsDuplicateJsonKeysAbsolutePathsOversizedLocalFilesAndBadSegmentPayloads() {
+        assumeTrue("Demo-staged segment hardening test runs only in community/demo packMode", BuildConfig.IS_DEMO_PACK_MODE)
         val stagedDir = locateStagedOpenPacksDir()
         val vectorsDir = locateSpecValidVectorsDir()
         val tempLocal = Files.createTempDirectory("open-packs-hardening").toFile()
@@ -505,6 +522,7 @@ class OpenPackLoaderAndRegistriesTest {
 
     @Test
     fun quarantinedSegmentIdDoesNotFallThroughToLegacyOfficialCatalog() {
+        assumeTrue("Synthetic demo segment fixture test runs only in community/demo packMode", BuildConfig.IS_DEMO_PACK_MODE)
         val officialResources = locateDesktopResourcesDir()
         val tempData = Files.createTempDirectory("quarantine-non-fallthrough").toFile()
         try {
@@ -530,6 +548,7 @@ class OpenPackLoaderAndRegistriesTest {
 
     @Test
     fun activeRiderWiresInto3dConfigAndHonestRejectsUnsupportedLocalModelWithoutMasquerading() {
+        assumeTrue("Demo-staged rider pack test runs only in community/demo packMode", BuildConfig.IS_DEMO_PACK_MODE)
         val stagedDir = locateStagedOpenPacksDir()
         val vectorsDir = locateSpecValidVectorsDir()
         val tempLocal = Files.createTempDirectory("rider-local-test").toFile()
@@ -610,6 +629,7 @@ class OpenPackLoaderAndRegistriesTest {
 
     @Test
     fun packAwareArtDecouplesHairpinsAndOfficialModePreserves11Worlds21Bindings() {
+        assumeTrue("Demo-staged scene art decoupling test runs only in community/demo packMode", BuildConfig.IS_DEMO_PACK_MODE)
         val stagedDir = locateStagedOpenPacksDir()
         val loader = PackLoader(DirectoryPackBinaryAssetSource(stagedDir), demoMode = false)
         val manager = OpenPackHostManager(loader, InMemoryPackSelectionStore(), isDemoMode = false)
@@ -735,6 +755,7 @@ class OpenPackLoaderAndRegistriesTest {
 
     @Test
     fun localSceneWithSameSegmentIdAsDemoAndOfficialOnlyPreviewsBlocksLaunchAndNeverShadowsOrQuarantines() {
+        assumeTrue("Demo-staged local scene collision test runs only in community/demo packMode", BuildConfig.IS_DEMO_PACK_MODE)
         val stagedDir = locateStagedOpenPacksDir()
         val officialResources = locateDesktopResourcesDir()
         val tempLocal = Files.createTempDirectory("local-collision-sandbox").toFile()
@@ -918,6 +939,7 @@ class OpenPackLoaderAndRegistriesTest {
 
     @Test
     fun officialRideServiceReadsValidatedOpenPackFirstAndNeverFallsBackToLegacyCatalog() {
+        assumeTrue("Demo-staged segment precedence test runs only in community/demo packMode", BuildConfig.IS_DEMO_PACK_MODE)
         val stagedDir = locateStagedOpenPacksDir()
         val officialResources = locateDesktopResourcesDir()
         val tempLegacyCatalog = Files.createTempDirectory("legacy-cyclekit-catalog").toFile()
@@ -1010,5 +1032,53 @@ class OpenPackLoaderAndRegistriesTest {
         } finally {
             tempLegacyCatalog.deleteRecursively()
         }
+    }
+
+    @Test
+    fun loadsAll12StagedOfficialSkinAndHudPacksWithTrustedDigestsAndDefaults() {
+        assumeFalse("Official 12-pack contract test runs only in official packMode", BuildConfig.IS_DEMO_PACK_MODE)
+        val stagedDir = locateStagedOpenPacksDir()
+        val trustedFile = File(stagedDir, "trusted-digests.json")
+        assertTrue("Expected staged official trusted-digests.json at ${trustedFile.absolutePath}", trustedFile.isFile)
+        val trustedObj = JSONObject(trustedFile.readText(StandardCharsets.UTF_8))
+        val digests = trustedObj.optJSONArray("digests")
+        assertNotNull("Expected digests array in trusted-digests.json", digests)
+        assertEquals("Expected 12 trusted official digest entries", 12, digests!!.length())
+
+        val source = DirectoryPackBinaryAssetSource(stagedDir)
+        val loader = PackLoader(
+            bundledOpenPacks = source,
+            officialOpenPacks = null,
+            demoMode = false,
+        )
+        val prefsStore = CycleKitPreferencesStore(InMemoryPreferencesBackend())
+        val manager = OpenPackHostManager(loader, prefsStore, isDemoMode = false)
+        val state = manager.reload()
+
+        assertTrue("Expected 0 diagnostics in official 12-pack load, got: ${state.snapshot.diagnostics}", state.snapshot.diagnostics.isEmpty())
+        assertEquals("Expected 6 official skins", 6, state.snapshot.skins.size)
+        assertEquals("Expected 6 official HUDs", 6, state.snapshot.huds.size)
+        assertTrue(state.snapshot.skins.all { it.source == PackSource.OFFICIAL })
+        assertTrue(state.snapshot.huds.all { it.source == PackSource.OFFICIAL })
+
+        // Verify 4 light + 2 dark skin polarity split and dual-slot default resolution
+        val lightCount = state.snapshot.skins.count { cn.cyclestop.cyclekit.hudv2.SkinPackPolarity.infer(it).supportsLight }
+        val darkCount = state.snapshot.skins.count { cn.cyclestop.cyclekit.hudv2.SkinPackPolarity.infer(it).supportsDark }
+        assertEquals(4, lightCount)
+        assertEquals(2, darkCount)
+        assertNotNull("Expected default light slot skin resolved", state.lightSkin)
+        assertNotNull("Expected default dark slot skin resolved", state.darkSkin)
+        assertNotNull("Expected default official HUD resolved", state.activeHud)
+
+        // All 6 official HUDs route to distinct non-generic HudV2CompositionMode variants
+        val resolvedModes = state.snapshot.huds.map {
+            cn.cyclestop.cyclekit.hudv2.HudV2CompositionMode.resolve(it.entry)
+        }.toSet()
+        assertFalse(
+            "All 6 official HUDs must map to dedicated HudV2 compositions, not GENERIC_GRID",
+            cn.cyclestop.cyclekit.hudv2.HudV2CompositionMode.GENERIC_GRID in resolvedModes,
+        )
+        assertEquals("Expected all 6 distinct HudV2 compositions", 6, resolvedModes.size)
+        assertTrue("Expected staged THIRD_PARTY_NOTICES.generated.txt non-empty", state.snapshot.thirdPartyNoticesText.isNotBlank())
     }
 }

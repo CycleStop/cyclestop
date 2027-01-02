@@ -1377,6 +1377,8 @@ pub struct CompletedSectorTiming {
     pub elapsed_seconds: f64,
     pub avg_power_watts: Option<f64>,
     pub avg_heart_rate_bpm: Option<f64>,
+    #[serde(default)]
+    pub avg_cadence_rpm: Option<f64>,
     pub avg_speed_kmh: f64,
     pub vam_m_per_h: f64,
 }
@@ -1819,6 +1821,7 @@ impl SegmentSession {
                 elapsed_seconds: timer,
                 avg_power_watts: self.split.average(0),
                 avg_heart_rate_bpm: self.split.average(2),
+                avg_cadence_rpm: self.split.average(1),
                 avg_speed_kmh: sector.distance_meters * 3.6 / timer,
                 vam_m_per_h: sector.elevation_gain_meters * 3600.0 / timer,
             });
@@ -2012,6 +2015,7 @@ impl SegmentSession {
                         elapsed_seconds: Some(done.elapsed_seconds),
                         avg_power_watts: done.avg_power_watts,
                         avg_heart_rate_bpm: done.avg_heart_rate_bpm,
+                        avg_cadence_rpm: done.avg_cadence_rpm,
                         avg_speed_kmh: Some(done.avg_speed_kmh),
                         vam_m_per_h: Some(done.vam_m_per_h),
                     }
@@ -2034,6 +2038,7 @@ impl SegmentSession {
                         elapsed_seconds: Some(self.split.time),
                         avg_power_watts: self.split.average(0),
                         avg_heart_rate_bpm: self.split.average(2),
+                        avg_cadence_rpm: self.split.average(1),
                         avg_speed_kmh,
                         vam_m_per_h: Some(self.vam),
                     }
@@ -2051,6 +2056,7 @@ impl SegmentSession {
                         elapsed_seconds: None,
                         avg_power_watts: None,
                         avg_heart_rate_bpm: None,
+                        avg_cadence_rpm: None,
                         avg_speed_kmh: None,
                         vam_m_per_h: None,
                     }

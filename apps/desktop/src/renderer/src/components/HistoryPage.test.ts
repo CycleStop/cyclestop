@@ -139,7 +139,7 @@ test('uses locked segment time, separate from total activity time, and reports p
     } }
   } } as unknown as HistoryRecord
   expect(describeHistoryRecord(row, row))
-    .toBe('赛段净成绩 04:12 · 赛段均功 203 W · 均心率 ♥ 164 · VAM 1000 m/h · 纯净完赛 · 活动总时长 06:20（含热身与冷身）')
+    .toBe('赛段净成绩 04:12 · 赛段均功 203 W · 均心率 164 bpm · 爬升率 1000 m/h · 纯净完赛 · 活动总时长 06:20（含热身与冷身）')
   if (row.recordKind !== 'complete') throw new Error('invalid fixture')
   row.result.segmentSummary!.lockedFinish!.clean_effort = false
   expect(describeHistoryRecord(row, row)).toContain('非纯净')
@@ -155,7 +155,7 @@ test('shows the fastest climb separately from the most recent locked finish', ()
       { effortIndex: 2, segmentName: '龙井南坡', lockedFinish: { timer_seconds: 234.4 } }
     ] }
   } } as unknown as HistoryRecord
-  expect(describeHistoryRecord(row, row)).toBe('连刷 2 趟爬坡 · 最快 03:40.7 · 龙井北坡 · 均心率 ♥ —')
+  expect(describeHistoryRecord(row, row)).toBe('连刷 2 趟爬坡 · 最快 03:40.7 · 龙井北坡 · 均心率 — bpm')
 })
 
 describe('HistoryPage in-app cloud detail & FIT upload callbacks', () => {

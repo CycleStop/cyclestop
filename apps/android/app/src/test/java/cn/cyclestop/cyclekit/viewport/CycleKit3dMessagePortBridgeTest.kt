@@ -186,4 +186,27 @@ class CycleKit3dMessagePortBridgeTest {
         assertFalse(bridge.postJson("""{"type":"control","action":"pause"}"""))
         assertEquals(1, second.sentMessages.size)
     }
+
+    @Test
+    fun preReadyPoseTrafficIsPausedAndFlushesOnlyLatestFrameOnReady() {
+        var now = 1_000L
+        val bridge = CycleKit3dMessagePortBridge(
+            poseMinIntervalMs = 50L,
+            nowMs = { now },
+            dispatchToMain = { it() },
+        )
+        val channel = FakeMessagePortChannel()
+        bridge.attachChannel(channel)
+        bridge.setViewportReady(false)
+
+        for (seq in 1L..10L) {
+            now += 50L
+            bridge.offerPose(CycleKit3dPoseFrame(seq, 8.0, 200, 85, 3.0, seq * 5.0, seq * 0.05, now))
+        }
+        assertEquals("Zero 20Hz poses should cross WebMessagePort before ready", 0, channel.sentMessages.size)
+
+        bridge.setViewportReady(true)
+        assertEquals("Exactly 1 freshest pose should flush on ready", 1, channel.sentMessages.size)
+        assertEquals(10L, JSONObject(channel.sentMessages.single()).getLong("seq"))
+    }
 }
