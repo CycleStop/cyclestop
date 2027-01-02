@@ -190,10 +190,22 @@ struct RideCockpitScreen: View {
     let rideEngineState: RideEngineLaunchState
     let activeHudPack: ValidatedOpenPack?
     let activeRiderPackBinding: RiderPackRuntimeBinding?
+    let packMode: PackBuildMode
+    let hudPacks: [ValidatedOpenPack]
+    let onSelectHudPack: ((OpenPackSelectionKey) -> Void)?
+    let isScanningHr: Bool
+    let hrCandidates: [InRideHrScanCandidate]
+    let isReconnectingTrainer: Bool
+    let deviceActionNotice: String?
+    let onReconnectTrainer: (() async -> Bool)?
+    let onStartHrScan: (() -> Void)?
+    let onHotConnectHr: ((InRideHrScanCandidate) async -> Bool)?
     let initialPausedOverlay: Bool
     let initial2dMode: Bool
     let initialSettingsOpen: Bool
+    let initialSettingsTab: InRideSettingsTab
     let initialHoldLoadingCover: Bool
+    let previewSuppressLoadingCover: Bool
     let onRetryStartRide: (() -> Void)?
     let onRecordRenderSummary: ((RideRenderSummary) -> Void)?
     let onMeasuredCoexistenceFrames: ((CGRect?, CGRect?) -> Void)?
@@ -248,10 +260,22 @@ struct RideCockpitScreen: View {
         rideEngineState: RideEngineLaunchState = .running,
         activeHudPack: ValidatedOpenPack? = nil,
         activeRiderPackBinding: RiderPackRuntimeBinding? = nil,
+        packMode: PackBuildMode = .official,
+        hudPacks: [ValidatedOpenPack] = [],
+        onSelectHudPack: ((OpenPackSelectionKey) -> Void)? = nil,
+        isScanningHr: Bool = false,
+        hrCandidates: [InRideHrScanCandidate] = [],
+        isReconnectingTrainer: Bool = false,
+        deviceActionNotice: String? = nil,
+        onReconnectTrainer: (() async -> Bool)? = nil,
+        onStartHrScan: (() -> Void)? = nil,
+        onHotConnectHr: ((InRideHrScanCandidate) async -> Bool)? = nil,
         initialPausedOverlay: Bool = false,
         initial2dMode: Bool = false,
         initialSettingsOpen: Bool = false,
+        initialSettingsTab: InRideSettingsTab = .cockpit,
         initialHoldLoadingCover: Bool = false,
+        previewSuppressLoadingCover: Bool = false,
         onRetryStartRide: (() -> Void)? = nil,
         onRecordRenderSummary: ((RideRenderSummary) -> Void)? = nil,
         onMeasuredCoexistenceFrames: ((CGRect?, CGRect?) -> Void)? = nil,
@@ -279,10 +303,22 @@ struct RideCockpitScreen: View {
         self.rideEngineState = rideEngineState
         self.activeHudPack = activeHudPack
         self.activeRiderPackBinding = activeRiderPackBinding
+        self.packMode = packMode
+        self.hudPacks = hudPacks
+        self.onSelectHudPack = onSelectHudPack
+        self.isScanningHr = isScanningHr
+        self.hrCandidates = hrCandidates
+        self.isReconnectingTrainer = isReconnectingTrainer
+        self.deviceActionNotice = deviceActionNotice
+        self.onReconnectTrainer = onReconnectTrainer
+        self.onStartHrScan = onStartHrScan
+        self.onHotConnectHr = onHotConnectHr
         self.initialPausedOverlay = initialPausedOverlay
         self.initial2dMode = initial2dMode
         self.initialSettingsOpen = initialSettingsOpen
+        self.initialSettingsTab = initialSettingsTab
         self.initialHoldLoadingCover = initialHoldLoadingCover
+        self.previewSuppressLoadingCover = previewSuppressLoadingCover
         self.onRetryStartRide = onRetryStartRide
         self.onRecordRenderSummary = onRecordRenderSummary
         self.onMeasuredCoexistenceFrames = onMeasuredCoexistenceFrames
@@ -357,6 +393,13 @@ struct RideCockpitScreen: View {
                 isSegmentSim: config.isSegmentSim,
                 workoutLayout: workoutHudLayout
             )
+            // P1-3: While 3D scene is loading (Option A cover active) and rider has not escaped to
+            // minimal mode, Option A cleanly owns the foreground so HUD/ClimbPro/68pt timeline
+            // never collide with Option A typography. Curtain lifts smoothly (350ms) once 3D is ready.
+            let isLoadingCoverActive = !previewSuppressLoadingCover
+                && !viewportController.hudOnly
+                && viewportController.loadState.showsCoverOverlay
+                && effectiveMode == .standard
 
             ZStack {
                 CycleStopCockpitColors.bg.ignoresSafeArea()
@@ -372,27 +415,48 @@ struct RideCockpitScreen: View {
                         .ignoresSafeArea()
                 }
 
-                // Layer 0.5 (P1-03 + Diana polish 1): Local Scene Cover BEFORE first 3D frame renders.
+                // Layer 0.5 (Build 904): Local Scene Cover BEFORE first 3D frame renders.
                 // Temporarily fades out when settings drawer is open so Tier 2 drawer never overlaps the cover card.
-                if !viewportController.hudOnly && viewportController.loadState.showsCoverOverlay && effectiveMode == .standard {
-                    Cockpit3dLoadingCoverView(
+                if previewSuppressLoadingCover {
+                    GeometryReader { bgGeo in
+                        DesignV2AssetImage(
+                            subpath: SceneVisualRegistry.sceneArtSubpath(for: config.sceneId),
+                            contentMode: .fill
+                        )
+                        .frame(width: bgGeo.size.width, height: bgGeo.size.height)
+                        .clipped()
+                    }
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                } else if isLoadingCoverActive {
+                    CycleKit3dLoadingCoverView(
                         sceneId: config.sceneId,
                         sceneName: config.sceneName,
+                        routeBriefLine: config.route.map { r in
+                            String(format: "%.1f km · 爬升 %.0f m · 均坡 %.1f%%", r.distanceMeters / 1000.0, r.elevationGainMeters, r.avgGradePct)
+                        },
+                        loadState: viewportController.loadState,
+                        loadingStatus: viewportController.loadingStatus,
+                        loadExpectation: viewportController.loadExpectation,
+                        loadStartedAt: viewportController.loadStartedAt,
                         trainerConnected: trainerConnected,
                         hasRuntimeWarning: runtimeWarning != nil,
-                        loadState: viewportController.loadState,
-                        onSwitchToMinimal: {
+                        escapeLabel: "切换极简视图",
+                        onEscapeAction: {
                             switchViewMode(.minimal)
-                        }
+                        },
+                        packMode: packMode,
+                        isOutdoorMode: config.isSegmentSim,
+                        settingsOpen: showSettingsDrawer
                     )
-                    .opacity(showSettingsDrawer ? 0.0 : 1.0)
                     .allowsHitTesting(!showSettingsDrawer)
-                    .animation(.easeInOut(duration: 0.16), value: showSettingsDrawer)
                     .transition(.opacity)
                     .zIndex(1)
                 }
 
                 // Layer 1: Stratified Always-Dark Zero-Blur HUD Overlay
+                // Suppressed while Option A 3D loading cover owns the foreground (except when settings drawer is explicitly opened).
+                if !isLoadingCoverActive || showSettingsDrawer {
                 ZStack {
                     CockpitLiveHudContainer(
                         config: config,
@@ -417,12 +481,22 @@ struct RideCockpitScreen: View {
                         runtimeWarning: runtimeWarning,
                         rideEngineState: rideEngineState,
                         activeHudPack: activeHudPack,
+                        hudPacks: hudPacks,
+                        onSelectHudPack: onSelectHudPack,
+                        isScanningHr: isScanningHr,
+                        hrCandidates: hrCandidates,
+                        isReconnectingTrainer: isReconnectingTrainer,
+                        deviceActionNotice: deviceActionNotice,
+                        onReconnectTrainer: onReconnectTrainer,
+                        onStartHrScan: onStartHrScan,
+                        onHotConnectHr: onHotConnectHr,
                         isFreeRide: isFreeRide,
                         intensityPercent: intensityPercent,
                         difficultyPercent: difficultyPercent,
                         isPaused: isPaused,
                         isFinishing: isFinishing,
                         showSettingsDrawer: showSettingsDrawer,
+                        initialSettingsTab: initialSettingsTab,
                         showSquadCard: showSquadCard,
                         squadCardCollapsed: $squadCardCollapsed,
                         skipCoolingDown: skipCoolingDown,
@@ -511,9 +585,11 @@ struct RideCockpitScreen: View {
                         }
                     }
                 }
+                .transition(.opacity)
                 .zIndex(2)
+                }
             }
-            .animation(.easeOut(duration: 0.30), value: viewportController.loadState.showsCoverOverlay)
+            .animation(.easeOut(duration: 0.35), value: isLoadingCoverActive)
             .onAppear {
                 viewportController.onRuntimeSnapshotUpdate = { snap in
                     preferences.graphicsRuntime = snap
@@ -729,6 +805,7 @@ struct RideCockpitScreen: View {
                 timerSeconds: previous.activeSectorTimerS,
                 avgPowerW: previous.activeSectorAvgPowerW.map { Int($0.rounded()) },
                 avgHrBpm: previous.activeSectorAvgHrBpm.map { Int($0.rounded()) },
+                avgCadenceRpm: previous.activeSectorAvgCadenceRpm.map { Int($0.rounded()) },
                 vamMPerH: previous.activeSectorVam
             )
         }
@@ -761,6 +838,7 @@ struct RideCockpitScreen: View {
                         timerSeconds: lockedTimer,
                         avgPowerWatts: (previous.segmentAvgPowerW ?? previous.lapAvgPowerW ?? avgPowerFallback).map { Int($0.rounded()) },
                         avgHeartRateBpm: (previous.segmentAvgHrBpm ?? previous.lapAvgHrBpm ?? avgHrFallback).map { Int($0.rounded()) },
+                        avgCadenceRpm: previous.activeSectorAvgCadenceRpm.map { Int($0.rounded()) } ?? previous.liveCadenceRpm,
                         vamMPerH: previous.vamMPerH,
                         cleanEffort: telemetryHub.clock.cleanEffortMaintained && previous.cleanEffort
                     )
@@ -1067,6 +1145,18 @@ private struct CockpitSettingsDrawerBridge: View {
     let weatherSpec: WorldWeatherSpec?
     let selectedWeatherId: String?
     let onSelectWeather: ((String) -> Void)?
+    let hudPacks: [ValidatedOpenPack]
+    let activeHudPackId: String?
+    let onSelectHudPack: ((OpenPackSelectionKey) -> Void)?
+    let squadPeerCount: Int
+    let isScanningHr: Bool
+    let hrCandidates: [InRideHrScanCandidate]
+    let isReconnectingTrainer: Bool
+    let deviceActionNotice: String?
+    let initialSettingsTab: InRideSettingsTab
+    let onReconnectTrainer: (() async -> Bool)?
+    let onStartHrScan: (() -> Void)?
+    let onHotConnectHr: ((InRideHrScanCandidate) async -> Bool)?
     let onSelectPreset: (GraphicsPreset) -> Void
     let onToggleShowFps: (Bool) -> Void
     let onEmergencyRelease: () async -> Bool
@@ -1094,6 +1184,21 @@ private struct CockpitSettingsDrawerBridge: View {
             weatherSpec: weatherSpec,
             selectedWeatherId: selectedWeatherId,
             onSelectWeather: onSelectWeather,
+            hudPacks: hudPacks,
+            activeHudPackId: activeHudPackId,
+            onSelectHudPack: onSelectHudPack,
+            squadPeerCount: squadPeerCount,
+            livePowerW: gauge.livePowerW,
+            liveCadenceRpm: gauge.liveCadenceRpm,
+            liveHeartRateBpm: gauge.liveHeartRateBpm,
+            isScanningHr: isScanningHr,
+            hrCandidates: hrCandidates,
+            isReconnectingTrainer: isReconnectingTrainer,
+            deviceActionNotice: deviceActionNotice,
+            initialTab: initialSettingsTab,
+            onReconnectTrainer: onReconnectTrainer,
+            onStartHrScan: onStartHrScan,
+            onHotConnectHr: onHotConnectHr,
             onSelectPreset: onSelectPreset,
             onToggleShowFps: onToggleShowFps,
             onEmergencyRelease: onEmergencyRelease,
@@ -1143,12 +1248,22 @@ private struct CockpitLiveHudContainer: View {
     let runtimeWarning: String?
     let rideEngineState: RideEngineLaunchState
     let activeHudPack: ValidatedOpenPack?
+    let hudPacks: [ValidatedOpenPack]
+    let onSelectHudPack: ((OpenPackSelectionKey) -> Void)?
+    let isScanningHr: Bool
+    let hrCandidates: [InRideHrScanCandidate]
+    let isReconnectingTrainer: Bool
+    let deviceActionNotice: String?
+    let onReconnectTrainer: (() async -> Bool)?
+    let onStartHrScan: (() -> Void)?
+    let onHotConnectHr: ((InRideHrScanCandidate) async -> Bool)?
     let isFreeRide: Bool
     let intensityPercent: Int
     let difficultyPercent: Int
     let isPaused: Bool
     let isFinishing: Bool
     let showSettingsDrawer: Bool
+    let initialSettingsTab: InRideSettingsTab
     let showSquadCard: Bool
     @Binding var squadCardCollapsed: Bool
     let skipCoolingDown: Bool
@@ -1275,10 +1390,35 @@ private struct CockpitLiveHudContainer: View {
         return rem >= 1000 ? String(format: "距终点 %.2f km", Double(rem) / 1000.0) : "距终点 \(rem) m"
     }
 
+    private var useOpenHudPackTopRight: Bool {
+        activeHudPack?.hudEntry != nil && effectiveMode != .minimal
+    }
+
+    private var activeHudCompositionMode: HudV2CompositionMode? {
+        activeHudPack?.hudEntry.map { HudV2CompositionMode.resolve(for: $0) }
+    }
+
+    private var openHudPackTopRightWidth: CGFloat {
+        let wide = size.width >= 1080
+        switch activeHudCompositionMode {
+        case .watchmakerDualRing, .chronoDualRing:
+            return wide ? 256 : 232
+        case .digitsStealth, .digitsProblock:
+            return wide ? 296 : 264
+        case .actionWing:
+            return wide ? 276 : 244
+        case .actionAero:
+            return wide ? 248 : 220
+        case .genericGrid, .none:
+            return wide ? 324 : 272
+        }
+    }
+
     private var resolvedDrawerLayout: InRideSettingsDrawerLayout {
         let isMinimal = effectiveMode == .minimal
         let isSegment = config.isSegmentSim && !isMinimal
         let gaugeW: Double = {
+            if useOpenHudPackTopRight { return Double(openHudPackTopRightWidth) }
             if isMinimal { return size.width >= 1080 ? 236 : 204 }
             if isSegment { return size.width >= 1080 ? 232 : 200 }
             return workoutHudLayout.gaugeWidth
@@ -1289,7 +1429,7 @@ private struct CockpitLiveHudContainer: View {
             if isSegment { return Double(bottomClearance) + (size.height >= 800 ? 168.0 : 152.0) }
             return Double(bottomClearance) + workoutHudLayout.timelineCanvasHeight + 114.0
         }()
-        let topAnchorBottom: Double = isSegment ? (Double(topInset) + 84.0) : (Double(topInset) + 48.0)
+        let topAnchorBottom: Double = (isSegment || useOpenHudPackTopRight) ? (Double(topInset) + 84.0) : (Double(topInset) + 48.0)
         let middleBandH = max(240.0, Double(size.height) - Double(topInset) - bottomReserved)
         return CockpitHudLayoutMath.resolveInRideSettingsDrawerLayout(
             viewportWidth: Double(size.width),
@@ -1302,7 +1442,8 @@ private struct CockpitLiveHudContainer: View {
             sideInset: Double(sideInset),
             isSegmentMode: isSegment,
             isMinimalMode: isMinimal,
-            bottomDockReservedHeight: bottomReserved
+            bottomDockReservedHeight: bottomReserved,
+            unifiedTopRightHud: useOpenHudPackTopRight
         )
     }
 
@@ -1482,9 +1623,11 @@ private struct CockpitLiveHudContainer: View {
                             capsuleWidth: leftColumnWidth
                         )
 
-                        if let hudPack = activeHudPack, let hudEntry = hudPack.hudEntry {
-                            declarativeHudOverlay(pack: hudPack, hud: hudEntry, compact: true)
-                                .frame(width: min(max(leftColumnWidth, 256), 310), alignment: .leading)
+                        if activeHudCompositionMode == .actionWing {
+                            ActionWingLeftStackView(
+                                snapshot: buildHudSnapshot(),
+                                ctx: buildHudRenderContext()
+                            )
                         }
 
                         if !workoutSteps.isEmpty {
@@ -1501,6 +1644,13 @@ private struct CockpitLiveHudContainer: View {
                             )
                         }
 
+                        if activeHudCompositionMode == .actionAero {
+                            ActionAeroLeftWingView(
+                                snapshot: buildHudSnapshot(),
+                                ctx: buildHudRenderContext()
+                            )
+                        }
+
                         Spacer(minLength: 0)
                     }
 
@@ -1508,6 +1658,21 @@ private struct CockpitLiveHudContainer: View {
 
                     VStack(alignment: .trailing, spacing: 8) {
                         topRightToolbar
+
+                        // Build 904 Owner Lock: ALL 6 HUDs anchor uniformly at TOP-RIGHT in BOTH course & segment modes
+                        if let hudPack = activeHudPack, let hudEntry = hudPack.hudEntry {
+                            declarativeHudOverlay(pack: hudPack, hud: hudEntry, compact: size.width < 1080)
+                                .frame(width: openHudPackTopRightWidth, alignment: .trailing)
+                                .background(
+                                    GeometryReader { g in
+                                        Color.clear.preference(
+                                            key: CockpitCoexistenceFramesKey.self,
+                                            value: CockpitCoexistenceFrames(gauge: g.frame(in: .named("cockpit-hud-root")))
+                                        )
+                                    }
+                                )
+                                .accessibilityIdentifier("cockpit-dual-ring-gauge")
+                        }
 
                         // Diana v1.1.1 §1.5.2 + P1-09: SquadCard hides while drawer is open and restores collapsed state losslessly on close
                         if !showSettingsDrawer && showSquadCard && !clock.squadRanks.isEmpty {
@@ -1523,20 +1688,31 @@ private struct CockpitLiveHudContainer: View {
 
                         Spacer(minLength: 4)
 
-                        // DualRingGauge permanently mounted bottom-right (zero unmount on drawer toggle)
-                        liveGauge(width: gaugeSize)
-                            .background(
-                                GeometryReader { g in
-                                    Color.clear.preference(
-                                        key: CockpitCoexistenceFramesKey.self,
-                                        value: CockpitCoexistenceFrames(gauge: g.frame(in: .named("cockpit-hud-root")))
-                                    )
-                                }
-                            )
-                            .accessibilityIdentifier("cockpit-dual-ring-gauge")
+                        if activeHudPack?.hudEntry == nil {
+                            liveGauge(width: gaugeSize)
+                                .background(
+                                    GeometryReader { g in
+                                        Color.clear.preference(
+                                            key: CockpitCoexistenceFramesKey.self,
+                                            value: CockpitCoexistenceFrames(gauge: g.frame(in: .named("cockpit-hud-root")))
+                                        )
+                                    }
+                                )
+                                .accessibilityIdentifier("cockpit-dual-ring-gauge")
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                // Optional Action-Wing velocity bar sits cleanly above the 68pt course dock
+                if activeHudCompositionMode == .actionWing {
+                    HStack {
+                        Spacer(minLength: 0)
+                        ActionWingVelocityBarView(
+                            snapshot: buildHudSnapshot()
+                        )
+                    }
+                }
 
                 // Locked Bottom Band (Timeline + Control Dock + Strict >= 22pt Bottom Safe Clearance)
                 fullWidthWorkoutTimeline(height: timelineHeight)
@@ -1592,11 +1768,6 @@ private struct CockpitLiveHudContainer: View {
             VStack(spacing: 0) {
                 HStack(alignment: .top, spacing: 12) {
                     VStack(alignment: .leading, spacing: 8) {
-                        if let hudPack = activeHudPack, let hudEntry = hudPack.hudEntry {
-                            declarativeHudOverlay(pack: hudPack, hud: hudEntry, compact: true)
-                                .frame(width: min(max(leftColumnWidth, 252), 282), alignment: .leading)
-                                .padding(.top, size.width < 1060 ? 86 : 0)
-                        }
                         if let sectors = config.route?.sectors, !sectors.isEmpty {
                             CollapsibleSectorRail(
                                 sectors: sectors,
@@ -1606,9 +1777,24 @@ private struct CockpitLiveHudContainer: View {
                                 activeSectorVam: telemetry.activeSectorVam,
                                 activeSectorAvgPowerW: telemetry.activeSectorAvgPowerW,
                                 activeSectorAvgHrBpm: telemetry.activeSectorAvgHrBpm,
+                                activeSectorAvgCadenceRpm: telemetry.activeSectorAvgCadenceRpm,
                                 completedSectors: clock.completedSectors,
                                 railWidth: leftColumnWidth,
                                 isExpanded: $leftRailExpanded
+                            )
+                        }
+
+                        if activeHudCompositionMode == .actionWing {
+                            ActionWingLeftStackView(
+                                snapshot: buildHudSnapshot(),
+                                ctx: buildHudRenderContext()
+                            )
+                        }
+
+                        if activeHudCompositionMode == .actionAero {
+                            ActionAeroLeftWingView(
+                                snapshot: buildHudSnapshot(),
+                                ctx: buildHudRenderContext()
                             )
                         }
                     }
@@ -1618,17 +1804,31 @@ private struct CockpitLiveHudContainer: View {
                     VStack(alignment: .trailing, spacing: 8) {
                         topRightToolbar
 
-                        // Diana v1.1.1 §1.5.2: DualRingGauge stays permanently mounted top-right
-                        liveGauge(width: gaugeSize)
-                            .background(
-                                GeometryReader { g in
-                                    Color.clear.preference(
-                                        key: CockpitCoexistenceFramesKey.self,
-                                        value: CockpitCoexistenceFrames(gauge: g.frame(in: .named("cockpit-hud-root")))
-                                    )
-                                }
-                            )
-                            .accessibilityIdentifier("cockpit-dual-ring-gauge")
+                        // Build 904 Owner Lock: ALL 6 HUDs anchor uniformly at TOP-RIGHT
+                        if let hudPack = activeHudPack, let hudEntry = hudPack.hudEntry {
+                            declarativeHudOverlay(pack: hudPack, hud: hudEntry, compact: size.width < 1080)
+                                .frame(width: openHudPackTopRightWidth, alignment: .trailing)
+                                .background(
+                                    GeometryReader { g in
+                                        Color.clear.preference(
+                                            key: CockpitCoexistenceFramesKey.self,
+                                            value: CockpitCoexistenceFrames(gauge: g.frame(in: .named("cockpit-hud-root")))
+                                        )
+                                    }
+                                )
+                                .accessibilityIdentifier("cockpit-dual-ring-gauge")
+                        } else {
+                            liveGauge(width: gaugeSize)
+                                .background(
+                                    GeometryReader { g in
+                                        Color.clear.preference(
+                                            key: CockpitCoexistenceFramesKey.self,
+                                            value: CockpitCoexistenceFrames(gauge: g.frame(in: .named("cockpit-hud-root")))
+                                        )
+                                    }
+                                )
+                                .accessibilityIdentifier("cockpit-dual-ring-gauge")
+                        }
 
                         if !showSettingsDrawer && showSquadCard && !clock.squadRanks.isEmpty {
                             SquadCard(
@@ -1652,15 +1852,22 @@ private struct CockpitLiveHudContainer: View {
                         controlDock(availableWidth: max(300, size.width - sideInset * 2 - dockWidth - 16))
                     }
                     Spacer(minLength: 4)
-                    if let route = config.route {
-                        SegmentElevationDockView(
-                            route: route,
-                            riderMeters: riderM,
-                            currentGradePct: telemetry.seq > 0 ? telemetry.gradePct : nil,
-                            peers: clock.squadRanks,
-                            mode: .local800m
-                        )
-                        .frame(width: dockWidth, height: dockHeight)
+                    VStack(alignment: .trailing, spacing: 6) {
+                        if activeHudCompositionMode == .actionWing {
+                            ActionWingVelocityBarView(
+                                snapshot: buildHudSnapshot()
+                            )
+                        }
+                        if let route = config.route {
+                            SegmentElevationDockView(
+                                route: route,
+                                riderMeters: riderM,
+                                currentGradePct: telemetry.seq > 0 ? telemetry.gradePct : nil,
+                                peers: clock.squadRanks,
+                                mode: .local800m
+                            )
+                            .frame(width: dockWidth, height: dockHeight)
+                        }
                     }
                 }
             }
@@ -1672,13 +1879,25 @@ private struct CockpitLiveHudContainer: View {
 
     // MARK: - Shared HUD Building Blocks
 
-    private func declarativeHudOverlay(
-        pack: ValidatedOpenPack,
-        hud: HudPackEntry,
-        compact: Bool
-    ) -> some View {
+    private var resolvedTargetWattsForHud: Double? {
+        if config.isSegmentSim || isFreeRide { return nil }
+        if let step = activeWorkoutStep, step.modePreset != "free_ride" {
+            let scaled = Double(config.ftpWatts) * step.targetPowerFraction * (Double(intensityPercent) / 100.0)
+            return scaled > 0 ? scaled.rounded() : nil
+        }
+        return nil
+    }
+
+    private var resolvedCadenceTargetForHud: ClosedRange<Double>? {
+        guard let lo = activeWorkoutStep?.cadenceMinRpm,
+              let hi = activeWorkoutStep?.cadenceMaxRpm,
+              lo > 0, hi >= lo else { return nil }
+        return Double(lo)...Double(hi)
+    }
+
+    private func buildHudSnapshot() -> HudTelemetrySnapshot {
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        let snapshot = HudTelemetryProjector.buildSnapshot(
+        return HudTelemetryProjector.buildSnapshot(
             delta: telemetry,
             sampleTimestampMs: nowMs,
             localElapsedSec: displayedElapsedSeconds,
@@ -1688,11 +1907,55 @@ private struct CockpitLiveHudContainer: View {
             hrConnected: hrConnected,
             isSegmentSim: config.isSegmentSim
         )
+    }
+
+    private func buildHudRenderContext() -> HudV2RenderContext {
+        let hrSeries: [Double] = {
+            if !telemetryHub.recentHrBpm.isEmpty { return telemetryHub.recentHrBpm }
+            if let hr = telemetry.liveHeartRateBpm, hr > 0 { return [Double(hr)] }
+            return []
+        }()
+        return HudV2RenderContext(
+            ftpW: Double(config.ftpWatts),
+            weightKg: config.riderWeightKg,
+            targetWatts: resolvedTargetWattsForHud,
+            cadenceTarget: resolvedCadenceTargetForHud,
+            isFreeRide: isFreeRide || (activeWorkoutStep?.modePreset == "free_ride"),
+            isCourseMode: !config.isSegmentSim,
+            altitudeMeters: telemetry.altitudeM,
+            totalAscentMeters: telemetry.totalAscentM,
+            difficultyPercent: difficultyPercent,
+            intensityPercent: intensityPercent,
+            historyByField: hrSeries.isEmpty ? [:] : ["heartRateBpm": hrSeries]
+        )
+    }
+
+    private func declarativeHudOverlay(
+        pack: ValidatedOpenPack,
+        hud: HudPackEntry,
+        compact: Bool
+    ) -> some View {
+        let hrSeries: [Double] = {
+            if !telemetryHub.recentHrBpm.isEmpty { return telemetryHub.recentHrBpm }
+            if let hr = telemetry.liveHeartRateBpm, hr > 0 { return [Double(hr)] }
+            return []
+        }()
         return DeclarativeCockpitHudView(
             pack: pack,
             hud: hud,
-            snapshot: snapshot,
-            compact: compact
+            snapshot: buildHudSnapshot(),
+            compact: compact,
+            ftpWatts: Double(config.ftpWatts),
+            weightKg: config.riderWeightKg,
+            targetWatts: resolvedTargetWattsForHud,
+            cadenceTarget: resolvedCadenceTargetForHud,
+            isFreeRide: isFreeRide || (activeWorkoutStep?.modePreset == "free_ride"),
+            isCourseMode: !config.isSegmentSim,
+            altitudeMeters: telemetry.altitudeM,
+            totalAscentMeters: telemetry.totalAscentM,
+            difficultyPercent: difficultyPercent,
+            intensityPercent: intensityPercent,
+            historyByField: hrSeries.isEmpty ? [:] : ["heartRateBpm": hrSeries]
         )
         .accessibilityIdentifier("cockpit-declarative-hud")
     }
@@ -1820,6 +2083,18 @@ private struct CockpitLiveHudContainer: View {
             weatherSpec: weatherSpec,
             selectedWeatherId: selectedWeatherId,
             onSelectWeather: onSelectWeather,
+            hudPacks: hudPacks,
+            activeHudPackId: activeHudPack?.packId,
+            onSelectHudPack: onSelectHudPack,
+            squadPeerCount: config.isSquad ? max(clock.squadRanks.count, max(1, config.squadMembers.count)) : 0,
+            isScanningHr: isScanningHr,
+            hrCandidates: hrCandidates,
+            isReconnectingTrainer: isReconnectingTrainer,
+            deviceActionNotice: deviceActionNotice,
+            initialSettingsTab: initialSettingsTab,
+            onReconnectTrainer: onReconnectTrainer,
+            onStartHrScan: onStartHrScan,
+            onHotConnectHr: onHotConnectHr,
             onSelectPreset: onSelectPreset,
             onToggleShowFps: onToggleShowFps,
             onEmergencyRelease: onEmergencyRelease,
@@ -1922,98 +2197,5 @@ private struct CockpitLiveHudContainer: View {
         }
         .buttonStyle(CSPressableButtonStyle())
         .transition(.opacity)
-    }
-}
-
-// MARK: - P1-03 3D First-Frame Local Scene Cover & Restrained Loading Overlay
-
-/// Shown strictly above the 3D WebView and strictly below the interactive HUD until the WebGL engine
-/// confirms a real rendered frame (`CycleKit3dViewportLoadState.firstFrameVisible`).
-/// Never occludes or blocks Pause / Hold-to-End / Safety Alerts.
-private struct Cockpit3dLoadingCoverView: View {
-    let sceneId: String
-    let sceneName: String
-    let trainerConnected: Bool
-    let hasRuntimeWarning: Bool
-    let loadState: CycleKit3dViewportLoadState
-    let onSwitchToMinimal: () -> Void
-
-    private var subtitleText: String {
-        if let detail = loadState.detailMessageZh, !detail.isEmpty {
-            return detail
-        }
-        if !trainerConnected || hasRuntimeWarning {
-            return "场景：\(sceneName) · 正在准备 3D 画面，可先切换极简视图"
-        }
-        return "场景：\(sceneName) · 正在准备 3D 画面，控制栏随时可用"
-    }
-
-    var body: some View {
-        ZStack {
-            GeometryReader { bgGeo in
-                DesignV2AssetImage(
-                    subpath: SceneVisualRegistry.sceneArtSubpath(for: sceneId),
-                    contentMode: .fill
-                )
-                .frame(width: bgGeo.size.width, height: bgGeo.size.height)
-                .clipped()
-            }
-            .ignoresSafeArea()
-            .allowsHitTesting(false)
-
-            LinearGradient(
-                colors: [
-                    CycleStopCockpitColors.bg.opacity(0.62),
-                    CycleStopCockpitColors.bg.opacity(0.76),
-                    CycleStopCockpitColors.bg.opacity(0.88)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea()
-            .allowsHitTesting(false)
-
-            VStack(spacing: 12) {
-                HStack(spacing: 10) {
-                    if case .loading = loadState {
-                        ProgressView()
-                            .tint(CockpitVisualTokens.goldActive)
-                    } else {
-                        CycleStopIcon(.alertTriangle, size: 16, color: CockpitVisualTokens.goldActive)
-                    }
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(loadState.statusHeadlineZh)
-                            .csFont(.ui(14, weight: .bold))
-                            .foregroundStyle(CycleStopCockpitColors.ink)
-                        Text(subtitleText)
-                            .csFont(.ui(11.5, weight: .medium))
-                            .foregroundStyle(CycleStopCockpitColors.muted)
-                            .lineLimit(2)
-                    }
-                }
-
-                Button(action: onSwitchToMinimal) {
-                    HStack(spacing: 6) {
-                        CycleStopIcon(.viewMinimal, size: 14, color: CockpitVisualTokens.goldActive)
-                        Text("切换极简视图")
-                            .csFont(.ui(12.5, weight: .bold))
-                            .foregroundStyle(CockpitVisualTokens.goldActive)
-                    }
-                    .padding(.horizontal, 16)
-                    .frame(minHeight: CSSpacing.minTouchTarget)
-                    .background(CockpitVisualTokens.goldActiveBg)
-                    .clipShape(Capsule())
-                    .overlay(Capsule().stroke(CockpitVisualTokens.goldActiveBorder, lineWidth: 1))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(CSPressableButtonStyle())
-                .accessibilityLabel("切换极简视图")
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 16)
-            .csCockpitSurface(.controlDock, radius: CycleStopRadii.xl)
-            .padding(.bottom, 120)
-        }
     }
 }

@@ -1,0 +1,52 @@
+{
+  "schemaVersion": "0.2.0",
+  "designReference": {
+    "followsOfficialWorkbenchLightDark": true,
+    "followsOfficialCockpitDarkBase": true,
+    "followsOfficialZoneSemantics": true
+  },
+  "modes": {
+    "light": {
+      "window.background": "#F6F5F0",
+      "surface.primary": "#FFFFFF",
+      "text.primary": "#12151B",
+      "text.secondary": "#4E5664",
+      "accent.primary": "#D43326",
+      "border.subtle": "#DFDBD0"
+    },
+    "dark": {
+      "window.background": "#0B0F16",
+      "surface.primary": "#151C28",
+      "text.primary": "#F2F1EC",
+      "text.secondary": "#A6B2C6",
+      "accent.primary": "#F0C36D",
+      "border.subtle": "#263245"
+    }
+  },
+  "typography": {
+    "systemFontRole": "system-sans",
+    "bodyFontSizePx": 15,
+    "headingFontSizePx": 22,
+    "captionFontSizePx": 12,
+    "supportsTextScale": true
+  },
+  "metrics": {
+    "radiusSmPx": 6,
+    "radiusMdPx": 12,
+    "radiusLgPx": 18,
+    "spacingUnitPx": 8
+  },
+  "touchTargets": {
+    "desktopMinPx": 36,
+    "ipadosMinPt": 44,
+    "androidMinDp": 48,
+    "pauseEndSpacingDp": 14
+  },
+  "protectedSurfaces": {
+    "respectEmergencyUnloadZone": true,
+    "respectLegalAndConsentZones": true,
+    "respectBrandAndSystemAlerts": true,
+    "respectRidingHudIsolation": true
+  },
+  "heroArtworkRef": "https://example.invalid/hero.webp"
+}

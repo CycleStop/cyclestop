@@ -13,7 +13,12 @@ function boot() {
     disablePreview,
     webGpu: {
       featureLevel: compatibility ? 'compatibility' : 'auto',
-      load: async () => (await import('../renderer/src/activity/webgpu/rideEngine')).runWebGpuRide
+      load: async () => (await import('../renderer/src/activity/webgpu/rideEngine')).runWebGpuRide,
+      onStatus(message) {
+        if (typeof document !== 'undefined' && document.documentElement) {
+          document.documentElement.dataset.loadingStatus = message
+        }
+      }
     }
   })
 }

@@ -34,13 +34,25 @@ data class RideLaunchSafetyGateResult(
 interface PackSelectionStore {
     fun getSelection(type: PackType): PackSelectionKey?
     fun setSelection(type: PackType, key: PackSelectionKey?)
+    fun getSkinSlotSelection(isDarkSlot: Boolean): PackSelectionKey? = null
+    fun setSkinSlotSelection(isDarkSlot: Boolean, key: PackSelectionKey?) {}
 }
 
 class InMemoryPackSelectionStore : PackSelectionStore {
     private val map = LinkedHashMap<PackType, PackSelectionKey?>()
+    private var lightSkinSlot: PackSelectionKey? = null
+    private var darkSkinSlot: PackSelectionKey? = null
+
     override fun getSelection(type: PackType): PackSelectionKey? = map[type]
     override fun setSelection(type: PackType, key: PackSelectionKey?) {
         if (key == null) map.remove(type) else map[type] = key
+    }
+
+    override fun getSkinSlotSelection(isDarkSlot: Boolean): PackSelectionKey? =
+        if (isDarkSlot) darkSkinSlot else lightSkinSlot
+
+    override fun setSkinSlotSelection(isDarkSlot: Boolean, key: PackSelectionKey?) {
+        if (isDarkSlot) darkSkinSlot = key else lightSkinSlot = key
     }
 }
 
@@ -471,9 +483,57 @@ class ThemeRegistry(
     fun listPacks(): List<LoadedPack<SkinPackEntry>> = packs
 
     fun defaultPack(): LoadedPack<SkinPackEntry>? =
-        packs.firstOrNull { it.source == PackSource.DEMO && it.relativePath == "skin/slate" }
+        packs.firstOrNull { it.source == PackSource.OFFICIAL && it.manifest.id == "official.skin.daylight-studio" }
+            ?: packs.firstOrNull { it.source == PackSource.DEMO && it.relativePath == "skin/slate" }
             ?: packs.firstOrNull { it.source == PackSource.DEMO }
+            ?: packs.firstOrNull { it.source == PackSource.OFFICIAL }
             ?: packs.firstOrNull()
+
+    fun defaultPackForPolarity(darkMode: Boolean): LoadedPack<SkinPackEntry>? {
+        val matchesPolarity: (LoadedPack<SkinPackEntry>) -> Boolean = { pack ->
+            val p = cn.cyclestop.cyclekit.hudv2.SkinPackPolarity.infer(pack)
+            if (darkMode) p == cn.cyclestop.cyclekit.hudv2.SkinPackPolarity.DARK
+            else p == cn.cyclestop.cyclekit.hudv2.SkinPackPolarity.LIGHT
+        }
+        val baseDefault = defaultPack()
+        if (baseDefault != null && matchesPolarity(baseDefault)) return baseDefault
+        return packs.firstOrNull { it.source == PackSource.OFFICIAL && matchesPolarity(it) }
+            ?: packs.firstOrNull { matchesPolarity(it) }
+            ?: packs.firstOrNull { cn.cyclestop.cyclekit.hudv2.SkinPackPolarity.infer(it) == cn.cyclestop.cyclekit.hudv2.SkinPackPolarity.DUAL }
+            ?: baseDefault
+    }
+
+    fun resolveSkinSlot(
+        persistedSlot: PackSelectionKey?,
+        legacyPersisted: PackSelectionKey?,
+        darkMode: Boolean,
+        preferBuiltInOfficialWhenNull: Boolean = false,
+    ): DomainSelectionResolution<SkinPackEntry> {
+        if (persistedSlot != null) {
+            val matched = packs.firstOrNull { it.selectionKey == persistedSlot }
+            if (matched != null) {
+                return DomainSelectionResolution(active = matched, fellBack = false)
+            }
+            val fallback = if (preferBuiltInOfficialWhenNull) null else defaultPackForPolarity(darkMode)
+            return DomainSelectionResolution(
+                active = fallback,
+                fellBack = true,
+                fallbackReason = "已选主题皮肤包 ${persistedSlot.id}@${persistedSlot.version} 失效，已回退到安全默认主题",
+            )
+        }
+        if (legacyPersisted != null) {
+            val legacyPack = packs.firstOrNull { it.selectionKey == legacyPersisted }
+            if (legacyPack != null) {
+                val p = cn.cyclestop.cyclekit.hudv2.SkinPackPolarity.infer(legacyPack)
+                val matches = if (darkMode) p.supportsDark else p.supportsLight
+                if (matches) {
+                    return DomainSelectionResolution(active = legacyPack, fellBack = false)
+                }
+            }
+        }
+        val fallback = if (preferBuiltInOfficialWhenNull) null else defaultPackForPolarity(darkMode)
+        return DomainSelectionResolution(active = fallback, fellBack = false)
+    }
 
     fun resolveSelection(persisted: PackSelectionKey?, preferBuiltInOfficialWhenNull: Boolean = false): DomainSelectionResolution<SkinPackEntry> {
         if (persisted == null) {
@@ -502,8 +562,10 @@ class HudRegistry(
     fun listPacks(): List<LoadedPack<HudPackEntry>> = packs
 
     fun defaultPack(): LoadedPack<HudPackEntry>? =
-        packs.firstOrNull { it.source == PackSource.DEMO && it.relativePath == "hud/minimal" }
+        packs.firstOrNull { it.source == PackSource.OFFICIAL && it.manifest.id == "official.hud.sport-precision" }
+            ?: packs.firstOrNull { it.source == PackSource.DEMO && it.relativePath == "hud/minimal" }
             ?: packs.firstOrNull { it.source == PackSource.DEMO }
+            ?: packs.firstOrNull { it.source == PackSource.OFFICIAL }
             ?: packs.firstOrNull()
 
     fun resolveSelection(persisted: PackSelectionKey?, preferBuiltInOfficialWhenNull: Boolean = false): DomainSelectionResolution<HudPackEntry> {
@@ -530,10 +592,16 @@ data class OpenPackHostState(
     val activeRider: LoadedPack<RiderPackEntry>? = null,
     val activeRiderBinding: RiderPackRuntimeBinding? = null,
     val activeSkin: LoadedPack<SkinPackEntry>? = null,
+    val lightSkin: LoadedPack<SkinPackEntry>? = null,
+    val darkSkin: LoadedPack<SkinPackEntry>? = null,
+    val resolvedDarkTheme: Boolean = false,
     val activeHud: LoadedPack<HudPackEntry>? = null,
     val rideFrozen: Boolean = false,
     val fallbackNotices: Map<PackType, String> = emptyMap(),
-)
+) {
+    fun boundSkinForPolarity(darkMode: Boolean): LoadedPack<SkinPackEntry>? =
+        if (darkMode) (darkSkin ?: activeSkin) else (lightSkin ?: activeSkin)
+}
 
 /**
  * Host coordinator unifying [PackLoader], the 4 registries, `(source, type, id, version, digest)`
@@ -580,13 +648,27 @@ class OpenPackHostManager(
 
         val sceneRes = sceneRegistry.resolveSelection(selectionStore.getSelection(PackType.SCENE))
         val riderRes = riderRegistry.resolveSelection(selectionStore.getSelection(PackType.RIDER))
-        val skinRes = themeRegistry.resolveSelection(
-            persisted = selectionStore.getSelection(PackType.SKIN),
-            preferBuiltInOfficialWhenNull = !isDemoMode,
+        val hasOfficialSkins = snap.skins.any { it.source == PackSource.OFFICIAL }
+        val hasOfficialHuds = snap.huds.any { it.source == PackSource.OFFICIAL }
+        val preferBuiltInSkin = !isDemoMode && !hasOfficialSkins
+        val legacySkinKey = selectionStore.getSelection(PackType.SKIN)
+        val lightSkinRes = themeRegistry.resolveSkinSlot(
+            persistedSlot = selectionStore.getSkinSlotSelection(isDarkSlot = false),
+            legacyPersisted = legacySkinKey,
+            darkMode = false,
+            preferBuiltInOfficialWhenNull = preferBuiltInSkin,
         )
+        val darkSkinRes = themeRegistry.resolveSkinSlot(
+            persistedSlot = selectionStore.getSkinSlotSelection(isDarkSlot = true),
+            legacyPersisted = legacySkinKey,
+            darkMode = true,
+            preferBuiltInOfficialWhenNull = preferBuiltInSkin,
+        )
+        val resolvedDark = prev.resolvedDarkTheme
+        val activeSkinPack = if (resolvedDark) darkSkinRes.active else lightSkinRes.active
         val hudRes = hudRegistry.resolveSelection(
             persisted = selectionStore.getSelection(PackType.HUD),
-            preferBuiltInOfficialWhenNull = !isDemoMode,
+            preferBuiltInOfficialWhenNull = !isDemoMode && !hasOfficialHuds,
         )
 
         val fallbacks = LinkedHashMap<PackType, String>()
@@ -602,9 +684,14 @@ class OpenPackHostManager(
         if (riderBinding != null && !riderBinding.isViewportAssemblySupported && !riderBinding.unsupportedReason.isNullOrBlank()) {
             fallbacks[PackType.RIDER] = riderBinding.unsupportedReason
         }
-        if (skinRes.fellBack) {
-            fallbacks[PackType.SKIN] = skinRes.fallbackReason.orEmpty()
-            selectionStore.setSelection(PackType.SKIN, skinRes.active?.selectionKey)
+        val legacyCorrupted = legacySkinKey != null && themeRegistry.packs.none { it.selectionKey == legacySkinKey }
+        if (lightSkinRes.fellBack || darkSkinRes.fellBack || legacyCorrupted) {
+            fallbacks[PackType.SKIN] = (lightSkinRes.fallbackReason
+                ?: darkSkinRes.fallbackReason
+                ?: "已选主题皮肤包 ${legacySkinKey?.id}@${legacySkinKey?.version} 失效，已回退到安全默认主题")
+            selectionStore.setSkinSlotSelection(false, lightSkinRes.active?.selectionKey)
+            selectionStore.setSkinSlotSelection(true, darkSkinRes.active?.selectionKey)
+            selectionStore.setSelection(PackType.SKIN, activeSkinPack?.selectionKey)
         }
         if (hudRes.fellBack) {
             fallbacks[PackType.HUD] = hudRes.fallbackReason.orEmpty()
@@ -616,13 +703,49 @@ class OpenPackHostManager(
             activeScene = sceneRes.active,
             activeRider = riderRes.active,
             activeRiderBinding = riderBinding,
-            activeSkin = skinRes.active,
+            activeSkin = activeSkinPack,
+            lightSkin = lightSkinRes.active,
+            darkSkin = darkSkinRes.active,
+            resolvedDarkTheme = resolvedDark,
             activeHud = hudRes.active,
             rideFrozen = false,
             fallbackNotices = fallbacks,
         )
         _state.value = next
         return next
+    }
+
+    fun setResolvedDarkTheme(darkMode: Boolean) {
+        val cur = _state.value
+        val nextActive = if (darkMode) (cur.darkSkin ?: cur.activeSkin) else (cur.lightSkin ?: cur.activeSkin)
+        if (cur.resolvedDarkTheme == darkMode && cur.activeSkin == nextActive) return
+        _state.value = cur.copy(
+            resolvedDarkTheme = darkMode,
+            activeSkin = nextActive,
+        )
+    }
+
+    fun selectSkinForSlot(isDarkSlot: Boolean, key: PackSelectionKey?): Boolean {
+        if (_state.value.rideFrozen) return false
+        val target = if (key == null) {
+            if (isDemoMode) themeRegistry.defaultPackForPolarity(isDarkSlot) else null
+        } else {
+            themeRegistry.listPacks().firstOrNull { it.selectionKey == key }
+        }
+        if (key != null && target == null) return false
+        selectionStore.setSkinSlotSelection(isDarkSlot, target?.selectionKey)
+        val cur = _state.value
+        val nextLight = if (isDarkSlot) cur.lightSkin else target
+        val nextDark = if (isDarkSlot) target else cur.darkSkin
+        val nextActive = if (cur.resolvedDarkTheme) nextDark else nextLight
+        selectionStore.setSelection(PackType.SKIN, nextActive?.selectionKey)
+        _state.value = cur.copy(
+            lightSkin = nextLight,
+            darkSkin = nextDark,
+            activeSkin = nextActive,
+            fallbackNotices = cur.fallbackNotices - PackType.SKIN,
+        )
+        return true
     }
 
     /**
@@ -634,7 +757,9 @@ class OpenPackHostManager(
     }
 
     fun selectPack(type: PackType, key: PackSelectionKey?): Boolean {
-        if (_state.value.rideFrozen) {
+        // Build 904: allow live in-ride 6-HUD hot-switching without restarting 3D or interrupting BLE control;
+        // scene / rider / skin remain strictly frozen during an active ride.
+        if (_state.value.rideFrozen && type != PackType.HUD) {
             return false
         }
         when (type) {
@@ -673,11 +798,12 @@ class OpenPackHostManager(
                     themeRegistry.listPacks().firstOrNull { it.selectionKey == key }
                 }
                 if (key != null && target == null) return false
-                selectionStore.setSelection(PackType.SKIN, target?.selectionKey)
-                _state.value = _state.value.copy(
-                    activeSkin = target,
-                    fallbackNotices = _state.value.fallbackNotices - PackType.SKIN,
-                )
+                val targetDarkSlot = when (target?.let { cn.cyclestop.cyclekit.hudv2.SkinPackPolarity.infer(it) }) {
+                    cn.cyclestop.cyclekit.hudv2.SkinPackPolarity.DARK -> true
+                    cn.cyclestop.cyclekit.hudv2.SkinPackPolarity.LIGHT -> false
+                    else -> _state.value.resolvedDarkTheme
+                }
+                return selectSkinForSlot(targetDarkSlot, target?.selectionKey)
             }
             PackType.HUD -> {
                 val target = if (key == null) {

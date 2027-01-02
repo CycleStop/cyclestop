@@ -116,6 +116,7 @@ export type SegmentSectorSnapshot = {
   elapsed_seconds: number | null
   avg_power_watts: number | null
   avg_heart_rate_bpm: number | null
+  avg_cadence_rpm?: number | null
   avg_speed_kmh: number | null
   vam_m_per_h: number | null
 }

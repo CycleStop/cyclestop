@@ -798,6 +798,14 @@ export interface DesktopCloudState {
 }
 
 export type HistoryUpdated = { activityId: string; deleted?: boolean }
+export type WindowThemePayload =
+  | EmbeddedWebTheme
+  | {
+      readonly theme: EmbeddedWebTheme
+      readonly themeSource?: 'system' | 'light' | 'dark'
+      readonly backgroundColor?: string
+    }
+
 export interface DesktopLocalApi {
   readonly platform: string
   embeddedWeb: EmbeddedWebApi
@@ -805,7 +813,7 @@ export interface DesktopLocalApi {
   rigsimAutoConnect?(includeHr?: boolean): Promise<unknown>
   rigsimStatus?(): Promise<unknown>
   setImmersiveChrome(immersive: boolean): Promise<void>
-  setWindowTheme?(theme: EmbeddedWebTheme): Promise<void>
+  setWindowTheme?(theme: WindowThemePayload): Promise<void>
   setMinimalWindowMode(mode: MinimalWindowMode): Promise<void>
   onExitMinimalMode?(listener: () => void): () => void
   segmentsQuery(query: SegmentCatalogQuery): Promise<CatalogSegment[]>
@@ -824,6 +832,13 @@ export interface DesktopLocalApi {
   openPacksState?(): Promise<OpenPacksHostSnapshot>
   openPacksReload?(): Promise<OpenPacksHostSnapshot>
   openPacksGetNotices?(): Promise<{ text: string; sourcePath: string | null }>
+  openPacksReadSkinHeroAsset?(key: {
+    readonly source: 'demo' | 'official' | 'local'
+    readonly type: 'skin'
+    readonly id: string
+    readonly version: string
+    readonly digest: string
+  }): Promise<{ mediaType: 'image/webp' | 'image/jpeg'; dataBase64: string; sha256: string } | null>
   openPackExternalUrl?(url: string): Promise<void>
   historyList(cursor?: string): Promise<HistoryPage>
   historyGet(activityId: string): Promise<HistoryRecord | null>
@@ -831,7 +846,15 @@ export interface DesktopLocalApi {
   historyFitStatus(activityId: string): Promise<LocalFitStatus>
   historyExportFit(activityId: string, suggestedName?: string): Promise<FitExportResult>
   historyUploadStatus(activityId: string): Promise<FitUploadState>
-  historyUploadFit(activityId: string, title?: string, plannedWorkoutId?: string): Promise<FitUploadState>
+  historyUploadFit(
+    activityId: string,
+    title?: string,
+    plannedWorkoutId?: string,
+    packSelection?: {
+      readonly ui_skin_id?: string
+      readonly cockpit_hud_id?: string
+    }
+  ): Promise<FitUploadState>
   historyOpenCloudActivity(activityId: string): Promise<void>
   intervalsPushStatus(cloudActivityId: string): Promise<IntervalsPushStatus | null>
   intervalsPushActivity(cloudActivityId: string): Promise<IntervalsPushResult>

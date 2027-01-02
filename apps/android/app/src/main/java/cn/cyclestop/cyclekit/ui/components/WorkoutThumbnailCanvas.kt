@@ -525,6 +525,12 @@ fun WorkoutThumbnailCanvas(
 
 /**
  * Full-width Desktop-parity `FullWorkoutOverview` bar for the 3D & 2D course cockpit.
+ *
+ * Height measurement convention (Codex P2-3, unified with iPadOS `CockpitWorkoutHudLayout`):
+ * - [barHeightDp] specifies the **inner zone-bar canvas height** (`68dp` standard for
+ *   viewport height >= `700dp`, `56dp` compact fallback for `< 700dp`).
+ * - The outer card adds `~34dp` chrome (`WORKOUT / PROFILE` header row + 5dp spacing + 14dp
+ *   vertical padding), matching iPadOS `timelineCanvasHeight + timelineChromeOverhead`.
  */
 @Composable
 fun FullWorkoutOverviewBar(
@@ -535,7 +541,7 @@ fun FullWorkoutOverviewBar(
     ftpWatts: Int,
     intensityPercent: Int,
     modifier: Modifier = Modifier,
-    barHeightDp: Int = 58
+    barHeightDp: Int = 68
 ) {
     if (steps.isEmpty()) return
     val safeTotal = totalSeconds.coerceAtLeast(1)

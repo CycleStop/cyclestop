@@ -692,41 +692,45 @@ struct SettingsPrivacyFeedbackModal: View {
 
     private var settingsContent: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Toggle("深色外观模式", isOn: $shellStore.isDarkTheme)
-                .csFont(.ui(14, weight: .semibold))
-                .tint(palette.red)
-                .padding(12)
-                .csCardSurface(.subtle, radius: CycleStopRadii.md)
-
-            if openPackStore?.buildMode != .demo {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("首页视觉场景").csFont(.ui(12, weight: .bold)).foregroundStyle(palette.ink2)
-                    HStack(spacing: 10) {
-                        ForEach(HomeHeroArt.allCases) { art in
-                            let sel = preferences.heroArt == art
-                            Button { preferences.heroArt = art } label: {
-                                VStack(spacing: 6) {
-                                    DesignV2AssetImage(subpath: art.assetSubpath)
-                                        .frame(height: 64)
-                                        .clipShape(RoundedRectangle(cornerRadius: CycleStopRadii.sm))
-                                    Text(art.labelZh)
-                                        .csFont(.ui(12, weight: sel ? .bold : .medium))
-                                        .foregroundStyle(sel ? palette.red : palette.ink)
-                                }
-                                .padding(8)
-                                .frame(maxWidth: .infinity)
-                                .background(sel ? palette.redSoft : palette.bg)
-                                .clipShape(RoundedRectangle(cornerRadius: CycleStopRadii.md))
-                                .overlay(RoundedRectangle(cornerRadius: CycleStopRadii.md).stroke(sel ? palette.redBorder : palette.border, lineWidth: sel ? 1.5 : 1))
-                            }
-                            .buttonStyle(CSPressableButtonStyle())
-                        }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .center, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("外观模式")
+                            .csFont(.ui(14, weight: .bold))
+                            .foregroundStyle(palette.ink)
+                        Text(shellStore.isDarkTheme ? "当前生效：暗色皮肤槽位（全应用与窗口同步换肤）" : "当前生效：亮色皮肤槽位（全应用与窗口同步换肤）")
+                            .csFont(.ui(11.5, weight: .medium))
+                            .foregroundStyle(palette.ink2)
                     }
+                    Spacer()
+                    CSSegmentedControl(
+                        options: AppThemeMode.allCases.map { mode in
+                            CSSegmentedOption(value: mode, title: mode.labelZh)
+                        },
+                        selection: Binding(
+                            get: { shellStore.themeMode },
+                            set: { nextMode in
+                                shellStore.setThemeMode(nextMode)
+                                openPackStore?.setResolvedDarkTheme(shellStore.isDarkTheme)
+                            }
+                        ),
+                        style: .workbenchPill
+                    )
                 }
             }
+            .padding(12)
+            .csCardSurface(.subtle, radius: CycleStopRadii.md)
 
             if let packStore = openPackStore {
-                SkinPackSelectorSection(openPackStore: packStore, isDarkTheme: shellStore.isDarkTheme)
+                SkinPackSelectorSection(
+                    openPackStore: packStore,
+                    isDarkTheme: shellStore.isDarkTheme,
+                    themeMode: shellStore.themeMode,
+                    onSetThemeMode: { mode in
+                        shellStore.setThemeMode(mode)
+                        packStore.setResolvedDarkTheme(shellStore.isDarkTheme)
+                    }
+                )
                 HudPackSelectorSection(openPackStore: packStore)
             }
 

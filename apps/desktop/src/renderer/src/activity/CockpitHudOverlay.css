@@ -1,178 +1,538 @@
-/* Declarative Cockpit HUD Pack Renderer:
-   - Strictly zero blur / zero backdrop-filter / zero shadow blur
-   - Forced tabular-nums & translucent dark scrim
-   - Input passthrough (pointer-events: none)
-   - Safe placement that never collides with top-right toolbar, 3-tier settings drawer, FPS pill, or host safety top layer */
+/* Declarative Cockpit HUD Pack Renderer (Build 904 · Spec v0.1 & v0.2):
+ * - Strictly ZERO blur / ZERO backdrop-filter / ZERO shadow blur.
+ * - Forced tabular-nums & input passthrough (pointer-events: none).
+ * - Multi-corner frameless slots for Action Cam / Aviation HUDs + borderless
+ *   radial-halo concentric DualRing gauges + Zwift-grade Athletic Digits matrices.
+ * - Side-by-side zero-overlap coexistence with 2-tab InRideSettingsDrawer (A2+A1).
+ */
 
+/* Full-viewport passthrough stage for Spec v0.2 compositions */
+.cs-cockpit-hud-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  filter: none !important;
+  box-shadow: none !important;
+}
+
+.cs-cockpit-hud-stage * {
+  font-variant-numeric: tabular-nums;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  filter: none !important;
+}
+
+.cs-cockpit-hud-stage--compact {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  max-width: 300px;
+}
+
+/* Top-Right Primary Instrument Anchor (measured by InRideSettingsDrawerLayout for A2+A1 coexistence) */
+.cs-cockpit-hud-primary {
+  position: absolute;
+  top: calc(var(--ride-edge, 14px) + 52px);
+  right: var(--ride-edge, 14px);
+  pointer-events: none;
+  user-select: none;
+}
+
+.cs-cockpit-hud-stage--compact .cs-cockpit-hud-primary {
+  position: relative;
+  top: auto;
+  right: auto;
+}
+
+.cs-cockpit-hud-primary--frameless {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  width: clamp(232px, min(20vw, 274px), 274px);
+}
+
+.cs-cockpit-hud-primary--digits {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  width: clamp(248px, min(21vw, 274px), 274px);
+}
+
+/* ==========================================================================
+ * 1 & 2. Sport DualRing (Watchmaker Precision & Chrono Colored-Ticks)
+ * ========================================================================== */
+.cs-hudv2-sport-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.cs-hudv2-float-pill {
+  height: 26px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(13, 18, 26, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #F3F2ED;
+  white-space: nowrap;
+}
+
+.cs-hudv2-pill-dot {
+  display: inline-block;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.36);
+}
+
+.cs-hudv2-dial-svg {
+  width: 100%;
+  max-width: 256px;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+
+/* ==========================================================================
+ * 3. Kinetic Digits Stealth (Dark-Gold Athletic Matrix — Neon 06)
+ * ========================================================================== */
+.cs-hudv2-stealth {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.cs-hudv2-stealth-hero {
+  background: rgba(10, 14, 21, 0.90);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-left: 5px solid #E5B217;
+  border-radius: 9px;
+  padding: 10px 13px 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cs-hudv2-stealth-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.cs-hudv2-stealth-tag {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  padding: 2px 7px;
+  border-radius: 4px;
+  color: #0A0E14;
+  white-space: nowrap;
+}
+
+.cs-hudv2-stealth-wkg {
+  font-size: 12px;
+  font-weight: 700;
+  color: #CBD5E1;
+  white-space: nowrap;
+}
+
+.cs-hudv2-stealth-power-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cs-hudv2-stealth-power {
+  font-family: "DIN Condensed", "Arial Narrow", system-ui, -apple-system, sans-serif;
+  font-style: italic;
+  font-size: 68px;
+  font-weight: 800;
+  line-height: 0.88;
+  letter-spacing: -0.02em;
+}
+
+.cs-hudv2-stealth-power-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.cs-hudv2-stealth-power-meta span {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #98A4B8;
+}
+
+.cs-hudv2-stealth-power-meta strong {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #F3F2ED;
+  white-space: nowrap;
+}
+
+.cs-hudv2-stealth-strip {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+  height: 6px;
+}
+
+.cs-hudv2-stealth-strip span {
+  border-radius: 2px;
+}
+
+.cs-hudv2-stealth-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #98A4B8;
+  white-space: nowrap;
+}
+
+.cs-hudv2-stealth-foot strong {
+  color: #FFE39A;
+  font-weight: 700;
+}
+
+.cs-hudv2-stealth-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.cs-hudv2-stealth-tile {
+  background: rgba(10, 14, 21, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-top: 3px solid #98A4B8;
+  border-radius: 8px;
+  padding: 7px 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cs-hudv2-stealth-tile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #98A4B8;
+  white-space: nowrap;
+}
+
+.cs-hudv2-stealth-tile-val {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.cs-hudv2-stealth-tile-val strong {
+  font-family: "DIN Condensed", "Arial Narrow", system-ui, -apple-system, sans-serif;
+  font-style: italic;
+  font-size: 36px;
+  font-weight: 800;
+  line-height: 0.96;
+}
+
+.cs-hudv2-stealth-tile-val span {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #98A4B8;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+ * 4. Kinetic Digits ProBlock (Full-Bleed Zone Hero — Astra 06)
+ * ========================================================================== */
+.cs-hudv2-problock {
+  width: 100%;
+  background: #10151C;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto 8px auto auto;
+  gap: 3px;
+}
+
+.cs-hudv2-problock-hero {
+  grid-column: 1 / -1;
+  position: relative;
+  padding: 10px 14px 8px;
+  border-radius: 11px 11px 2px 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cs-hudv2-problock-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.cs-hudv2-problock-zone {
+  margin-left: 4px;
+}
+
+.cs-hudv2-problock-valrow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.cs-hudv2-problock-power {
+  font-family: Impact, "DIN Condensed", "Arial Narrow", system-ui, sans-serif;
+  font-size: 74px;
+  font-weight: 800;
+  line-height: 0.94;
+  letter-spacing: 0.01em;
+  display: inline-block;
+  transform: skewX(-9deg);
+  transform-origin: left bottom;
+}
+
+.cs-hudv2-problock-w {
+  font-style: italic;
+  font-weight: 900;
+  font-size: 28px;
+  line-height: 1;
+}
+
+.cs-hudv2-problock-spectrum {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 2px;
+  height: 8px;
+}
+
+.cs-hudv2-problock-spectrum i {
+  flex: 1;
+  display: block;
+}
+
+.cs-hudv2-problock-cell {
+  background: rgba(13, 18, 26, 0.94);
+  padding: 8px 11px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.cs-hudv2-problock-cell small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #C2CDDB;
+  white-space: nowrap;
+}
+
+.cs-hudv2-problock-cell-val {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.cs-hudv2-problock-cell-val strong {
+  font-family: Impact, "DIN Condensed", "Arial Narrow", system-ui, sans-serif;
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 0.98;
+  display: inline-block;
+  transform: skewX(-9deg);
+  transform-origin: left bottom;
+}
+
+.cs-hudv2-problock-cell-val span {
+  font-size: 11px;
+  font-weight: 600;
+  color: #98A4B8;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+ * 5 & 6. Frameless Multi-Corner Action Cam & Aviation Telemetry
+ * ========================================================================== */
+.cs-hudv2-wing-tach,
+.cs-hudv2-aero-turbine,
+.cs-hudv2-aero-wing-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+
+.cs-hudv2-wing-left {
+  position: absolute;
+  top: var(--ride-edge, 14px);
+  left: var(--ride-edge, 14px);
+  width: clamp(238px, 20vw, 276px);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.cs-hudv2-wing-left--course {
+  top: 154px;
+  width: clamp(204px, 18.2vw, 248px);
+  gap: 2px;
+}
+
+.cs-hudv2-wing-left svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+
+.cs-hudv2-wing-velocity {
+  position: absolute;
+  right: 18px;
+  bottom: 222px;
+  width: clamp(240px, 20vw, 276px);
+  padding: 4px 6px;
+  background: radial-gradient(ellipse at 65% 55%, rgba(8, 12, 18, 0.72) 0%, rgba(8, 12, 18, 0.36) 58%, rgba(8, 12, 18, 0) 86%);
+  pointer-events: none;
+}
+
+.cs-hudv2-wing-velocity--course {
+  bottom: 156px;
+}
+
+.cs-hudv2-wing-velocity svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+
+.cs-hudv2-aero-left {
+  position: absolute;
+  top: 236px;
+  left: var(--ride-edge, 14px);
+  width: clamp(216px, 18vw, 256px);
+  pointer-events: none;
+}
+
+.cs-hudv2-aero-left--course {
+  top: 306px;
+}
+
+.cs-hudv2-action-compact {
+  width: 100%;
+  max-width: 260px;
+}
+
+/* ==========================================================================
+ * Legacy v0.1 & Generic Custom Community Grid Fallback (demo.hud.minimal)
+ * ========================================================================== */
 .cs-cockpit-hud-pack {
   position: absolute;
   z-index: 15;
-  left: 50%;
-  top: calc(var(--ride-edge, 16px) + 4px);
-  transform: translateX(-50%);
-  width: clamp(460px, min(52vw, calc(100% - 580px)), 660px);
+  top: calc(var(--ride-edge, 14px) + 52px);
+  right: var(--ride-edge, 14px);
+  width: clamp(268px, min(22vw, 316px), 316px);
+  height: auto;
+  max-height: calc(100vh - 246px);
+  overflow: hidden;
   display: grid;
-  gap: 6px;
-  padding: 10px 12px;
+  grid-auto-rows: auto;
+  align-content: start;
+  gap: 5px;
+  padding: 8px;
   box-sizing: border-box;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
   font-variant-numeric: tabular-nums;
   pointer-events: none;
   user-select: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  filter: none;
-  box-shadow: none;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  filter: none !important;
+  box-shadow: none !important;
   contain: layout style;
-}
-
-.activity-page:has(.segment-capsule) .cs-cockpit-hud-pack {
-  top: calc(var(--ride-edge, 16px) + 114px);
 }
 
 .cs-cockpit-hud-pack--compact {
   position: relative;
   left: auto;
+  right: auto;
   top: auto;
   transform: none;
   width: 100%;
-  max-width: 680px;
+  max-width: 316px;
+  max-height: none;
 }
 
 .cs-hud-cell {
   min-width: 0;
   min-height: 0;
   display: flex;
-}
-
-.cs-hud-widget {
-  width: 100%;
-  min-width: 0;
-  padding: 5px 6px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
-  box-sizing: border-box;
+  align-items: stretch;
+  justify-content: stretch;
   overflow: hidden;
 }
 
-.cs-hud-widget__top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-}
-
-.cs-hud-widget__label {
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: rgba(226, 232, 240, 0.86);
-  white-space: nowrap;
-}
-
-.cs-hud-widget__status {
-  font-style: normal;
-  font-size: 9px;
-  font-weight: 700;
-  padding: 1px 4px;
-  border-radius: 4px;
-  background: rgba(248, 113, 113, 0.25);
-  color: #FECACA;
-  white-space: nowrap;
-}
-
-.cs-hud-widget__reading {
-  display: flex;
-  align-items: baseline;
-  gap: 2px;
-  min-width: 0;
-  white-space: nowrap;
-}
-
-.cs-hud-widget__value {
-  font-size: clamp(13px, 1.25vw, 17px);
-  font-weight: 700;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
-}
-
-.cs-hud-widget--number.is-primary .cs-hud-widget__value {
-  font-size: clamp(22px, 2.3vw, 30px);
-  line-height: 1.02;
-}
-
-.cs-hud-widget__unit {
-  font-size: 9px;
-  color: rgba(203, 213, 225, 0.85);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.cs-hud-widget--ring {
-  flex-direction: row;
-  align-items: center;
-  gap: 6px;
-}
-
-.cs-hud-ring-svg {
-  width: 48px;
-  height: 48px;
-  flex-shrink: 0;
-}
-
-.cs-hud-ring-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.cs-hud-widget--bar {
-  gap: 4px;
-}
-
-.cs-hud-bar-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-.cs-hud-bar-val {
-  font-size: 11px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.cs-hud-bar-track {
-  height: 6px;
+.cs-hud-cell > * {
   width: 100%;
-  border-radius: 999px;
-  overflow: hidden;
-  opacity: 0.9;
-}
-
-.cs-hud-bar-fill {
-  display: block;
+  min-width: 0;
   height: 100%;
-  border-radius: 999px;
 }
 
-.cs-hud-widget--label {
-  justify-content: center;
-  align-items: center;
-}
-
-.cs-hud-label-text {
-  display: block;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  white-space: nowrap;
-  text-align: center;
+@media (max-width: 1120px) {
+  .cs-cockpit-hud-primary--frameless,
+  .cs-cockpit-hud-primary--digits {
+    width: clamp(206px, 21vw, 240px);
+  }
+  .cs-hudv2-stealth-power {
+    font-size: 56px;
+  }
+  .cs-hudv2-problock-power {
+    font-size: 60px;
+  }
+  .cs-hudv2-wing-left {
+    width: clamp(204px, 19vw, 238px);
+  }
+  .cs-hudv2-wing-left--course {
+    top: 154px;
+    width: 204px;
+    gap: 2px;
+  }
+  .cs-hudv2-aero-left {
+    top: 214px;
+    width: clamp(190px, 18vw, 220px);
+  }
 }

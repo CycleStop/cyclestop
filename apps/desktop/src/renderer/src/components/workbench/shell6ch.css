@@ -3960,17 +3960,17 @@
   border-color: rgba(194, 107, 6, 0.32);
 }
 
-[data-theme="dark"] .cs-seg-dock__atmo-pill.is-tone-sky {
+[data-cs-theme="dark"] .cs-seg-dock__atmo-pill.is-tone-sky {
   color: #60a5fa;
   border-color: rgba(96, 165, 250, 0.36);
 }
 
-[data-theme="dark"] .cs-seg-dock__atmo-pill.is-tone-jade {
+[data-cs-theme="dark"] .cs-seg-dock__atmo-pill.is-tone-jade {
   color: #4ade80;
   border-color: rgba(74, 222, 128, 0.36);
 }
 
-[data-theme="dark"] .cs-seg-dock__atmo-pill.is-tone-amber {
+[data-cs-theme="dark"] .cs-seg-dock__atmo-pill.is-tone-amber {
   color: #fbbf24;
   border-color: rgba(251, 191, 36, 0.36);
 }
@@ -4148,10 +4148,10 @@
 .cs-atmo-picker__opt.is-active.is-tone-sky .cs-atmo-picker__icon { color: #1d6fa8; }
 .cs-atmo-picker__opt.is-active.is-tone-slate .cs-atmo-picker__icon { color: #5a6270; }
 
-[data-theme="dark"] .cs-atmo-picker__opt.is-active.is-tone-amber .cs-atmo-picker__icon { color: #fbbf24; }
-[data-theme="dark"] .cs-atmo-picker__opt.is-active.is-tone-jade .cs-atmo-picker__icon { color: #4ade80; }
-[data-theme="dark"] .cs-atmo-picker__opt.is-active.is-tone-sky .cs-atmo-picker__icon { color: #60a5fa; }
-[data-theme="dark"] .cs-atmo-picker__opt.is-active.is-tone-slate .cs-atmo-picker__icon { color: #a3acbc; }
+[data-cs-theme="dark"] .cs-atmo-picker__opt.is-active.is-tone-amber .cs-atmo-picker__icon { color: #fbbf24; }
+[data-cs-theme="dark"] .cs-atmo-picker__opt.is-active.is-tone-jade .cs-atmo-picker__icon { color: #4ade80; }
+[data-cs-theme="dark"] .cs-atmo-picker__opt.is-active.is-tone-sky .cs-atmo-picker__icon { color: #60a5fa; }
+[data-cs-theme="dark"] .cs-atmo-picker__opt.is-active.is-tone-slate .cs-atmo-picker__icon { color: #a3acbc; }
 
 .cs-atmo-picker__highlight {
   font-size: 10px;
@@ -4162,7 +4162,7 @@
   color: #1d6fa8;
 }
 
-[data-theme="dark"] .cs-atmo-picker__highlight {
+[data-cs-theme="dark"] .cs-atmo-picker__highlight {
   background: rgba(96, 165, 250, 0.18);
   color: #60a5fa;
 }
@@ -4193,9 +4193,9 @@
 .cs-atmo-badge.is-tone-jade { color: #15803d; border-color: rgba(21, 128, 61, 0.34); }
 .cs-atmo-badge.is-tone-amber { color: #c26b06; border-color: rgba(194, 107, 6, 0.34); }
 
-[data-theme="dark"] .cs-atmo-badge.is-tone-sky { color: #60a5fa; border-color: rgba(96, 165, 250, 0.38); }
-[data-theme="dark"] .cs-atmo-badge.is-tone-jade { color: #4ade80; border-color: rgba(74, 222, 128, 0.38); }
-[data-theme="dark"] .cs-atmo-badge.is-tone-amber { color: #fbbf24; border-color: rgba(251, 191, 36, 0.38); }
+[data-cs-theme="dark"] .cs-atmo-badge.is-tone-sky { color: #60a5fa; border-color: rgba(96, 165, 250, 0.38); }
+[data-cs-theme="dark"] .cs-atmo-badge.is-tone-jade { color: #4ade80; border-color: rgba(74, 222, 128, 0.38); }
+[data-cs-theme="dark"] .cs-atmo-badge.is-tone-amber { color: #fbbf24; border-color: rgba(251, 191, 36, 0.38); }
 
 /* 3D Roam Cockpit Pill Variant (0 blur, warm gold #FFE39A active) */
 .cs-atmo-cockpit {

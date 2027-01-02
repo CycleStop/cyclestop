@@ -16,6 +16,19 @@ from ..constants import (
     HUD_MIN_NONTEXT_CONTRAST,
     HUD_MIN_TEXT_CONTRAST,
     HUD_REQUIRED_TELEMETRY_FIELD,
+    HUD_V1_WIDGET_KINDS,
+    HUD_V2_ALLOWED_BINDS,
+    HUD_V2_ARC_MAX_TICKS,
+    HUD_V2_ARC_SWEEP_DEGREES,
+    HUD_V2_DIAGONAL_SEGMENTS_RANGE,
+    HUD_V2_DIAGONAL_SKEW_RANGE,
+    HUD_V2_DISPLAY_KEYLINE_RANGE,
+    HUD_V2_FALLBACK_KINDS,
+    HUD_V2_SPARKLINE_FILL_ALPHA_RANGE,
+    HUD_V2_SPARKLINE_SAMPLES_RANGE,
+    HUD_V2_SPARKLINE_STROKE_RANGE,
+    HUD_V2_SPARKLINE_WINDOW_RANGE,
+    HUD_V2_WIDGET_KINDS,
 )
 from ..report import ValidationContext
 from ..schema_engine import load_schema_validator
@@ -74,7 +87,7 @@ def validate_hud(
             path=rel,
         )
 
-    schema = load_schema_validator("hud.schema.json", spec_dir=spec_dir)
+    schema = load_schema_validator("hud.schema.json", spec_dir=spec_dir, spec_series=common.spec_series)
     for viol in schema.validate(hud):
         ctx.add_error(viol.rule_id, "schema", viol.message, path="hud.json", json_pointer=viol.json_pointer)
 
@@ -275,6 +288,183 @@ def validate_hud(
                         )
                     else:
                         bound_fields.add(bind)
+            elif kind in HUD_V2_WIDGET_KINDS:
+                if common.spec_series != "v0.2":
+                    ctx.add_error(
+                        "HUD_V2_WIDGET_REQUIRES_V02_SCHEMA",
+                        "schema",
+                        f"Widget {wid} uses v0.2 kind {kind!r} inside {common.spec_series} pack",
+                        path="hud.json",
+                        json_pointer=f"{wptr}/kind",
+                    )
+                fb = w.get("fallbackKind")
+                allowed_fb = HUD_V2_FALLBACK_KINDS[kind]
+                if not isinstance(fb, str) or fb not in allowed_fb:
+                    ctx.add_error(
+                        "HUD_V2_FALLBACK_KIND_INVALID",
+                        "type_checks",
+                        f"v0.2 widget {wid} ({kind}) must declare fallbackKind in {sorted(allowed_fb)}, got {fb!r}",
+                        path="hud.json",
+                        json_pointer=f"{wptr}/fallbackKind",
+                    )
+                if not isinstance(bind, str):
+                    ctx.add_error(
+                        "HUD_TELEMETRY_BIND_REQUIRED",
+                        "type_checks",
+                        f"v0.2 widget {wid} ({kind}) must specify a read-only 'bind' field",
+                        path="hud.json",
+                        json_pointer=f"{wptr}/bind",
+                    )
+                elif _BLE_OR_WRITE_RE.search(bind):
+                    ctx.add_error(
+                        "HUD_WRITE_OR_BLE_FORBIDDEN",
+                        "security",
+                        f"HUD widget {wid} attempted forbidden BLE/write/device/account binding: {bind!r}",
+                        path="hud.json",
+                        json_pointer=f"{wptr}/bind",
+                    )
+                elif bind not in HUD_V2_ALLOWED_BINDS[kind]:
+                    ctx.add_error(
+                        "HUD_V2_BIND_FORBIDDEN_FOR_KIND",
+                        "security",
+                        f"v0.2 widget {wid} ({kind}) bind {bind!r} not in allowed binds {sorted(HUD_V2_ALLOWED_BINDS[kind])}",
+                        path="hud.json",
+                        json_pointer=f"{wptr}/bind",
+                    )
+                else:
+                    bound_fields.add(bind)
+
+                # Per-kind v0.2 parameter guardrails
+                if kind == "arc-gauge":
+                    sweep = w.get("sweepDeg")
+                    if sweep is not None and (isinstance(sweep, bool) or sweep not in HUD_V2_ARC_SWEEP_DEGREES):
+                        ctx.add_error(
+                            "HUD_V2_ARC_SWEEP_INVALID",
+                            "type_checks",
+                            f"arc-gauge {wid} sweepDeg ({sweep!r}) must be in {sorted(HUD_V2_ARC_SWEEP_DEGREES)}",
+                            path="hud.json",
+                            json_pointer=f"{wptr}/sweepDeg",
+                        )
+                    tc_val = w.get("tickCount")
+                    if tc_val is not None and (isinstance(tc_val, bool) or not isinstance(tc_val, int) or tc_val < 0 or tc_val > HUD_V2_ARC_MAX_TICKS):
+                        ctx.add_error(
+                            "HUD_V2_ARC_TICK_COUNT_EXCEEDED",
+                            "budget",
+                            f"arc-gauge {wid} tickCount ({tc_val!r}) must be 0..{HUD_V2_ARC_MAX_TICKS}",
+                            path="hud.json",
+                            json_pointer=f"{wptr}/tickCount",
+                            measured=tc_val,
+                            limit=HUD_V2_ARC_MAX_TICKS,
+                        )
+                elif kind == "diagonal-bar":
+                    skew = w.get("skewDeg")
+                    if skew is not None and (
+                        isinstance(skew, bool)
+                        or not isinstance(skew, (int, float))
+                        or not (HUD_V2_DIAGONAL_SKEW_RANGE[0] <= float(skew) <= HUD_V2_DIAGONAL_SKEW_RANGE[1])
+                    ):
+                        ctx.add_error(
+                            "HUD_V2_DIAGONAL_SKEW_INVALID",
+                            "type_checks",
+                            f"diagonal-bar {wid} skewDeg ({skew!r}) must be in [-24, 0]",
+                            path="hud.json",
+                            json_pointer=f"{wptr}/skewDeg",
+                        )
+                    segs = w.get("segments")
+                    if segs is not None and (
+                        isinstance(segs, bool)
+                        or not isinstance(segs, int)
+                        or not (HUD_V2_DIAGONAL_SEGMENTS_RANGE[0] <= segs <= HUD_V2_DIAGONAL_SEGMENTS_RANGE[1])
+                    ):
+                        ctx.add_error(
+                            "HUD_V2_DIAGONAL_SEGMENTS_INVALID",
+                            "budget",
+                            f"diagonal-bar {wid} segments ({segs!r}) must be in 8..32",
+                            path="hud.json",
+                            json_pointer=f"{wptr}/segments",
+                        )
+                elif kind == "inclinometer":
+                    min_g = w.get("minGrade")
+                    max_g = w.get("maxGrade")
+                    if (
+                        isinstance(min_g, (int, float)) and not isinstance(min_g, bool)
+                        and isinstance(max_g, (int, float)) and not isinstance(max_g, bool)
+                        and min_g >= max_g
+                    ):
+                        ctx.add_error(
+                            "HUD_V2_INCLINOMETER_RANGE_INVALID",
+                            "type_checks",
+                            f"inclinometer {wid} minGrade ({min_g}) must be < maxGrade ({max_g})",
+                            path="hud.json",
+                            json_pointer=f"{wptr}/minGrade",
+                        )
+                elif kind == "sparkline":
+                    samps = w.get("samples")
+                    if samps is not None and (
+                        isinstance(samps, bool)
+                        or not isinstance(samps, int)
+                        or not (HUD_V2_SPARKLINE_SAMPLES_RANGE[0] <= samps <= HUD_V2_SPARKLINE_SAMPLES_RANGE[1])
+                    ):
+                        ctx.add_error(
+                            "HUD_V2_SPARKLINE_SAMPLES_INVALID",
+                            "budget",
+                            f"sparkline {wid} samples ({samps!r}) must be in 8..32",
+                            path="hud.json",
+                            json_pointer=f"{wptr}/samples",
+                        )
+                    win = w.get("windowSec")
+                    if win is not None and (
+                        isinstance(win, bool)
+                        or not isinstance(win, (int, float))
+                        or not (HUD_V2_SPARKLINE_WINDOW_RANGE[0] <= float(win) <= HUD_V2_SPARKLINE_WINDOW_RANGE[1])
+                    ):
+                        ctx.add_error(
+                            "HUD_V2_SPARKLINE_WINDOW_INVALID",
+                            "type_checks",
+                            f"sparkline {wid} windowSec ({win!r}) must be in [30, 120]",
+                            path="hud.json",
+                            json_pointer=f"{wptr}/windowSec",
+                        )
+                    sw = w.get("strokeWidthPx")
+                    if sw is not None and (
+                        isinstance(sw, bool)
+                        or not isinstance(sw, (int, float))
+                        or not (HUD_V2_SPARKLINE_STROKE_RANGE[0] <= float(sw) <= HUD_V2_SPARKLINE_STROKE_RANGE[1])
+                    ):
+                        ctx.add_error(
+                            "HUD_V2_SPARKLINE_STROKE_INVALID",
+                            "type_checks",
+                            f"sparkline {wid} strokeWidthPx ({sw!r}) must be in [1.5, 3]",
+                            path="hud.json",
+                            json_pointer=f"{wptr}/strokeWidthPx",
+                        )
+                    fa = w.get("fillAlpha")
+                    if fa is not None and (
+                        isinstance(fa, bool)
+                        or not isinstance(fa, (int, float))
+                        or not (HUD_V2_SPARKLINE_FILL_ALPHA_RANGE[0] <= float(fa) <= HUD_V2_SPARKLINE_FILL_ALPHA_RANGE[1])
+                    ):
+                        ctx.add_error(
+                            "HUD_V2_SPARKLINE_FILL_ALPHA_INVALID",
+                            "type_checks",
+                            f"sparkline {wid} fillAlpha ({fa!r}) must be in [0, 0.35]",
+                            path="hud.json",
+                            json_pointer=f"{wptr}/fillAlpha",
+                        )
+                elif kind == "display-number":
+                    kl = w.get("keylinePx")
+                    if kl is not None and (
+                        isinstance(kl, bool)
+                        or not isinstance(kl, (int, float))
+                        or not (HUD_V2_DISPLAY_KEYLINE_RANGE[0] <= float(kl) <= HUD_V2_DISPLAY_KEYLINE_RANGE[1])
+                    ):
+                        ctx.add_error(
+                            "HUD_V2_DISPLAY_KEYLINE_INVALID",
+                            "type_checks",
+                            f"display-number {wid} keylinePx ({kl!r}) must be in [0, 3]",
+                            path="hud.json",
+                            json_pointer=f"{wptr}/keylinePx",
+                        )
             elif kind == "label":
                 text = w.get("text")
                 if not isinstance(text, str) or not text.strip():

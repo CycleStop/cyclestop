@@ -1,3 +1,9 @@
+import {
+  buildPackSelectionAnalyticsPayload,
+  type NormalizedCockpitHudId,
+  type NormalizedUiSkinId
+} from './openPacks/packTelemetryAnalytics'
+
 export const KNOWN_RENDER_ENGINES = ['auto', 'webgpu_compat', 'webgl2'] as const
 export type KnownRenderEngine = (typeof KNOWN_RENDER_ENGINES)[number]
 export type RenderEnginePreference = KnownRenderEngine | (string & {})
@@ -127,6 +133,8 @@ export type RideRenderSummary = {
   effectiveFpsCap: number | null
   dynamicScaleActive: boolean
   restrictionReasons: RestrictionReason[]
+  ui_skin_id?: NormalizedUiSkinId
+  cockpit_hud_id?: NormalizedCockpitHudId
 }
 
 export const MOBILE_PIXEL_BUDGETS = Object.freeze({
@@ -1035,6 +1043,14 @@ export function sanitizeRideRenderSummary(raw: unknown): RideRenderSummary | nul
   const sceneDetail: EffectiveSceneDetail =
     detailRaw === 'low' || detailRaw === 'medium' || detailRaw === 'high' ? detailRaw : 'medium'
 
+  const packSelectionRaw =
+    typeof rec.ui_skin_id === 'string' || typeof rec.cockpit_hud_id === 'string'
+      ? buildPackSelectionAnalyticsPayload({
+          skinId: typeof rec.ui_skin_id === 'string' ? rec.ui_skin_id : null,
+          hudId: typeof rec.cockpit_hud_id === 'string' ? rec.cockpit_hud_id : null
+        })
+      : null
+
   return {
     schemaVersion: 1,
     eventName: 'ride_render_summary',
@@ -1075,6 +1091,7 @@ export function sanitizeRideRenderSummary(raw: unknown): RideRenderSummary | nul
     actualBufferHeight: Math.round(clampFinite(rec.actualBufferHeight, 0, 16_384, 0, 0)),
     effectiveFpsCap: Math.round(clampFinite(rec.effectiveFpsCap, 15, 240, 60, 0)),
     dynamicScaleActive: Boolean(rec.dynamicScaleActive),
-    restrictionReasons
+    restrictionReasons,
+    ...(packSelectionRaw ? packSelectionRaw : {})
   }
 }

@@ -15,6 +15,7 @@ import { formatDuration } from '../../formatDuration'
 import { segmentClock, segmentHeart, segmentPower } from '../../activity/SegmentHud'
 import { SceneBadge } from './SceneBadge'
 import { IconArrowRight, IconCheckCircle, IconCloudUpload, IconHardDrive, IconMessageSquare } from './WorkbenchIcons'
+import type { PackSelectionAnalyticsPayload } from '../../../../shared/openPacks'
 import type { FeedbackModalPreset } from './workbenchTypes'
 
 export function RideResultView({
@@ -22,6 +23,7 @@ export function RideResultView({
   activityId,
   plannedWorkoutId,
   sceneId,
+  packSelectionAnalytics,
   fitRecording,
   identity,
   fallback,
@@ -41,6 +43,7 @@ export function RideResultView({
   activityId: string | null
   plannedWorkoutId?: string | null
   sceneId?: string | null
+  packSelectionAnalytics?: PackSelectionAnalyticsPayload
   fitRecording: FitRecordingSnapshot | null
   identity: IdentityState
   unavailable: boolean
@@ -225,7 +228,12 @@ export function RideResultView({
       fileSha256Prefix: null
     })
     try {
-      const next = await uploader(activityId, suggestedName, plannedWorkoutId ?? undefined)
+      const next = await uploader(
+        activityId,
+        suggestedName,
+        plannedWorkoutId ?? undefined,
+        packSelectionAnalytics
+      )
       if (shouldAlsoPushIntervals && next.status === 'uploaded' && next.cloudActivityId) {
         skipStatusFetchCloudIdRef.current = next.cloudActivityId
       }

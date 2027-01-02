@@ -1,0 +1,374 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cyclestop.cn/schemas/asset-packs/v0.2/manifest.schema.json",
+  "title": "CycleStop Open Asset Pack Manifest v0.2",
+  "description": "Root manifest schema for CycleStop Open Asset Packs v0.2 (scene, rider, skin, hud). Backward-compatible with v0.1 declarative packaging, strict SHA-256 inventory, non-strippable attribution, rights provenance, and read-only capability whitelists, adding optional v0.2 read-only skin artwork and HUD primitive capabilities.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "type",
+    "id",
+    "version",
+    "engineApi",
+    "name",
+    "entry",
+    "capabilities",
+    "license",
+    "author",
+    "contributors",
+    "files",
+    "rights"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^0\\.2\\.[0-9]+$",
+      "description": "Spec version in the 0.2.x series supported by the validator."
+    },
+    "type": {
+      "type": "string",
+      "enum": ["scene", "rider", "skin", "hud"],
+      "description": "Single pack domain type; one archive or directory declares exactly one type."
+    },
+    "id": {
+      "type": "string",
+      "minLength": 5,
+      "maxLength": 96,
+      "pattern": "^[a-z][a-z0-9-]{1,31}(\\.[a-z0-9][a-z0-9-]{0,31}){1,5}$",
+      "description": "Reverse-DNS unique pack identifier."
+    },
+    "version": {
+      "type": "string",
+      "minLength": 5,
+      "maxLength": 64,
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      "description": "Semantic version of the asset pack. Upgrades install alongside; in-place overwrite is forbidden."
+    },
+    "engineApi": {
+      "type": "string",
+      "minLength": 5,
+      "maxLength": 64,
+      "pattern": "^>=(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\s+<(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+      "description": "Compatible host engine API range decoupled from application marketing version."
+    },
+    "name": {
+      "$ref": "#/$defs/localizedText",
+      "description": "Human-readable localized pack display name."
+    },
+    "description": {
+      "$ref": "#/$defs/localizedLongText",
+      "description": "Optional localized pack summary."
+    },
+    "entry": {
+      "type": "string",
+      "enum": ["scene.json", "rider.json", "skin.json", "hud.json"],
+      "description": "Entry descriptor filename matching the declared pack type."
+    },
+    "targetZone": {
+      "type": "string",
+      "enum": ["community", "official-candidate"],
+      "description": "Submission intent only. Packs cannot self-grant official curated status; official trust is bound externally."
+    },
+    "capabilities": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "scene.render.v1",
+          "scene.route.v1",
+          "rider.render.v1",
+          "rider.avatar.v1",
+          "skin.tokens.v1",
+          "skin.artwork.v2",
+          "hud.read.v1",
+          "hud.primitives.v2"
+        ]
+      },
+      "description": "Strict subset of host read-only declarative capabilities. Network, script, storage, BLE, IPC, account, and commerce capabilities are prohibited."
+    },
+    "license": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9.+-]*(?:\\s+(?:OR|AND|WITH)\\s+[A-Za-z0-9][A-Za-z0-9.+-]*)*$",
+      "description": "SPDX license expression for the pack as a whole."
+    },
+    "author": {
+      "$ref": "#/$defs/authorRecord",
+      "description": "Mandatory structured primary author metadata preserved verbatim upon promotion to Official Curated Zone."
+    },
+    "contributors": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "$ref": "#/$defs/contributorRecord"
+      },
+      "description": "Mandatory structured contributors list (may be empty for solo author), preserved verbatim upon promotion."
+    },
+    "homepage": {
+      "$ref": "#/$defs/httpsUrl",
+      "description": "Optional project or creator homepage URL (HTTPS only)."
+    },
+    "repository": {
+      "$ref": "#/$defs/httpsUrl",
+      "description": "Optional source repository URL (HTTPS only)."
+    },
+    "contributionNote": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "pattern": "\\S",
+      "description": "Optional non-blank contribution note displayed in detail view, acknowledgments page, and release notes when promoted."
+    },
+    "files": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1024,
+      "items": {
+        "$ref": "#/$defs/fileRecord"
+      },
+      "description": "Complete inventory of every file in the pack except manifest.json itself, with raw-byte sizes and SHA-256 digests."
+    },
+    "rights": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 256,
+      "items": {
+        "$ref": "#/$defs/rightsRecord"
+      },
+      "description": "Per-source provenance and rights records referenced by files[].rights."
+    }
+  },
+  "$defs": {
+    "httpsUrl": {
+      "type": "string",
+      "minLength": 10,
+      "maxLength": 512,
+      "pattern": "^https://[A-Za-z0-9.-]+(?::[0-9]+)?(?:/[^\\s]*)?$"
+    },
+    "localizedText": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "zh-CN": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "\\S"
+        },
+        "en": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "localizedLongText": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "zh-CN": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400,
+          "pattern": "\\S"
+        },
+        "en": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "authorRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "\\S"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9._-]+$"
+        },
+        "role": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "\\S"
+        },
+        "homepage": {
+          "$ref": "#/$defs/httpsUrl"
+        },
+        "repository": {
+          "$ref": "#/$defs/httpsUrl"
+        }
+      }
+    },
+    "contributorRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "role"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "\\S"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9._-]+$"
+        },
+        "role": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "\\S"
+        },
+        "homepage": {
+          "$ref": "#/$defs/httpsUrl"
+        },
+        "repository": {
+          "$ref": "#/$defs/httpsUrl"
+        },
+        "contributionNote": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "fileRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "mediaType", "bytes", "sha256", "rights"],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "pattern": "^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*$"
+        },
+        "mediaType": {
+          "type": "string",
+          "enum": [
+            "application/json",
+            "image/png",
+            "image/jpeg",
+            "image/webp",
+            "image/ktx2",
+            "model/gltf-binary",
+            "text/plain",
+            "audio/ogg",
+            "audio/wav"
+          ]
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 67108864
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "rights": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9][a-z0-9._-]*$"
+        }
+      }
+    },
+    "rightsRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "source", "holder", "license", "redistributionScope"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9][a-z0-9._-]*$"
+        },
+        "source": {
+          "type": "string",
+          "enum": ["original", "third-party", "adapted"]
+        },
+        "holder": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "\\S"
+        },
+        "license": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9.+-]*(?:\\s+(?:OR|AND|WITH)\\s+[A-Za-z0-9][A-Za-z0-9.+-]*)*$"
+        },
+        "redistributionScope": {
+          "type": "string",
+          "enum": [
+            "open-source-tree",
+            "community-distribution",
+            "official-curated",
+            "workshop-separate"
+          ]
+        },
+        "sourceVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "\\S"
+        },
+        "sourceUrl": {
+          "$ref": "#/$defs/httpsUrl"
+        },
+        "licenseTextPath": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "pattern": "^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*$"
+        },
+        "proofRef": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "\\S",
+          "description": "Non-private reference identifier for external rights records; private proof originals must not be bundled."
+        },
+        "modifications": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "pattern": "\\S"
+        },
+        "attributionText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "\\S"
+        }
+      }
+    }
+  }
+}

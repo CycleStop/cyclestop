@@ -1,0 +1,43 @@
+{
+  "schemaVersion": "0.2.0",
+  "type": "hud",
+  "id": "cn.cyclestop.vector.hud-v2-bad-sweep",
+  "version": "0.2.0",
+  "engineApi": ">=1.0.0 <2.0.0",
+  "name": {
+    "zh-CN": "非法弧度白名单 v0.2 仪表",
+    "en": "Invalid Sweep Angle HUD v0.2"
+  },
+  "entry": "hud.json",
+  "targetZone": "community",
+  "capabilities": [
+    "hud.read.v1",
+    "hud.primitives.v2"
+  ],
+  "license": "Apache-2.0",
+  "author": {
+    "name": "CycleStop Contributors",
+    "id": "cyclestop-contributors",
+    "role": "maintainer"
+  },
+  "contributors": [],
+  "contributionNote": "CycleStop Open Asset Pack Spec v0.2 conformance test vector.",
+  "files": [
+    {
+      "path": "hud.json",
+      "mediaType": "application/json",
+      "bytes": 3640,
+      "sha256": "792d53685b8efd5e01626aca2bcc9341d0fa7e4a8e88a10c950cac604b89d0c0",
+      "rights": "r-main"
+    }
+  ],
+  "rights": [
+    {
+      "id": "r-main",
+      "source": "original",
+      "holder": "CycleStop Contributors",
+      "license": "Apache-2.0",
+      "redistributionScope": "open-source-tree"
+    }
+  ]
+}

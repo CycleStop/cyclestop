@@ -334,6 +334,15 @@ class MainActivity : ComponentActivity() {
             context = applicationContext,
             tokenRefresher = accountController.tokenRefresher,
             httpClient = guardedHttpClient,
+            packSelectionProvider = {
+                val st = openPackHostManager.state.value
+                cn.cyclestop.cyclekit.packs.PackTelemetryAnalytics.buildPayload(
+                    skinId = st.activeSkin?.manifest?.id,
+                    skinSource = st.activeSkin?.source,
+                    hudId = st.activeHud?.manifest?.id,
+                    hudSource = st.activeHud?.source,
+                )
+            },
         )
         localRideDeletionCoordinator = LocalRideDeletionCoordinator(
             catalogRepository = catalogRepository,
@@ -852,7 +861,27 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            val latestDarkTheme by rememberUpdatedState(preferencesState.darkTheme)
+            val systemIsDark = androidx.compose.foundation.isSystemInDarkTheme()
+            val effectiveDarkTheme = preferencesState.themeMode.resolveIsDark(systemIsDark)
+            val latestDarkTheme by rememberUpdatedState(effectiveDarkTheme)
+            val activeSkinWindowBgInt = remember(openPackHostState.activeSkin, effectiveDarkTheme) {
+                val rawHex = openPackHostState.activeSkin?.entry
+                    ?.tokensForMode(effectiveDarkTheme)
+                    ?.get("window.background")
+                val parsed = rawHex?.let { cn.cyclestop.cyclekit.packs.OpenPackValidator.parseColorRgba(it) }
+                if (parsed != null) {
+                    android.graphics.Color.rgb(
+                        (parsed.r * 255.0).toInt().coerceIn(0, 255),
+                        (parsed.g * 255.0).toInt().coerceIn(0, 255),
+                        (parsed.b * 255.0).toInt().coerceIn(0, 255),
+                    )
+                } else {
+                    EmbeddedPlatformWebViewController.backgroundColorForTheme(effectiveDarkTheme)
+                }
+            }
+            LaunchedEffect(effectiveDarkTheme) {
+                openPackHostManager.setResolvedDarkTheme(effectiveDarkTheme)
+            }
 
             fun refreshAthleteProfileBestEffort(
                 force: Boolean = false,
@@ -932,8 +961,11 @@ class MainActivity : ComponentActivity() {
                 currentActiveRideConfigRef = activeRide
             }
 
-            LaunchedEffect(preferencesState.darkTheme) {
-                embeddedWebController.syncTheme(preferencesState.darkTheme)
+            LaunchedEffect(effectiveDarkTheme, activeSkinWindowBgInt) {
+                embeddedWebController.syncTheme(
+                    darkTheme = effectiveDarkTheme,
+                    backgroundColorInt = activeSkinWindowBgInt,
+                )
             }
 
             LaunchedEffect(bridgeLogoutTick) {
@@ -1127,23 +1159,35 @@ class MainActivity : ComponentActivity() {
                     config = resolvedConfig,
                     ownerScope = accountState.ownerScope
                 )
+                // Build 904: Align with iPadOS — enter RideCockpitScreen (with native Layer 0.5 cover &
+                // WebView preload) immediately in parallel with `:ride` process startRideSession, and
+                // roll back gracefully with an actionable error message if the ride service rejects start.
+                lastKnownRideConfig = resolvedConfig
+                activeRide = resolvedConfig
+                pendingLaunch = null
                 coroutineScope.launch {
                     try {
                         val rawResp = withContext(Dispatchers.IO) {
                             rideConnection.startRideSession(launchJson)
                         }
                         val respObj = runCatching { JSONObject(rawResp) }.getOrNull()
-                        if (respObj != null && respObj.optBoolean("ok", false)) {
-                            lastKnownRideConfig = resolvedConfig
-                            activeRide = resolvedConfig
-                            pendingLaunch = null
-                        } else {
+                        if (respObj == null || !respObj.optBoolean("ok", false)) {
                             val code = respObj?.optString("error", "START_RIDE_FAILED").orEmpty().ifBlank { "START_RIDE_FAILED" }
                             val detail = respObj?.optString("detail", rawResp).orEmpty().ifBlank { rawResp }
+                            if (activeRide === resolvedConfig) {
+                                activeRide = null
+                            }
                             rideStartErrorCode = code
                             rideStartErrorDetail = detail
                             rideStartPendingConfig = resolvedConfig
                         }
+                    } catch (e: Exception) {
+                        if (activeRide === resolvedConfig) {
+                            activeRide = null
+                        }
+                        rideStartErrorCode = "START_RIDE_EXCEPTION"
+                        rideStartErrorDetail = e.message ?: "骑行服务启动失败，请重试"
+                        rideStartPendingConfig = resolvedConfig
                     } finally {
                         isStartingRide = false
                     }
@@ -1635,11 +1679,17 @@ class MainActivity : ComponentActivity() {
             val physicalDisplayCutout = remember(hostConfig, hostDensity.density, cutoutLayoutTick) {
                 extractPhysicalDisplayCutoutInfo(window.decorView, hostDensity.density)
             }
-            val useDarkSystemBars = preferencesState.darkTheme || activeRide != null
+            val useDarkSystemBars = effectiveDarkTheme || activeRide != null
             SideEffect {
                 val controller = WindowCompat.getInsetsController(window, hostView)
                 controller.isAppearanceLightStatusBars = !useDarkSystemBars
                 controller.isAppearanceLightNavigationBars = !useDarkSystemBars
+                val barBg = if (activeRide != null) android.graphics.Color.parseColor("#0A0E14") else activeSkinWindowBgInt
+                window.decorView.setBackgroundColor(barBg)
+                @Suppress("DEPRECATION")
+                window.statusBarColor = barBg
+                @Suppress("DEPRECATION")
+                window.navigationBarColor = barBg
             }
 
             CompositionLocalProvider(LocalPhysicalDisplayCutout provides physicalDisplayCutout) {
@@ -1655,8 +1705,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
             CycleStopTheme(
-                darkTheme = preferencesState.darkTheme,
-                activeSkinPack = openPackHostState.activeSkin?.entry,
+                darkTheme = effectiveDarkTheme,
+                activeSkinPack = openPackHostState.boundSkinForPolarity(effectiveDarkTheme)?.entry,
             ) {
                 when {
                     // Full-screen Always-Dark Ride Cockpit
@@ -1841,6 +1891,23 @@ class MainActivity : ComponentActivity() {
                                 preferencesStore.setSceneAtmospherePreference(worldId, presetId)
                             },
                             activeHudPack = openPackHostState.activeHud?.entry,
+                            activeHudPackId = openPackHostState.activeHud?.manifest?.id,
+                            availableHudPacks = openPackHostManager.hudRegistry.listPacks(),
+                            onSelectHudPack = { key ->
+                                openPackHostManager.selectPack(cn.cyclestop.cyclekit.packs.PackType.HUD, key)
+                            },
+                            onReconnectTrainer = {
+                                val addr = rideState.trainerAddress
+                                if (!addr.isNullOrBlank()) {
+                                    rideConnection.connectFtmsTrainer(addr)
+                                }
+                            },
+                            onStartHrScan = { rideConnection.startScan() },
+                            onStopHrScan = { rideConnection.stopScan() },
+                            onHotConnectHr = { address ->
+                                rideConnection.stopScan()
+                                rideConnection.connectHrSensor(address)
+                            },
                         )
                     }
 
@@ -2060,11 +2127,12 @@ class MainActivity : ComponentActivity() {
                                 if (resolvedCloudConfig.capabilities.embeddedWeb && (accountState.isAuthenticated || showingEmbedded)) {
                                     EmbeddedPlatformScreen(
                                         tab = embeddedTab,
-                                        darkTheme = preferencesState.darkTheme,
+                                        darkTheme = effectiveDarkTheme,
                                         isAuthenticated = accountState.isAuthenticated,
                                         webController = activeEmbeddedWebController,
                                         webViewGeneration = embeddedWebGeneration,
                                         platformOrigin = resolvedOrigin,
+                                        backgroundColorInt = activeSkinWindowBgInt,
                                         meSubRoute = activeMeSubRoute,
                                         overrideUrl = if (
                                             activeMeSubRoute.isNullOrBlank() &&
@@ -2157,6 +2225,10 @@ class MainActivity : ComponentActivity() {
                                             pendingUploadCount = pendingUploadCount,
                                             walRecoveryMessage = walRecoveryMessage,
                                             preferencesState = preferencesState,
+                                            activeSkinPresentation = openPackHostState.activeSkin?.let {
+                                                cn.cyclestop.cyclekit.hudv2.SkinV2PresentationResolver.resolve(it)
+                                            },
+                                            activeSkinIsLocalFile = openPackHostState.activeSkin?.isLocalFilesystem == true,
                                             effectiveFtpWatts = effectiveFtpWatts,
                                             effectiveRiderWeightKg = effectiveRiderWeightKg,
                                             todaySnapshot = todayStatus,
@@ -2814,7 +2886,7 @@ class MainActivity : ComponentActivity() {
                     SettingsModalDialog(
                         ftpWatts = preferencesState.ftpWatts,
                         riderWeightKg = preferencesState.riderWeightKg,
-                        darkTheme = preferencesState.darkTheme,
+                        darkTheme = effectiveDarkTheme,
                         heroArt = preferencesState.heroArt,
                         rideState = rideState,
                         showDebugLabEntry = isDebugLabAvailable,
@@ -2880,6 +2952,11 @@ class MainActivity : ComponentActivity() {
                         onUpdateGraphics = { updated -> preferencesStore.setGraphics(updated) },
                         skinPacks = openPackHostState.snapshot.skins,
                         activeSkinSelection = openPackHostState.activeSkin?.selectionKey,
+                        lightSkinSelection = openPackHostState.lightSkin?.selectionKey,
+                        darkSkinSelection = openPackHostState.darkSkin?.selectionKey,
+                        themeMode = preferencesState.themeMode,
+                        onSetThemeMode = { mode -> preferencesStore.setThemeMode(mode, systemIsDark) },
+                        onSelectSkinForSlot = { isDarkSlot, key -> openPackHostManager.selectSkinForSlot(isDarkSlot, key) },
                         skinFallbackNotice = openPackHostState.fallbackNotices[PackType.SKIN],
                         onSelectSkinPack = { key -> openPackHostManager.selectPack(PackType.SKIN, key) },
                         hudPacks = openPackHostState.snapshot.huds,

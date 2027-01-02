@@ -187,10 +187,16 @@ sealed class CycleKit3dInboundMessage {
         val actualBufferWidth: Int? = null,
         val actualBufferHeight: Int? = null,
         val effectiveFpsCap: Int? = null,
-        val restrictionReasons: List<String> = emptyList()
+        val restrictionReasons: List<String> = emptyList(),
+        val startupMs: Long? = null,
+        val stageTimingsMs: Map<String, Long> = emptyMap()
     ) : CycleKit3dInboundMessage()
 
     data class BootReady(val supportsGatesV1: Boolean = false) : CycleKit3dInboundMessage()
+
+    data class LoadingStatus(val status: CycleKit3dLoadingStatus) : CycleKit3dInboundMessage()
+
+    data class Rebuilding(val generation: Int, val reason: String) : CycleKit3dInboundMessage()
 
     data class Stats(val stats: CycleKit3dStats) : CycleKit3dInboundMessage()
 
@@ -254,6 +260,7 @@ object CycleKit3dProtocol {
         tier: CycleKit3dQualityTier,
         cameraMode: String = "chase",
         distanceScenery: Boolean = false,
+        riderAppearance: RiderAppearanceState? = null,
         graphics: GraphicsPreferences? = null,
         resolvedPlan: ResolvedAndroidGraphicsPlan? = null,
         appVersion: String? = null,
@@ -268,6 +275,15 @@ object CycleKit3dProtocol {
         val safeCamera = normalizeCameraMode(cameraMode)
         val sb = StringBuilder("$ENTRY_URL?world=$encodedWorld&tier=$safeTier&camera=$safeCamera")
         if (distanceScenery) sb.append("&projection=distance")
+        if (riderAppearance != null) {
+            sb.append("&raBody=").append(URLEncoder.encode(riderAppearance.bodyProfileId, StandardCharsets.UTF_8.name()))
+            sb.append("&raKit=").append(URLEncoder.encode(riderAppearance.kitId, StandardCharsets.UTF_8.name()))
+            sb.append("&raHelmet=").append(URLEncoder.encode(riderAppearance.helmetId, StandardCharsets.UTF_8.name()))
+            sb.append("&raShoe=").append(URLEncoder.encode(riderAppearance.shoeId, StandardCharsets.UTF_8.name()))
+            sb.append("&raLens=").append(URLEncoder.encode(riderAppearance.lensId, StandardCharsets.UTF_8.name()))
+            sb.append("&raSock=").append(URLEncoder.encode(riderAppearance.sockTone, StandardCharsets.UTF_8.name()))
+            sb.append("&raBike=").append(URLEncoder.encode(riderAppearance.bikeModelId, StandardCharsets.UTF_8.name()))
+        }
         if (coastalSummer == "sunny" || coastalSummer == "shower") {
             sb.append("&${Distribution.SUMMER}=").append(coastalSummer)
         }
@@ -285,6 +301,7 @@ object CycleKit3dProtocol {
             sb.append("&sceneDetail=").append(resolvedPlan.effectiveSceneDetail.wireValue)
             sb.append("&fpsCap=").append(resolvedPlan.effectiveFpsCap)
             sb.append("&maxPixels=").append(resolvedPlan.maxPixels)
+            sb.append("&deviceMaxPixels=").append(resolvedPlan.maxPixels)
             sb.append("&dprCap=").append(String.format(Locale.US, "%.2f", resolvedPlan.dprCap))
             sb.append("&shadowMapCap=").append(resolvedPlan.shadowMapCap)
             sb.append("&shadows=").append(if (resolvedPlan.effectiveEffects.shadows) "1" else "0")
@@ -417,6 +434,37 @@ object CycleKit3dProtocol {
                 supportsGatesV1 = obj.optBoolean("gatesV1", false)
             )
 
+            "loading_status" -> {
+                val stage = CycleKit3dLoadingStageId.fromWireValue(obj.optString("stage", ""))
+                    ?: return null
+                val stageProgress = obj.optDouble("stageProgress", 0.0).let {
+                    if (it.isFinite()) it.coerceIn(0.0, 1.0) else 0.0
+                }
+                val fallbackOverall = stage.rangeStart + (stage.rangeEnd - stage.rangeStart) * stageProgress
+                val overall = if (obj.has("overallProgress")) {
+                    obj.optDouble("overallProgress", fallbackOverall).let {
+                        if (it.isFinite()) it.coerceIn(0.0, 1.0) else fallbackOverall
+                    }
+                } else {
+                    fallbackOverall
+                }
+                CycleKit3dInboundMessage.LoadingStatus(
+                    CycleKit3dLoadingStatus(
+                        generation = obj.optInt("generation", 1).coerceAtLeast(1),
+                        stage = stage,
+                        stageProgress = stageProgress,
+                        overallProgress = overall,
+                        labelZh = obj.optString("labelZh", "").trim().ifEmpty { stage.defaultLabelZh },
+                        elapsedMs = obj.optLong("elapsedMs", 0L).coerceAtLeast(0L),
+                    )
+                )
+            }
+
+            "rebuilding" -> CycleKit3dInboundMessage.Rebuilding(
+                generation = obj.optInt("generation", 1).coerceAtLeast(1),
+                reason = obj.optString("reason", "rebuilding"),
+            )
+
             "ready" -> {
                 val arr = obj.optJSONArray("availableWorlds")
                 val worlds = buildList {
@@ -424,6 +472,17 @@ object CycleKit3dProtocol {
                         for (i in 0 until arr.length()) {
                             val id = arr.optString(i)
                             if (id.isNotBlank()) add(id)
+                        }
+                    }
+                }
+                val timingsObj = obj.optJSONObject("stageTimingsMs")
+                val stageTimings = buildMap {
+                    if (timingsObj != null) {
+                        val keys = timingsObj.keys()
+                        while (keys.hasNext()) {
+                            val k = keys.next()
+                            val v = timingsObj.optLong(k, -1L)
+                            if (v >= 0L) put(k, v)
                         }
                     }
                 }
@@ -442,7 +501,9 @@ object CycleKit3dProtocol {
                     actualBufferWidth = if (obj.has("actualBufferWidth")) obj.optInt("actualBufferWidth").takeIf { it > 0 } else null,
                     actualBufferHeight = if (obj.has("actualBufferHeight")) obj.optInt("actualBufferHeight").takeIf { it > 0 } else null,
                     effectiveFpsCap = if (obj.has("effectiveFpsCap")) obj.optInt("effectiveFpsCap").takeIf { it > 0 } else null,
-                    restrictionReasons = parseReasonArray(obj.optJSONArray("restrictionReasons"))
+                    restrictionReasons = parseReasonArray(obj.optJSONArray("restrictionReasons")),
+                    startupMs = if (obj.has("startupMs")) obj.optLong("startupMs", -1L).takeIf { it >= 0L } else null,
+                    stageTimingsMs = stageTimings
                 )
             }
 

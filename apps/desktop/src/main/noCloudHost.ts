@@ -8,7 +8,7 @@ import {
   type AccountNicknameUpdateResult
 } from '../shared/accountProfile'
 import { readLocalJson, writeLocalJson } from './localJson'
-import { PreferencesStore } from './preferencesStore'
+import { isInRideSafeOpenPackSelectionsPatch, PreferencesStore } from './preferencesStore'
 
 export interface NoCloudGuestHost {
   currentOwner(): OwnerScope
@@ -146,7 +146,11 @@ export function installNoCloudGuestHost(options: {
       Object.prototype.hasOwnProperty.call(patch, 'openPackSelections') &&
       options.isActivityActive()
     ) {
-      throw new Error('ACTIVE_ACTIVITY')
+      const current = await preferences.get(currentOwner())
+      const rawSelections = (patch as Record<string, unknown>).openPackSelections
+      if (!isInRideSafeOpenPackSelectionsPatch(current.openPackSelections, rawSelections)) {
+        throw new Error('ACTIVE_ACTIVITY')
+      }
     }
     const updated: Preferences = await scoped(owner => preferences.update(owner, patch))
     options.publish('preferences:state', updated)

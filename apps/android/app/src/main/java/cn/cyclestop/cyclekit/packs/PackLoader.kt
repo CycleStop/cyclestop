@@ -75,8 +75,24 @@ class PackLoader(
     private val localPacksRootDir: File? = null,
     private val officialOpenPacks: PackBinaryAssetSource? = null,
     private val officialTrustWhitelist: Set<OfficialTrustWhitelistEntry> = emptySet(),
+    private val trustedOfficialDigests: Set<String> = emptySet(),
     private val demoMode: Boolean = false,
 ) {
+
+    private fun loadBundledTrustedDigests(source: PackBinaryAssetSource): Set<String> {
+        val raw = source.readText("trusted-digests.json") ?: return emptySet()
+        if (OpenPackValidator.hasDuplicateJsonKeys(raw)) return emptySet()
+        val obj = runCatching { JSONObject(raw) }.getOrNull() ?: return emptySet()
+        val arr = obj.optJSONArray("digests") ?: return emptySet()
+        val out = LinkedHashSet<String>()
+        for (i in 0 until arr.length()) {
+            val d = arr.optString(i, "").trim()
+            if (d.startsWith("sha256:") && d.length == 71) {
+                out.add(d)
+            }
+        }
+        return out
+    }
 
     fun loadAll(): PackCatalogSnapshot {
         val scenes = mutableListOf<LoadedPack<ScenePackEntry>>()
@@ -89,7 +105,15 @@ class PackLoader(
         val immutableDemoIds = HashSet<Pair<PackType, String>>()
         val immutableDemoPaths = HashSet<String>()
 
-        // 1. Load bundled demo packs from open-packs/index.json
+        val effectiveTrustedDigests = if (!demoMode) {
+            trustedOfficialDigests +
+                loadBundledTrustedDigests(bundledOpenPacks) +
+                (officialOpenPacks?.let { loadBundledTrustedDigests(it) }.orEmpty())
+        } else {
+            emptySet()
+        }
+
+        // 1. Load bundled demo (or verified official in official mode) packs from open-packs/index.json
         val noticesText = bundledOpenPacks.readText(THIRD_PARTY_NOTICES_FILENAME).orEmpty()
         val rawIndex = bundledOpenPacks.readText(INDEX_FILENAME)
         var indexLoaded = false
@@ -146,7 +170,10 @@ class PackLoader(
                             val expectedDigest = item.optString("digest", "").trim()
                             val segmentId = item.optString("segmentId", "").trim().takeIf { it.isNotEmpty() }
 
-                            if (itemSource != PackSource.DEMO) {
+                            val allowBundledOfficial = !demoMode &&
+                                itemSource == PackSource.OFFICIAL &&
+                                (effectiveTrustedDigests.isNotEmpty() || officialTrustWhitelist.isNotEmpty())
+                            if (itemSource != PackSource.DEMO && !allowBundledOfficial) {
                                 diagnostics.add(
                                     PackDiagnostic(
                                         source = PackSource.DEMO,
@@ -162,7 +189,7 @@ class PackLoader(
                             if (normalizeSafeSubPath(relPath) == null) {
                                 diagnostics.add(
                                     PackDiagnostic(
-                                        source = PackSource.DEMO,
+                                        source = itemSource ?: PackSource.DEMO,
                                         type = null,
                                         packId = null,
                                         path = relPath,
@@ -172,13 +199,15 @@ class PackLoader(
                                 )
                                 continue
                             }
+                            val resolvedSource = if (allowBundledOfficial) PackSource.OFFICIAL else PackSource.DEMO
                             loadBundledPack(
                                 assetSource = bundledOpenPacks,
-                                source = PackSource.DEMO,
+                                source = resolvedSource,
                                 relativePath = relPath,
                                 expectedDigest = expectedDigest,
                                 segmentId = segmentId,
-                                expectedWhitelist = null,
+                                expectedWhitelist = if (allowBundledOfficial) officialTrustWhitelist else null,
+                                trustedDigests = if (allowBundledOfficial) effectiveTrustedDigests else emptySet(),
                                 scenes = scenes,
                                 riders = riders,
                                 skins = skins,
@@ -186,8 +215,10 @@ class PackLoader(
                                 diagnostics = diagnostics,
                                 quarantinedSegmentIds = quarantinedSegmentIds,
                             )?.let { manifest ->
-                                immutableDemoIds.add(manifest.type to manifest.id)
-                                immutableDemoPaths.add(relPath.lowercase(Locale.ROOT))
+                                if (resolvedSource == PackSource.DEMO) {
+                                    immutableDemoIds.add(manifest.type to manifest.id)
+                                    immutableDemoPaths.add(relPath.lowercase(Locale.ROOT))
+                                }
                             } ?: run {
                                 if (!segmentId.isNullOrBlank() &&
                                     scenes.none { it.segmentId == segmentId && !it.segmentJsonText.isNullOrBlank() }
@@ -201,8 +232,8 @@ class PackLoader(
             }
         }
 
-        // 2. Load optional trusted official packs ONLY when host-compiled whitelist authorizes them
-        if (!demoMode && officialOpenPacks != null && officialTrustWhitelist.isNotEmpty()) {
+        // 2. Load optional trusted official packs ONLY when host-compiled whitelist or trusted digests authorize them
+        if (!demoMode && officialOpenPacks != null && (officialTrustWhitelist.isNotEmpty() || effectiveTrustedDigests.isNotEmpty())) {
             val rawOfficialIndex = officialOpenPacks.readText(INDEX_FILENAME)
             val officialObj = rawOfficialIndex?.let { runCatching { JSONObject(it) }.getOrNull() }
             val packsArr = officialObj?.optJSONArray("packs")
@@ -220,6 +251,7 @@ class PackLoader(
                         expectedDigest = expectedDigest,
                         segmentId = segmentId,
                         expectedWhitelist = officialTrustWhitelist,
+                        trustedDigests = effectiveTrustedDigests,
                         scenes = scenes,
                         riders = riders,
                         skins = skins,
@@ -272,6 +304,7 @@ class PackLoader(
         expectedDigest: String,
         segmentId: String?,
         expectedWhitelist: Set<OfficialTrustWhitelistEntry>?,
+        trustedDigests: Set<String> = emptySet(),
         scenes: MutableList<LoadedPack<ScenePackEntry>>,
         riders: MutableList<LoadedPack<RiderPackEntry>>,
         skins: MutableList<LoadedPack<SkinPackEntry>>,
@@ -420,14 +453,14 @@ class PackLoader(
             return null
         }
 
-        // Official whitelist check: official source MUST be authorized by compiled whitelist
+        // Official whitelist check: official source MUST be authorized by compiled whitelist or verified trusted-digests.json
         if (source == PackSource.OFFICIAL) {
             val whitelisted = expectedWhitelist?.any {
                 it.type == manifest.type &&
                     it.id == manifest.id &&
                     it.version == manifest.version &&
                     it.digest == computedDigest
-            } == true
+            } == true || computedDigest in trustedDigests
             if (!whitelisted) {
                 diagnostics.add(
                     PackDiagnostic(
@@ -540,7 +573,7 @@ class PackLoader(
     ) {
         val canonicalLocalRoot = runCatching { localRoot.canonicalFile.toPath() }.getOrNull() ?: return
         for (expectedType in PackType.entries) {
-            val maxDomainBytes = OpenPackValidator.maxUnpackedBytesForType(expectedType)
+            val baseDomainBytes = OpenPackValidator.maxUnpackedBytesForType(expectedType)
             val typeDir = File(localRoot, expectedType.wireValue)
             if (!typeDir.exists() || !typeDir.isDirectory || Files.isSymbolicLink(typeDir.toPath())) continue
 
@@ -576,6 +609,23 @@ class PackLoader(
                             )
                         )
                         continue
+                    }
+
+                    // For v0.2 skin packs declaring local WebP/JPEG hero artwork, allow up to 3 MiB unpacked
+                    // while preserving the strict 1 MiB cap for v0.1 skins and non-artwork packs.
+                    val maxDomainBytes = if (expectedType == PackType.SKIN) {
+                        val preManifest = File(versionDir, "manifest.json")
+                        val isV2SkinWithHero = preManifest.isFile &&
+                            !Files.isSymbolicLink(preManifest.toPath()) &&
+                            preManifest.length() in 1L..OpenPackValidator.allowedManifestFileMaxBytes &&
+                            runCatching {
+                                val text = preManifest.readText(StandardCharsets.UTF_8)
+                                text.contains("\"0.2.") &&
+                                    (text.contains("\"image/webp\"") || text.contains("\"image/jpeg\""))
+                            }.getOrDefault(false)
+                        OpenPackValidator.maxUnpackedBytesForType(expectedType, allowSkinV2Artwork = isV2SkinWithHero)
+                    } else {
+                        baseDomainBytes
                     }
 
                     // Walk every file inside versionDir strictly BEFORE reading bytes:
@@ -935,7 +985,12 @@ class PackLoader(
                 }
             }
             PackType.SKIN -> {
-                when (val outcome = OpenPackValidator.validateSkinEntry(entryObj)) {
+                val heroRef = entryObj.optString("heroArtworkRef", "").trim().takeIf { it.isNotEmpty() }
+                val heroBytes = if (heroRef != null && isLocalFilesystem) {
+                    val f = File(assetBasePath, heroRef)
+                    if (f.isFile && f.length() <= OpenPackValidator.SKIN_V2_HERO_MAX_BYTES) runCatching { f.readBytes() }.getOrNull() else null
+                } else null
+                when (val outcome = OpenPackValidator.validateSkinEntry(entryObj, manifest = manifest, heroArtworkBytes = heroBytes)) {
                     is OpenPackValidator.ValidationOutcome.Invalid -> {
                         diagnostics.add(
                             PackDiagnostic(source, PackType.SKIN, manifest.id, relativePath, outcome.code, outcome.message)
@@ -958,7 +1013,7 @@ class PackLoader(
                 }
             }
             PackType.HUD -> {
-                when (val outcome = OpenPackValidator.validateHudEntry(entryObj)) {
+                when (val outcome = OpenPackValidator.validateHudEntry(entryObj, manifestSchemaVersion = manifest.schemaVersion)) {
                     is OpenPackValidator.ValidationOutcome.Invalid -> {
                         diagnostics.add(
                             PackDiagnostic(source, PackType.HUD, manifest.id, relativePath, outcome.code, outcome.message)

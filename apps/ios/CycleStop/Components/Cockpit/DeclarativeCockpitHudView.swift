@@ -10,10 +10,22 @@ struct DeclarativeCockpitHudView: View {
     let hud: HudPackEntry
     let snapshot: HudTelemetrySnapshot
     var compact: Bool = false
+    var ftpWatts: Double = 260
+    var maxHrBpm: Double = 190
+    var weightKg: Double = 70
+    var targetWatts: Double? = nil
+    var cadenceTarget: ClosedRange<Double>? = nil
+    var isFreeRide: Bool = false
+    var isCourseMode: Bool = false
+    var altitudeMeters: Double? = nil
+    var totalAscentMeters: Double? = nil
+    var difficultyPercent: Int = 100
+    var intensityPercent: Int = 100
+    var historyByField: [String: [Double]] = [:]
 
     private var scrimFill: Color {
         let base = PackRgbaColor.parse(hud.scrim.color) ?? PackRgbaColor(r: 0.06, g: 0.09, b: 0.16, a: 1.0)
-        return Color(packRgba: PackRgbaColor(r: base.r, g: base.g, b: base.b, a: hud.scrim.opacity))
+        return Color(packRgba: PackRgbaColor(r: base.r, g: base.g, b: base.b, a: max(0.45, min(0.92, hud.scrim.opacity))))
     }
 
     private var textColor: Color {
@@ -28,7 +40,101 @@ struct DeclarativeCockpitHudView: View {
         PackRgbaColor.parse(hud.typography.trackColor).map(Color.init(packRgba:)) ?? CycleStopCockpitColors.muted
     }
 
+    private var isV2Pack: Bool {
+        hud.schemaVersion.hasPrefix("0.2")
+    }
+
+    private var compositionMode: HudV2CompositionMode {
+        HudV2CompositionMode.resolve(for: hud)
+    }
+
+    private var renderContext: HudV2RenderContext {
+        HudV2RenderContext(
+            ftpW: ftpWatts,
+            maxHrBpm: maxHrBpm,
+            weightKg: weightKg,
+            targetWatts: targetWatts,
+            cadenceTarget: cadenceTarget,
+            isFreeRide: isFreeRide,
+            isCourseMode: isCourseMode,
+            altitudeMeters: altitudeMeters,
+            totalAscentMeters: totalAscentMeters,
+            difficultyPercent: difficultyPercent,
+            intensityPercent: intensityPercent,
+            historyByField: historyByField
+        )
+    }
+
     var body: some View {
+        switch compositionMode {
+        case .watchmakerDualRing:
+            DualRingSportHudView(isChrono: false, snapshot: snapshot, ctx: renderContext, compact: compact)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("座舱仪表包 · \(pack.displayName)")
+        case .chronoDualRing:
+            DualRingSportHudView(isChrono: true, snapshot: snapshot, ctx: renderContext, compact: compact)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("座舱仪表包 · \(pack.displayName)")
+        case .digitsStealth:
+            KineticDigitsHudView(isProblock: false, snapshot: snapshot, ctx: renderContext, compact: compact)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("座舱仪表包 · \(pack.displayName)")
+        case .digitsProblock:
+            KineticDigitsHudView(isProblock: true, snapshot: snapshot, ctx: renderContext, compact: compact)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("座舱仪表包 · \(pack.displayName)")
+        case .actionWing:
+            ActionWingRightGaugeView(snapshot: snapshot, ctx: renderContext, compact: compact)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("座舱仪表包 · \(pack.displayName)")
+        case .actionAero:
+            ActionAeroRightGaugeView(snapshot: snapshot, ctx: renderContext, compact: compact)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("座舱仪表包 · \(pack.displayName)")
+        case .genericGrid:
+            if isV2Pack {
+                v2Body
+            } else {
+                v1LegacyBody
+            }
+        }
+    }
+
+    private var v2Body: some View {
+        let rows = CockpitHudGridProjection.resolveRows(for: hud)
+        let ctx = HudV2RenderContext(
+            ftpW: ftpWatts,
+            maxHrBpm: maxHrBpm,
+            historyByField: historyByField
+        )
+        return VStack(alignment: .leading, spacing: compact ? 5 : 6) {
+            ForEach(rows) { row in
+                HStack(spacing: compact ? 5 : 6) {
+                    ForEach(row.widgets) { widget in
+                        HudV2PrimitiveRendererView(
+                            widget: widget,
+                            snapshot: snapshot,
+                            context: ctx
+                        )
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+            }
+        }
+        .padding(compact ? 7 : 9)
+        .background(scrimFill)
+        .clipShape(RoundedRectangle(cornerRadius: CycleStopRadii.lg, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: CycleStopRadii.lg, style: .continuous)
+                .stroke(Color.white.opacity(0.14), lineWidth: 1)
+        )
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("座舱仪表包 · \(pack.displayName)")
+    }
+
+    @ViewBuilder
+    private var v1LegacyBody: some View {
         let sortedWidgets = hud.widgets.sorted {
             if $0.grid.row != $1.grid.row { return $0.grid.row < $1.grid.row }
             return $0.grid.col < $1.grid.col
@@ -213,11 +319,22 @@ struct HudPackMiniPreviewView: View {
     )
 
     var body: some View {
+        // P1-2: Fixed dark cockpit backing (`#0D1117`, zero blur) so HUD mini previews retain
+        // crisp dial ticks and high-contrast numbers even in Light mode Settings.
         DeclarativeCockpitHudView(
             pack: pack,
             hud: hud,
             snapshot: Self.previewSnapshot,
             compact: true
+        )
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .center)
+        .background(Color(csHex: 0x0D1117))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(Color.white.opacity(0.10), lineWidth: 1)
         )
     }
 }

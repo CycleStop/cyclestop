@@ -46,6 +46,7 @@ data class ParsedTelemetryDelta(
     val activeSectorVam: Double = 0.0,
     val activeSectorAvgPowerW: Double? = null,
     val activeSectorAvgHrBpm: Double? = null,
+    val activeSectorAvgCadenceRpm: Double? = null,
     val stepElapsedS: Double? = null,
     val stepRemainingS: Double? = null,
     val timelineS: Double = 0.0,
@@ -65,6 +66,7 @@ data class ParsedTelemetryDelta(
     val lastFinishTimerS: Double? = null,
     val lastFinishAvgPowerW: Double? = null,
     val lastFinishAvgHrBpm: Double? = null,
+    val lastFinishAvgCadenceRpm: Double? = null,
     val lastFinishVamMPerH: Double? = null,
     val lastFinishCleanEffort: Boolean? = null,
     val lastFinishEffortIndex: Int? = null
@@ -284,6 +286,7 @@ object TelemetryDeltaParser {
         val lastFinishTimerS = optFiniteDouble(finishSource, "timer_seconds") ?: previous.lastFinishTimerS
         val lastFinishAvgPowerW = optFiniteDouble(finishSource, "avg_power_watts") ?: previous.lastFinishAvgPowerW
         val lastFinishAvgHrBpm = optFiniteDouble(finishSource, "avg_heart_rate_bpm") ?: previous.lastFinishAvgHrBpm
+        val lastFinishAvgCadenceRpm = optFiniteDouble(finishSource, "avg_cadence_rpm") ?: previous.lastFinishAvgCadenceRpm
         val lastFinishVamMPerH = optFiniteDouble(finishSource, "vam_m_per_h") ?: previous.lastFinishVamMPerH
         val lastFinishCleanEffort = when {
             finishSource != null && finishSource.has("clean_effort") && !finishSource.isNull("clean_effort") ->
@@ -318,6 +321,11 @@ object TelemetryDeltaParser {
             activeSector != null -> optFiniteDouble(activeSector, "avg_heart_rate_bpm") ?: previous.activeSectorAvgHrBpm
             hasActiveSectorField && segmentClock.isNull("active_sector") -> null
             else -> previous.activeSectorAvgHrBpm
+        }
+        val activeSectorAvgCadenceRpm = when {
+            activeSector != null -> optFiniteDouble(activeSector, "avg_cadence_rpm") ?: previous.activeSectorAvgCadenceRpm
+            hasActiveSectorField && segmentClock.isNull("active_sector") -> null
+            else -> previous.activeSectorAvgCadenceRpm
         }
 
         val stepElapsedS = when {
@@ -379,6 +387,7 @@ object TelemetryDeltaParser {
             activeSectorVam = activeSectorVam,
             activeSectorAvgPowerW = activeSectorAvgPowerW,
             activeSectorAvgHrBpm = activeSectorAvgHrBpm,
+            activeSectorAvgCadenceRpm = activeSectorAvgCadenceRpm,
             stepElapsedS = stepElapsedS,
             stepRemainingS = stepRemainingS,
             timelineS = timelineS,
@@ -398,6 +407,7 @@ object TelemetryDeltaParser {
             lastFinishTimerS = lastFinishTimerS,
             lastFinishAvgPowerW = lastFinishAvgPowerW,
             lastFinishAvgHrBpm = lastFinishAvgHrBpm,
+            lastFinishAvgCadenceRpm = lastFinishAvgCadenceRpm,
             lastFinishVamMPerH = lastFinishVamMPerH,
             lastFinishCleanEffort = lastFinishCleanEffort,
             lastFinishEffortIndex = lastFinishEffortIndex

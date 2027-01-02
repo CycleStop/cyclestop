@@ -39,6 +39,12 @@ import {
   type SquadPeersMessage
 } from './protocol'
 import { riderAppearanceEqual } from '../shared/riderAppearance'
+import {
+  createLoadingProgressTracker,
+  type LoadingProgressTracker,
+  type LoadingStageId,
+  type StageTimingMap
+} from '../shared/loadingProtocol'
 import { riderPackSelectionsEqual } from '../renderer/src/activity/cyclist/proceduralRiderAssembler'
 import { AVAILABLE_MOBILE_WORLDS, createMobileRouteResolver, MobileWorldCatalog, type LoadedMobileWorld } from './worldCatalog'
 
@@ -595,7 +601,7 @@ export function createMobileViewportController(options: ViewportControllerOption
     return inferEngineCapabilities(lockedRenderEngine, effectiveEngine, undefined, true)
   }
 
-  function emitReady(gen: number) {
+  function emitReady(gen: number, stageTimingsMs?: StageTimingMap, startupMs?: number) {
     syncCollectorEffectiveParams(lastDynamicScaleActive)
     const caps = currentActiveCapabilities()
     const msg: Extract<OutboundMessage, { type: 'ready' }> = {
@@ -615,7 +621,9 @@ export function createMobileViewportController(options: ViewportControllerOption
       actualBufferWidth: activeCanvas?.width || undefined,
       actualBufferHeight: activeCanvas?.height || undefined,
       effectiveFpsCap: config.fpsCap,
-      restrictionReasons: buildRestrictionReasons(lastDynamicScaleActive)
+      restrictionReasons: buildRestrictionReasons(lastDynamicScaleActive),
+      ...(startupMs !== undefined ? { startupMs } : {}),
+      ...(stageTimingsMs && Object.keys(stageTimingsMs).length > 0 ? { stageTimingsMs } : {})
     }
     lastReadyMessage = msg
     options.onEvent(msg)
@@ -647,6 +655,14 @@ export function createMobileViewportController(options: ViewportControllerOption
     if (reason !== 'initial') {
       options.onEvent({ type: 'rebuilding', generation: myGen, reason })
     }
+    const progressTracker: LoadingProgressTracker = createLoadingProgressTracker(myGen, startedAtMs, now)
+    let engineStageTimings: StageTimingMap | undefined
+    let engineTotalMs: number | undefined
+    const emitStage = (stage: LoadingStageId, stageProgress: number, labelZh?: string) => {
+      if (disposed || myGen !== generation) return
+      options.onEvent(progressTracker.report(stage, stageProgress, labelZh, now()))
+    }
+    emitStage('boot', 0.4, reason === 'initial' ? '正在初始化 3D 视口…' : '正在重新准备 3D 场景…')
 
     // Each backend owns a distinct canvas. A late device callback cannot replace a newer world.
     teardownCurrentInstance()
@@ -771,6 +787,13 @@ export function createMobileViewportController(options: ViewportControllerOption
             rendererName = readRendererString(canvas)
             lastGpuTier = sanitizeGpuTier({ renderer: rendererName })
           }
+          emitStage('first_frame', 1, '首帧画面已就绪')
+          const finalized = progressTracker.finalizeTimings(now())
+          const mergedTimings: StageTimingMap = {
+            ...finalized.stageTimingsMs,
+            ...(engineStageTimings ?? {})
+          }
+          const totalStartupMs = engineTotalMs ?? finalized.totalMs
           ready = true
           if (reason === 'context_lost' || reason === 'host_rebuild') {
             rebuildCount += 1
@@ -781,7 +804,7 @@ export function createMobileViewportController(options: ViewportControllerOption
               elapsedMs: Math.max(0, Math.round(now() - startedAtMs))
             })
           }
-          emitReady(myGen)
+          emitReady(myGen, mergedTimings, totalStartupMs)
         }
       }
       if (gpu) {
@@ -856,10 +879,21 @@ export function createMobileViewportController(options: ViewportControllerOption
                 if (!signal.aborted && myGen === generation && !terminated) gpu.onFrame?.(at, calls, triangles, meters)
               })
             },
+            onLoadingStage(stage, stageProgress, labelZh) {
+              if (signal.aborted || myGen !== generation || terminated) return
+              emitStage(stage, stageProgress, labelZh)
+            },
+            onStageTimings(timings, totalMs) {
+              if (signal.aborted || myGen !== generation || terminated) return
+              engineStageTimings = timings
+              engineTotalMs = totalMs
+            },
             status(message) {
               if (signal.aborted || myGen !== generation || terminated) return
               gpu.onStatus?.(message)
-              if (!message) {
+              if (message) {
+                options.onEvent(progressTracker.reportLegacy(message, now()))
+              } else {
                 startup.stop()
                 const isCompat =
                   canvas.dataset?.compatibilityMode === 'true' ||
@@ -881,6 +915,7 @@ export function createMobileViewportController(options: ViewportControllerOption
         return
       }
       if (!engine) throw new Error('缺少移动端 3D 引擎')
+      emitStage('world_and_rider', 0.3, '正在构建 WebGL2 骑行场景…')
       rendererName = 'WebGL2'
       effectiveEngine = 'webgl2'
       lastDynamicScaleActive = false

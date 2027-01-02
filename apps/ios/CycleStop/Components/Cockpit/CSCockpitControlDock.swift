@@ -55,7 +55,7 @@ struct CSCockpitControlDock: View {
                     if isSegmentSim {
                         CSStepper(
                             valueText: "\(difficultyPercent)%",
-                            label: isCompactDock ? nil : "坡度感",
+                            label: isCompactDock ? "坡度" : "坡度感",
                             style: .cockpitCompact,
                             canDecrement: difficultyPercent > 30,
                             canIncrement: difficultyPercent < 100,
@@ -69,7 +69,8 @@ struct CSCockpitControlDock: View {
                     } else {
                         CSStepper(
                             valueText: "\(intensityPercent)%",
-                            label: isCompactDock ? nil : "强度",
+                            // Codex P2-3: Always retain recognizable Chinese "强度" label even at compact widths.
+                            label: "强度",
                             style: useWideIntensitySteppers ? .cockpitWide : .cockpitCompact,
                             canDecrement: intensityPercent > 50,
                             canIncrement: intensityPercent < 125,

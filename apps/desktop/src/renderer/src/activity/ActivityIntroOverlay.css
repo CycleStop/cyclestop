@@ -1,0 +1,453 @@
+/* Build 904 Locked Option A: Cinema Letterbox & Dawn Veil (东方宽银幕 · 画卷破雾推镜)
+ * Strict iron-law compliance:
+ * - 0 <video>, 0 backdrop-filter blur, 0 filter: blur()
+ * - 0 layout animations (no width/height/top/left keyframes; pure GPU transform & opacity only)
+ * - 2.39:1 top/bottom letterbox bars driven purely by scaleY()
+ * - Dual-track support: Official single still (<= 14 MB) + Public pure procedural East Asian ink mountains (< 4 MB)
+ */
+
+@keyframes activity-intro-ken-burns {
+  0% {
+    transform: scale3d(1, 1, 1) translate3d(0, 0, 0);
+  }
+  20% {
+    transform: scale3d(1.035, 1.035, 1) translate3d(0, -0.35%, 0);
+  }
+  100% {
+    transform: scale3d(1.06, 1.06, 1) translate3d(0, -0.8%, 0);
+  }
+}
+
+@keyframes cinema-dawn-mist-a {
+  0% {
+    transform: translate3d(-4%, 0, 0) scale3d(1.02, 1, 1);
+    opacity: 0.42;
+  }
+  50% {
+    transform: translate3d(3%, -1.2%, 0) scale3d(1.05, 1.02, 1);
+    opacity: 0.56;
+  }
+  100% {
+    transform: translate3d(6%, -2%, 0) scale3d(1.06, 1.02, 1);
+    opacity: 0.34;
+  }
+}
+
+@keyframes cinema-dawn-mist-b {
+  0% {
+    transform: translate3d(5%, 1%, 0);
+    opacity: 0.28;
+  }
+  50% {
+    transform: translate3d(-2%, -0.5%, 0);
+    opacity: 0.44;
+  }
+  100% {
+    transform: translate3d(-6%, -1.5%, 0);
+    opacity: 0.24;
+  }
+}
+
+.activity-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  overflow: hidden;
+  background: #080c13;
+  color: #f4f2ec;
+  font-variant-numeric: tabular-nums;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  filter: none !important;
+  transition: opacity 350ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.activity-intro[data-revealing='true'] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.activity-intro__backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: linear-gradient(180deg, #162131 0%, #0e1623 55%, #080c13 100%);
+}
+
+.activity-intro__still {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.94;
+  will-change: transform;
+  transform-origin: center center;
+  animation: activity-intro-ken-burns 14s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.cinema-public-ink-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  will-change: transform;
+  transform-origin: center center;
+  animation: activity-intro-ken-burns 14s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Zero-blur dawn mist drift layers: pure radial/linear gradients + translate3d */
+.cinema-mist-layer {
+  position: absolute;
+  inset: -8%;
+  pointer-events: none;
+  will-change: transform, opacity;
+  filter: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.cinema-mist-layer--a {
+  background:
+    radial-gradient(ellipse 68% 36% at 24% 62%, rgba(235, 226, 206, 0.22) 0%, rgba(235, 226, 206, 0.06) 52%, transparent 82%),
+    radial-gradient(ellipse 52% 28% at 76% 42%, rgba(255, 214, 152, 0.16) 0%, transparent 72%);
+  animation: cinema-dawn-mist-a 16s ease-in-out forwards;
+}
+
+.cinema-mist-layer--b {
+  background:
+    radial-gradient(ellipse 74% 30% at 60% 70%, rgba(190, 206, 224, 0.18) 0%, rgba(190, 206, 224, 0.04) 55%, transparent 84%),
+    linear-gradient(112deg, rgba(246, 232, 204, 0.08) 0%, transparent 45%, rgba(224, 58, 45, 0.08) 100%);
+  animation: cinema-dawn-mist-b 18s ease-in-out forwards;
+}
+
+.activity-intro__scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(96deg, rgba(8, 12, 19, 0.78) 0%, rgba(8, 12, 19, 0.36) 44%, rgba(8, 12, 19, 0.14) 100%),
+    linear-gradient(180deg, rgba(8, 12, 19, 0.32) 0%, rgba(8, 12, 19, 0.08) 48%, rgba(8, 12, 19, 0.56) 100%);
+  transition: opacity 400ms ease;
+}
+
+.activity-intro[data-phase='phase3_briefing'] .activity-intro__scrim {
+  background:
+    linear-gradient(96deg, rgba(8, 12, 19, 0.84) 0%, rgba(8, 12, 19, 0.48) 48%, rgba(8, 12, 19, 0.28) 100%),
+    linear-gradient(180deg, rgba(8, 12, 19, 0.44) 0%, rgba(8, 12, 19, 0.24) 48%, rgba(8, 12, 19, 0.72) 100%);
+}
+
+/* 2.39:1 Cinema Letterbox Bars (pure scaleY compositor reveal) */
+.cinema-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 6;
+  background: #06090f;
+  will-change: transform;
+  transition: transform 350ms cubic-bezier(0.22, 1, 0.36, 1);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  filter: none !important;
+}
+
+.cinema-bar--top {
+  top: 0;
+  height: 10.5%;
+  min-height: 54px;
+  max-height: 104px;
+  transform-origin: top center;
+  transform: scaleY(1);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 36px;
+}
+
+.activity-intro[data-revealing='true'] .cinema-bar--top {
+  transform: scaleY(0);
+}
+
+.cinema-bar__coord {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  color: rgba(244, 242, 236, 0.76);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cinema-bar__seal-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e03a2d;
+}
+
+.cinema-bar__track-tag {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(255, 227, 154, 0.74);
+}
+
+/* Eastern Architectural Title Plate anchored in bottom-left foreground so upper sky & rising sun breathe */
+.activity-intro__plate {
+  position: absolute;
+  left: 44px;
+  bottom: calc(14% + 26px);
+  max-width: 620px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  filter: none !important;
+  transition: opacity 220ms ease, transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.activity-intro[data-phase='phase3_briefing'] .activity-intro__plate {
+  transform: translate3d(0, -88px, 0);
+}
+
+/* Loading x Settings Drawer safe coexistence: dim info plate when settings drawer opens */
+.activity-intro[data-settings-open='true'] .activity-intro__plate,
+.activity-intro[data-settings-open='true'] .cinema-filmstrip-dock {
+  opacity: 0.14;
+  pointer-events: none;
+}
+
+.activity-intro__badge {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #ffe39a;
+}
+
+.activity-intro__title {
+  font-family: var(--cs-font-serif, "Songti SC", "STSong", Georgia, serif);
+  font-size: clamp(30px, 3.4vw, 44px);
+  line-height: 1.16;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #f8f6f0;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.56);
+}
+
+.activity-intro__subtitle {
+  font-size: 14px;
+  line-height: 1.5;
+  color: rgba(235, 240, 248, 0.84);
+}
+
+.activity-intro__metrics-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  margin-top: 4px;
+}
+
+.activity-intro__metric-pill {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(8, 12, 19, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  font-size: 12px;
+  font-weight: 600;
+  color: #f4f2ec;
+}
+
+/* Bottom Letterbox + Filmstrip Dock (Phase 2 hairline -> Phase 3 filmstrip via pure transform) */
+.cinema-bar--bottom {
+  bottom: 0;
+  min-height: 72px;
+  transform-origin: bottom center;
+  transform: scaleY(1);
+  border-top: 1px solid rgba(255, 255, 255, 0.10);
+  display: flex;
+  flex-direction: column;
+}
+
+.activity-intro[data-revealing='true'] .cinema-bar--bottom {
+  transform: scaleY(0);
+}
+
+.activity-intro__progress {
+  position: relative;
+  height: 2px;
+  width: 100%;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.activity-intro__progress > i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, #ffe39a 0%, #f09d44 58%, #e03a2d 100%);
+  transform-origin: left center;
+  will-change: transform;
+  transition: transform 180ms ease-out;
+}
+
+.cinema-bottom-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 36px 16px;
+  min-height: 68px;
+  box-sizing: border-box;
+}
+
+.activity-intro__progress-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 13px;
+  color: rgba(240, 244, 250, 0.90);
+  min-width: 0;
+}
+
+.activity-intro__progress-pct {
+  font-variant-numeric: tabular-nums;
+  color: #ffe39a;
+  font-weight: 700;
+}
+
+.activity-intro__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.activity-intro__elapsed {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(226, 234, 245, 0.64);
+}
+
+.activity-intro__escape-btn {
+  appearance: none;
+  cursor: pointer;
+  min-height: 40px;
+  border-radius: 999px;
+  padding: 8px 18px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #0e131b;
+  background: #ffe39a;
+  border: 1px solid #fff0c4;
+  transition: transform 120ms ease, background 120ms ease;
+}
+
+.activity-intro__escape-btn:hover {
+  background: #ffedb8;
+}
+
+.activity-intro__escape-btn:active {
+  transform: scale(0.97);
+}
+
+.activity-intro__return-btn {
+  appearance: none;
+  cursor: pointer;
+  min-height: 40px;
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #e2eaf5;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  transition: transform 120ms ease, background 120ms ease;
+}
+
+.activity-intro__return-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+/* Phase 3 (> 8.0s / cold_heavy): Pre-Ride Route/Course Filmstrip above Bottom Letterbox */
+.cinema-filmstrip-dock {
+  position: relative;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: #0a1019;
+  padding: 12px 36px;
+  display: grid;
+  grid-template-columns: minmax(220px, 320px) minmax(0, 1fr);
+  align-items: center;
+  gap: 20px;
+  transform: translate3d(0, 0, 0);
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease;
+}
+
+.cinema-filmstrip__profile {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.cinema-filmstrip__svg {
+  width: 100%;
+  height: 44px;
+  display: block;
+}
+
+.cinema-filmstrip__sectors {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  color: rgba(226, 234, 245, 0.72);
+}
+
+.activity-intro__briefing {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.activity-intro__briefing-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #ffe39a;
+}
+
+.activity-intro__briefing-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.48;
+  color: rgba(226, 234, 245, 0.84);
+}
+
+@media (max-width: 1080px) {
+  .cinema-bar--top {
+    height: 8.5%;
+    min-height: 44px;
+    padding: 0 20px;
+  }
+  .activity-intro__plate {
+    left: 24px;
+    right: 24px;
+    top: 16%;
+  }
+  .cinema-bottom-row {
+    padding: 10px 20px 12px;
+  }
+  .cinema-filmstrip-dock {
+    padding: 10px 20px;
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+}

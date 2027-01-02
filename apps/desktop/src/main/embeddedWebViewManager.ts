@@ -100,6 +100,19 @@ const ALLOWED_TABS = new Set<string>(
     : ['calendar', 'activities', 'performance', 'me', 'training']
 )
 const ALLOWED_THEMES = new Set<string>(['light', 'dark'])
+const HEX_BACKGROUND_RE = /^#[0-9a-fA-F]{6}$/
+export const EMBEDDED_WEB_DEFAULT_LIGHT_BG = '#F6F5F0'
+export const EMBEDDED_WEB_DEFAULT_DARK_BG = '#0F1218'
+
+export function resolveEmbeddedWebBackgroundColor(
+  theme: EmbeddedWebTheme,
+  backgroundColor?: string | null
+): string {
+  if (typeof backgroundColor === 'string' && HEX_BACKGROUND_RE.test(backgroundColor)) {
+    return backgroundColor
+  }
+  return theme === 'dark' ? EMBEDDED_WEB_DEFAULT_DARK_BG : EMBEDDED_WEB_DEFAULT_LIGHT_BG
+}
 const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/
 const PROTOCOL_PREFIX_RE = /^[a-zA-Z][a-zA-Z0-9+.-]*:/
 const MAX_SUB_PATH_LENGTH = 1024
@@ -237,6 +250,8 @@ export interface EmbeddedWebViewManagerOptions {
   preloadPath: string
   openExternal: (url: string) => Promise<void> | void
   hostWindow?: EmbeddedWebHostWindowLike | null
+  initialTheme?: EmbeddedWebTheme
+  initialBackgroundColor?: string | null
   createView?: (options: EmbeddedWebViewFactoryOptions) => EmbeddedWebViewLike
   createOAuthPopupWindow?: (options: EmbeddedChildWindowFactoryOptions) => EmbeddedChildWindowLike
   createLegalPreviewWindow?: (options: EmbeddedChildWindowFactoryOptions) => EmbeddedChildWindowLike
@@ -436,6 +451,7 @@ export class EmbeddedWebViewManager {
   private overlayOccluded = false
   private rightInsetPx = 0
   private currentTheme: EmbeddedWebTheme = 'dark'
+  private currentBackgroundColor: string = EMBEDDED_WEB_DEFAULT_DARK_BG
   private currentUrl: string | null = null
   private lastLoadFailed = false
   private lastShellContext: EmbeddedShellContextSnapshot | null = null
@@ -469,6 +485,13 @@ export class EmbeddedWebViewManager {
       options.screen !== undefined
         ? options.screen
         : resolveDefaultElectronScreen()
+    if (options.initialTheme && ALLOWED_THEMES.has(options.initialTheme)) {
+      this.currentTheme = options.initialTheme
+    }
+    this.currentBackgroundColor = resolveEmbeddedWebBackgroundColor(
+      this.currentTheme,
+      options.initialBackgroundColor
+    )
     if (options.onStatusChange) {
       this.statusListeners.add(options.onStatusChange)
     }
@@ -739,11 +762,15 @@ export class EmbeddedWebViewManager {
     }
   }
 
-  setThemeState(theme: EmbeddedWebTheme): void {
+  setThemeState(theme: EmbeddedWebTheme, backgroundColor?: string | null): void {
     if (!ALLOWED_THEMES.has(theme)) {
       throw new Error('INVALID_THEME')
     }
     this.currentTheme = theme
+    this.currentBackgroundColor = resolveEmbeddedWebBackgroundColor(theme, backgroundColor)
+    if (this.view && !this.view.webContents.isDestroyed()) {
+      this.view.setBackgroundColor?.(this.currentBackgroundColor)
+    }
     if (this.currentUrl) {
       try {
         const parsed = new URL(this.currentUrl)
@@ -755,8 +782,8 @@ export class EmbeddedWebViewManager {
     }
   }
 
-  async syncTheme(theme: EmbeddedWebTheme): Promise<void> {
-    this.setThemeState(theme)
+  async syncTheme(theme: EmbeddedWebTheme, backgroundColor?: string | null): Promise<void> {
+    this.setThemeState(theme, backgroundColor)
     if (this.disposed || !this.view || this.view.webContents.isDestroyed()) return
     const loadedUrl = this.view.webContents.getURL()
     if (!loadedUrl || !isSamePlatformOrigin(loadedUrl, this.platformOrigin)) return
@@ -856,6 +883,7 @@ export class EmbeddedWebViewManager {
     })
     this.view = view
     this.attachedToWindow = false
+    view.setBackgroundColor?.(this.currentBackgroundColor)
     this.attachWebContentsGuards(view.webContents)
 
     if (this.hostWindow && !this.hostWindow.isDestroyed()) {

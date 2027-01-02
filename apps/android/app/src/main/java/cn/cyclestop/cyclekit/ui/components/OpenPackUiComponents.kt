@@ -246,6 +246,200 @@ fun PackAttributionDetailBlock(
 }
 
 /**
+ * Build 904 Dual-Slot Skin Selector: binds one Light skin and one Dark skin independently,
+ * with clear active-slot badges, 4-swatch token previews, and instant WYSIWYG switching in manual mode.
+ */
+@Composable
+fun DualSlotSkinPackSelectorSection(
+    packs: List<LoadedPack<cn.cyclestop.cyclekit.packs.SkinPackEntry>>,
+    resolvedDarkTheme: Boolean,
+    themeMode: cn.cyclestop.cyclekit.hudv2.AppThemeMode,
+    lightSelectionKey: PackSelectionKey?,
+    darkSelectionKey: PackSelectionKey?,
+    rideFrozen: Boolean,
+    fallbackNotice: String? = null,
+    onSelectSkinForSlot: (isDarkSlot: Boolean, key: PackSelectionKey) -> Unit,
+    onSetThemeMode: ((cn.cyclestop.cyclekit.hudv2.AppThemeMode) -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val cs = CycleStopTheme.colors
+    if (packs.isEmpty()) return
+    val lightPacks = packs.filter { cn.cyclestop.cyclekit.hudv2.SkinPackPolarity.infer(it).supportsLight }
+    val darkPacks = packs.filter { cn.cyclestop.cyclekit.hudv2.SkinPackPolarity.infer(it).supportsDark }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "全应用皮肤双槽绑定（亮 / 暗分别绑定一套）",
+                    color = cs.ink,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "全应用窗口、弹窗、抽屉与内嵌页面随当前生效槽位同步换肤",
+                    color = cs.ink2,
+                    fontSize = 11.sp,
+                )
+            }
+            if (rideFrozen) {
+                Surface(color = cs.warnSoft, shape = RoundedCornerShape(CycleStopRadii.pill)) {
+                    Text(
+                        text = "骑行中已冻结",
+                        color = cs.warn,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+            }
+        }
+
+        if (!fallbackNotice.isNullOrBlank()) {
+            Surface(color = cs.warnSoft, shape = RoundedCornerShape(CycleStopRadii.sm), modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = fallbackNotice,
+                    color = cs.warn,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
+        }
+
+        @Composable
+        fun renderSlotGroup(
+            title: String,
+            isDarkSlot: Boolean,
+            isSlotActive: Boolean,
+            slotPacks: List<LoadedPack<cn.cyclestop.cyclekit.packs.SkinPackEntry>>,
+            selectedKey: PackSelectionKey?,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(text = title, color = cs.ink, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                    Surface(
+                        color = if (isSlotActive) cs.okSoft else cs.subtle,
+                        shape = RoundedCornerShape(CycleStopRadii.pill),
+                    ) {
+                        Text(
+                            text = if (isSlotActive) "当前生效槽位" else "备用槽位",
+                            color = if (isSlotActive) cs.ok else cs.ink2,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+                slotPacks.forEach { pack ->
+                    val selected = selectedKey == pack.selectionKey
+                    val tokens = pack.entry.tokensForMode(isDarkSlot)
+                    val swatches = listOf("window.background", "surface.primary", "accent.primary", "text.primary")
+                        .mapNotNull { key -> cn.cyclestop.cyclekit.ui.theme.ThemeSkinCompiler.parseComposeColor(tokens[key]) }
+                    Surface(
+                        color = if (selected) cs.redSoft else cs.card,
+                        shape = RoundedCornerShape(CycleStopRadii.md),
+                        border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) cs.red else cs.border),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .clip(RoundedCornerShape(CycleStopRadii.md))
+                            .clickable(enabled = !rideFrozen) {
+                                onSelectSkinForSlot(isDarkSlot, pack.selectionKey)
+                                if (onSetThemeMode != null && themeMode != cn.cyclestop.cyclekit.hudv2.AppThemeMode.SYSTEM) {
+                                    if (isDarkSlot && themeMode == cn.cyclestop.cyclekit.hudv2.AppThemeMode.LIGHT) {
+                                        onSetThemeMode(cn.cyclestop.cyclekit.hudv2.AppThemeMode.DARK)
+                                    } else if (!isDarkSlot && themeMode == cn.cyclestop.cyclekit.hudv2.AppThemeMode.DARK) {
+                                        onSetThemeMode(cn.cyclestop.cyclekit.hudv2.AppThemeMode.LIGHT)
+                                    }
+                                }
+                            },
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        swatches.forEach { col ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(14.dp)
+                                                    .height(14.dp)
+                                                    .clip(RoundedCornerShape(3.dp))
+                                                    .background(col),
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = pack.manifest.displayName(preferZh = true),
+                                        color = if (selected) cs.red else cs.ink,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                PackCardAuthorLine(manifest = pack.manifest, source = pack.source)
+                            }
+                            if (selected) {
+                                Surface(
+                                    color = if (isSlotActive) cs.okSoft else cs.infoSoft,
+                                    shape = RoundedCornerShape(CycleStopRadii.pill),
+                                ) {
+                                    Text(
+                                        text = if (isSlotActive) "已启用" else "已绑定",
+                                        color = if (isSlotActive) cs.ok else cs.info,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (lightPacks.isNotEmpty()) {
+            renderSlotGroup(
+                title = "亮色模式绑定皮肤",
+                isDarkSlot = false,
+                isSlotActive = !resolvedDarkTheme,
+                slotPacks = lightPacks,
+                selectedKey = lightSelectionKey,
+            )
+        }
+        if (darkPacks.isNotEmpty()) {
+            renderSlotGroup(
+                title = "暗色模式绑定皮肤",
+                isDarkSlot = true,
+                isSlotActive = resolvedDarkTheme,
+                slotPacks = darkPacks,
+                selectedKey = darkSelectionKey,
+            )
+        }
+    }
+}
+
+/**
  * Reusable domain pack selector section (for Rider, Skin/Theme, and HUD domains) with verbatim
  * manifest attribution, ride-time selection freeze notice, and optional built-in official default.
  */
@@ -261,6 +455,7 @@ fun <T> OpenPackDomainSelectorSection(
     fallbackNotice: String? = null,
     onSelectKey: (PackSelectionKey?) -> Unit,
     onOpenExternalUrl: ((String) -> Unit)? = null,
+    previewContent: (@Composable (LoadedPack<T>) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val cs = CycleStopTheme.colors
@@ -404,6 +599,10 @@ fun <T> OpenPackDomainSelectorSection(
                                     }
                                     .padding(horizontal = 6.dp, vertical = 4.dp),
                             )
+                        }
+
+                        if (previewContent != null) {
+                            previewContent(pack)
                         }
 
                         if (expanded) {

@@ -246,7 +246,7 @@ struct RideResultScreen: View {
                         .csFont(.ui(15, weight: .bold))
                         .foregroundStyle(palette.ink)
                     if let best = bestEffort {
-                        Text("均功 \(best.avgPowerWatts.map { "\($0) W" } ?? "—") · 心率 \(best.avgHeartRateBpm.map { "\($0) bpm" } ?? "—") · VAM \(Int(best.vamMPerH.rounded())) m/h")
+                        Text("均功 \(best.avgPowerWatts.map { "\($0) W" } ?? "—") · 心率 \(best.avgHeartRateBpm.map { "\($0) bpm" } ?? "—") · 踏频 \(best.avgCadenceRpm.map { "\($0) rpm" } ?? "—")")
                             .csFont(.metric(12, weight: .medium))
                             .foregroundStyle(palette.ink2)
                     } else {
@@ -302,7 +302,7 @@ struct RideResultScreen: View {
                                     .foregroundStyle(palette.red)
                             }
                             .frame(width: 48, alignment: .trailing)
-                            Text("\(Int(effort.vamMPerH.rounded())) m/h")
+                            Text(effort.avgCadenceRpm.map { "\($0) rpm" } ?? "— rpm")
                                 .csFont(.metric(12, weight: .semibold))
                                 .foregroundStyle(palette.info)
                                 .frame(width: 68, alignment: .trailing)

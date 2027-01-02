@@ -1,0 +1,50 @@
+{
+  "schemaVersion": "0.2.0",
+  "type": "skin",
+  "id": "cn.cyclestop.vector.skin-v2-jpeg",
+  "version": "0.2.0",
+  "engineApi": ">=1.0.0 <2.0.0",
+  "name": {
+    "zh-CN": "v0.2 JPEG 主视觉皮肤向量",
+    "en": "v0.2 JPEG Hero Skin Vector"
+  },
+  "entry": "skin.json",
+  "targetZone": "community",
+  "capabilities": [
+    "skin.tokens.v1",
+    "skin.artwork.v2"
+  ],
+  "license": "Apache-2.0",
+  "author": {
+    "name": "CycleStop Contributors",
+    "id": "cyclestop-contributors",
+    "role": "maintainer"
+  },
+  "contributors": [],
+  "contributionNote": "CycleStop Open Asset Pack Spec v0.2 conformance test vector.",
+  "files": [
+    {
+      "path": "assets/hero.jpg",
+      "mediaType": "image/jpeg",
+      "bytes": 23,
+      "sha256": "8019bceb2ee051a46d5ad6e2b9ac87656eb2c7797f991254852c7d38a85593e6",
+      "rights": "r-main"
+    },
+    {
+      "path": "skin.json",
+      "mediaType": "application/json",
+      "bytes": 1306,
+      "sha256": "01544eed30114999dbb9baff2f8fd1384b428e8b81cdb7c0c6ec06fce57351b4",
+      "rights": "r-main"
+    }
+  ],
+  "rights": [
+    {
+      "id": "r-main",
+      "source": "original",
+      "holder": "CycleStop Contributors",
+      "license": "Apache-2.0",
+      "redistributionScope": "open-source-tree"
+    }
+  ]
+}

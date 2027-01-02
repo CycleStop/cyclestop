@@ -5,6 +5,12 @@ import { atomicRenameWithRetry } from './platformPaths'
 import { object } from './localJson'
 
 export const OAUTH_SESSION_FILENAME = 'oauth-session.enc.json'
+export const OAUTH_DCR_CLIENTS_FILENAME = 'oauth-dcr-clients.json'
+
+type DcrClientCacheFile = {
+  version: 1
+  clients: Record<string, string>
+}
 
 export interface SecretStorage {
   isEncryptionAvailable(): boolean
@@ -85,14 +91,74 @@ async function writeAtomicMode600(path: string, content: string): Promise<void> 
  */
 export class OAuthTokenStore {
   readonly filePath: string
+  readonly dcrCacheFilePath: string
   private memoryCache: OAuthSessionRecord | null = null
   private loadedFromDisk = false
+  private dcrClientsCache: Map<string, string> | null = null
 
   constructor(
     userData: string,
     private readonly secretStorage: SecretStorage
   ) {
     this.filePath = join(userData, OAUTH_SESSION_FILENAME)
+    this.dcrCacheFilePath = join(userData, OAUTH_DCR_CLIENTS_FILENAME)
+  }
+
+  private async loadDcrClients(): Promise<Map<string, string>> {
+    if (this.dcrClientsCache) return this.dcrClientsCache
+    const loaded = new Map<string, string>()
+    try {
+      const rawText = await readFile(this.dcrCacheFilePath, 'utf8')
+      const parsed = object(JSON.parse(rawText)) as Partial<DcrClientCacheFile> | null
+      const clients = object(parsed?.clients)
+      if (parsed?.version === 1 && clients) {
+        for (const [key, value] of Object.entries(clients)) {
+          if (isNonEmptySafeToken(key) && isNonEmptySafeToken(value)) {
+            loaded.set(key, value)
+          }
+        }
+      }
+    } catch {
+      // Missing or corrupt cache file is non-fatal; starts with an empty map.
+    }
+    this.dcrClientsCache = loaded
+    return loaded
+  }
+
+  async readClientId(cacheKey: string): Promise<string | null> {
+    if (!isNonEmptySafeToken(cacheKey)) return null
+    const clients = await this.loadDcrClients()
+    return clients.get(cacheKey) ?? null
+  }
+
+  async writeClientId(cacheKey: string, clientId: string): Promise<void> {
+    if (!isNonEmptySafeToken(cacheKey) || !isNonEmptySafeToken(clientId)) {
+      throw new Error('INVALID_OAUTH_DCR_CLIENT_CACHE_ENTRY')
+    }
+    const clients = await this.loadDcrClients()
+    clients.set(cacheKey, clientId)
+    const payload: DcrClientCacheFile = {
+      version: 1,
+      clients: Object.fromEntries(clients.entries())
+    }
+    await writeAtomicMode600(this.dcrCacheFilePath, JSON.stringify(payload))
+  }
+
+  async clearClientId(cacheKey: string): Promise<void> {
+    if (!isNonEmptySafeToken(cacheKey)) return
+    const clients = await this.loadDcrClients()
+    if (!clients.delete(cacheKey)) return
+    if (clients.size === 0) {
+      await unlink(this.dcrCacheFilePath).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== 'ENOENT') throw error
+      })
+      return
+    }
+    const payload: DcrClientCacheFile = {
+      version: 1,
+      clients: Object.fromEntries(clients.entries())
+    }
+    await writeAtomicMode600(this.dcrCacheFilePath, JSON.stringify(payload))
   }
 
   async read(): Promise<OAuthSessionRecord | null> {

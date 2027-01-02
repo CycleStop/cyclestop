@@ -1,5 +1,6 @@
 package cn.cyclestop.cyclekit.ui
 
+import android.os.SystemClock
 import cn.cyclestop.cyclekit.Distribution
 
 import androidx.compose.foundation.BorderStroke
@@ -31,6 +32,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
@@ -44,6 +46,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -80,7 +83,9 @@ import cn.cyclestop.cyclekit.squad.SquadRideKind
 import cn.cyclestop.cyclekit.squad.SquadRoomPhase
 import cn.cyclestop.cyclekit.squad.SquadViewSnapshot
 import cn.cyclestop.cyclekit.squad.projectSquadPeers3d
+import cn.cyclestop.cyclekit.ui.components.CycleKit3dLoadingCover
 import cn.cyclestop.cyclekit.ui.components.CockpitFpsPill
+import cn.cyclestop.cyclekit.ui.components.SceneVisualRegistry
 import cn.cyclestop.cyclekit.ui.components.CollapsibleSectorRail
 import cn.cyclestop.cyclekit.ui.components.CollapsibleWorkoutStepRail
 import cn.cyclestop.cyclekit.ui.components.CompletedSectorMetrics
@@ -116,6 +121,8 @@ import cn.cyclestop.cyclekit.ui.overlay.FloatingWorkoutStepSpec
 import cn.cyclestop.cyclekit.ui.components.isPowerFresh
 import cn.cyclestop.cyclekit.ui.components.isSpeedFresh
 import cn.cyclestop.cyclekit.ui.components.resolveActiveWorkoutStep
+import cn.cyclestop.cyclekit.ui.theme.BaseGraphicsPreset
+import cn.cyclestop.cyclekit.ui.theme.CockpitLoadingEscapePolicy
 import cn.cyclestop.cyclekit.ui.theme.CycleStopCockpitColors
 import cn.cyclestop.cyclekit.ui.theme.CycleStopRadii
 import cn.cyclestop.cyclekit.ui.theme.CycleStopZones
@@ -130,9 +137,13 @@ import cn.cyclestop.cyclekit.ui.theme.tabularStyle
 import cn.cyclestop.cyclekit.viewport.DisplayRefreshAndThermalController
 import cn.cyclestop.cyclekit.viewport.CycleKit3dQualityTier
 import cn.cyclestop.cyclekit.viewport.CycleKit3dViewportStats
+import cn.cyclestop.cyclekit.viewport.CycleKit3dCacheWarmth
 import cn.cyclestop.cyclekit.viewport.CycleKit3dGatePlanMessage
 import cn.cyclestop.cyclekit.viewport.CycleKit3dGateProtocolBuilder
 import cn.cyclestop.cyclekit.viewport.CycleKit3dGateStepMessage
+import cn.cyclestop.cyclekit.viewport.CycleKit3dLoadingFoundation
+import cn.cyclestop.cyclekit.viewport.CycleKit3dLoadingHistoryStore
+import cn.cyclestop.cyclekit.viewport.CycleKit3dLoadingStatus
 import cn.cyclestop.cyclekit.viewport.CycleKit3dViewportSurface
 import cn.cyclestop.cyclekit.ui.components.AtmosphereVectorIcon
 import cn.cyclestop.cyclekit.viewport.SceneWeatherCatalog
@@ -478,6 +489,8 @@ private class CockpitUiState(
     var thermalState by mutableStateOf(ThermalGuardState())
     var statusNotice by mutableStateOf("")
     var viewport3dReady by mutableStateOf(false)
+    var loadingStatus by mutableStateOf<CycleKit3dLoadingStatus?>(null)
+    var loadingStartedAtMs by mutableLongStateOf(SystemClock.elapsedRealtime())
     var hostSceneReadySentForRoom by mutableStateOf<String?>(null)
     var flushSummaryTrigger by mutableIntStateOf(0)
     var sessionForceLowBudget by mutableStateOf(false)
@@ -550,11 +563,19 @@ private fun computeCockpitDerivedMetrics(
     screenHeightDp: Int
 ): CockpitDerivedMetrics {
     val splitScreenForcedMinimal = SplitScreenPolicy.shouldAutoDowngradeTo2d(screenWidthDp)
-    val effectiveMinimalMode = splitScreenForcedMinimal
+    val modeDecision = CockpitLoadingEscapePolicy.resolve(
+        splitScreenForcedMinimal = splitScreenForcedMinimal,
+        hudMinimalMode = uiState.hudMinimalMode,
+        requested2dFallback = uiState.requestedViewport == RideViewportMode.TWO_D_HUD,
+        downgradedByThermalOrCrash = uiState.downgradedByThermalOrCrash != null,
+        viewport3dReady = uiState.viewport3dReady,
+        settingsOpen = uiState.settingsOpen,
+    )
+    val effectiveMinimalMode = modeDecision.effectiveMinimalMode
     val railDefaultExpanded = screenWidthDp >= 1080
     val leftRailWidthDp = if (screenWidthDp < 1080) 236.dp else 252.dp
-    // 2D Pro Bike Computer is retired from normal toggle; 3D stays full-bleed unless WebView crashes/thermal-downgrades.
-    val effectiveMode = if (uiState.downgradedByThermalOrCrash != null) {
+    // 2D fallback activates on thermal/crash downgrade OR user 15s loading escape ("切换极简视图").
+    val effectiveMode = if (modeDecision.use2dHudFallback) {
         RideViewportMode.TWO_D_HUD
     } else {
         RideViewportMode.THREE_D
@@ -719,6 +740,13 @@ fun RideCockpitScreen(
     onRecordRenderSummary: (String) -> Unit = {},
     onPersistAtmosphere: ((String, String) -> Unit)? = null,
     activeHudPack: HudPackEntry? = null,
+    activeHudPackId: String? = null,
+    availableHudPacks: List<cn.cyclestop.cyclekit.packs.LoadedPack<HudPackEntry>> = emptyList(),
+    onSelectHudPack: ((cn.cyclestop.cyclekit.packs.PackSelectionKey) -> Unit)? = null,
+    onReconnectTrainer: (() -> Unit)? = null,
+    onStartHrScan: (() -> Unit)? = null,
+    onStopHrScan: (() -> Unit)? = null,
+    onHotConnectHr: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val configuration = LocalConfiguration.current
@@ -975,6 +1003,11 @@ fun RideCockpitScreen(
                 riderAppearance = riderAppearance,
                 activeRiderPack = activeRiderPack,
                 onViewportReady = { uiState.viewport3dReady = true },
+                onLoadingStatusChanged = { uiState.loadingStatus = it },
+                onRebuilding = {
+                    uiState.viewport3dReady = false
+                    uiState.loadingStartedAtMs = SystemClock.elapsedRealtime()
+                },
                 graphics = effectiveSessionGraphics,
                 resolvedPlan = resolvedGraphicsPlan,
                 resolvedAutoPreset = deviceAutoPreset,
@@ -989,12 +1022,104 @@ fun RideCockpitScreen(
                 gateStep = activeGateStep,
                 modifier = Modifier.fillMaxSize()
             )
+
+            // Layer 0.5 (Build 904 + Diana P1-3 + Codex P1-1): Option A loading cover owns the foreground
+            // cleanly while 3D is loading and rider has not escaped to minimal/2D view.
+            val loadingCoverDecision = CockpitLoadingEscapePolicy.resolve(
+                splitScreenForcedMinimal = metrics.splitScreenForcedMinimal,
+                hudMinimalMode = uiState.hudMinimalMode,
+                requested2dFallback = uiState.requestedViewport == RideViewportMode.TWO_D_HUD,
+                downgradedByThermalOrCrash = uiState.downgradedByThermalOrCrash != null,
+                viewport3dReady = uiState.viewport3dReady,
+                settingsOpen = uiState.settingsOpen,
+            )
+            if (loadingCoverDecision.isLoadingCoverActive) {
+                val loadContext = LocalContext.current
+                val loadExpectation = remember(config.worldId, resolvedGraphicsPlan, deviceMaxPixels) {
+                    val qualityKey = effectiveSessionGraphics.preset.storageValue
+                    val history = CycleKit3dLoadingHistoryStore.read(loadContext)
+                    val warmKey = CycleKit3dLoadingFoundation.buildShaderWarmKey(
+                        appBuild = cn.cyclestop.cyclekit.BuildConfig.VERSION_CODE.toString(),
+                        osVersion = "android_${android.os.Build.VERSION.SDK_INT}",
+                        gpuTier = resolvedGraphicsPlan.requestedEngine.normalized,
+                        worldId = config.worldId,
+                        qualityKey = qualityKey,
+                    )
+                    val warmth = if (history.warmKeys.contains(warmKey)) {
+                        CycleKit3dCacheWarmth.WARM
+                    } else {
+                        CycleKit3dCacheWarmth.COLD
+                    }
+                    val hasHeavyVisuals = resolvedGraphicsPlan.basePreset == BaseGraphicsPreset.HIGH &&
+                        resolvedGraphicsPlan.maxPixels > GraphicsSettingsResolver.MOBILE_POWER_SAVER_MAX_PIXELS
+                    val complexity = CycleKit3dLoadingFoundation.inferSceneComplexity(
+                        totalTrackMeters = config.route?.totalTrackMeters,
+                        hasHeavyVisuals = hasHeavyVisuals,
+                    )
+                    CycleKit3dLoadingFoundation.predictExpectation(
+                        sceneComplexity = complexity,
+                        cacheWarmth = warmth,
+                        isLowRamDevice = deviceMaxPixels <= GraphicsSettingsResolver.MOBILE_POWER_SAVER_MAX_PIXELS,
+                        isMobile = true,
+                        hasHeavyVisuals = hasHeavyVisuals,
+                        effectiveEngine = resolvedGraphicsPlan.requestedEngine.normalized,
+                        emaStartupMs = history.emaBySceneKey[
+                            CycleKit3dLoadingFoundation.buildSceneQualityKey(config.worldId, qualityKey)
+                        ],
+                    )
+                }
+                val sceneArtPath = remember(config.worldId, config.route) {
+                    SceneVisualRegistry.resolvePackAwareSceneArtPath(
+                        worldOrSceneId = config.worldId,
+                        packPreviewPath = null,
+                    )
+                }
+                val routeBrief = remember(config.route) {
+                    config.route?.let { r ->
+                        String.format(
+                            Locale.US,
+                            "%.1f km · 爬升 %.0f m · 均坡 %.1f%%",
+                            r.distanceMeters / 1000.0,
+                            r.elevationGainMeters,
+                            r.avgGradePct,
+                        )
+                    }
+                }
+                CycleKit3dLoadingCover(
+                    sceneArtAssetPath = sceneArtPath,
+                    sceneTitle = config.route?.title ?: config.title,
+                    routeBriefLine = routeBrief,
+                    loadingStatus = uiState.loadingStatus,
+                    loadExpectation = loadExpectation,
+                    loadingStartedAtMs = uiState.loadingStartedAtMs,
+                    escapeLabel = "切换极简视图",
+                    onEscapeAction = {
+                        uiState.hudMinimalMode = true
+                        uiState.requestedViewport = RideViewportMode.TWO_D_HUD
+                    },
+                    onReturnToPrep = callbacks.onTriggerEndRide,
+                    isActivityActive = true,
+                    isInSquadRoom = squadView.isInRoom,
+                    isOfficialPackMode = !cn.cyclestop.cyclekit.BuildConfig.IS_DEMO_PACK_MODE,
+                    isOutdoorMode = metrics.isSimMode,
+                    settingsOpen = uiState.settingsOpen,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
 
-        // Compute A2+A1 3-tier settings drawer layout upfront so declarative HUD layout math
-        // guarantees zero collision when the drawer opens or viewport narrows.
+        // Compute A2+A1 3-tier settings drawer layout upfront using the ACTUAL active TopEnd HUD width
+        // and unified top-right anchor so the drawer and HUD strictly have 0dp overlap (Codex P1-2).
+        val hudCompositionMode = activeHudPack?.let {
+            cn.cyclestop.cyclekit.hudv2.HudV2CompositionMode.resolve(it)
+        }
+        val topRightHudWidthDp = InRideSettingsDrawerLayoutMath.resolveTopRightHudMaxWidthDp(
+            compositionModeName = hudCompositionMode?.name,
+            hasActiveHudPack = activeHudPack != null,
+            fallbackGaugeWidthDp = metrics.gaugeSizeDp.value.toDouble(),
+        )
         val timelineReservedDp = if (!metrics.isSimMode && workoutSteps.isNotEmpty()) 172.0 else 78.0
-        val gaugeHeightDp = metrics.gaugeSizeDp.value.toDouble() + 46.0
+        val gaugeHeightDp = topRightHudWidthDp + 46.0
         val bottomDockReservedDp = if (metrics.isSimMode) 124.0 else 96.0
         val drawerLayout = InRideSettingsDrawerLayoutMath.resolve(
             viewportWidthDp = metrics.screenWidthDp.toDouble(),
@@ -1002,32 +1127,41 @@ fun RideCockpitScreen(
             topToolbarBottomDp = 60.0,
             topToolbarHeightDp = 56.0,
             middleBandHeightDp = max(240.0, metrics.screenHeightDp.toDouble() - timelineReservedDp),
-            gaugeWidthDp = metrics.gaugeSizeDp.value.toDouble(),
+            gaugeWidthDp = topRightHudWidthDp,
             gaugeTotalHeightDp = gaugeHeightDp,
             sideInsetDp = 12.0,
             isSegmentMode = metrics.isSimMode,
             isMinimalMode = metrics.effectiveMinimalMode,
-            bottomDockReservedHeightDp = bottomDockReservedDp
+            bottomDockReservedHeightDp = bottomDockReservedDp,
+            unifiedTopRightHud = activeHudPack != null,
         )
 
         // Layer 1+: Safe-area-aware HUD Overlay (ONLY HUD consumes WindowInsets.safeDrawing)
+        // P1-3 + Codex P1-1: Single source of truth for loading-cover exclusivity.
+        val is3dLoadingCoverOwningForeground = CockpitLoadingEscapePolicy.resolve(
+            splitScreenForcedMinimal = metrics.splitScreenForcedMinimal,
+            hudMinimalMode = uiState.hudMinimalMode,
+            requested2dFallback = uiState.requestedViewport == RideViewportMode.TWO_D_HUD,
+            downgradedByThermalOrCrash = uiState.downgradedByThermalOrCrash != null,
+            viewport3dReady = uiState.viewport3dReady,
+            settingsOpen = uiState.settingsOpen,
+        ).isLoadingCoverActive
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
         ) {
+            if (!is3dLoadingCoverOwningForeground) {
             if (metrics.effectiveMode == RideViewportMode.THREE_D) {
-                if (activeHudPack != null) {
-                    // Mutually exclusive with legacy 3D HUD instruments: renders ONLY the active
-                    // declarative HUD pack inside non-colliding computed bounds + host safety top layer.
-                    val hudProgress01: Double? = when {
-                        metrics.isSimMode && (config.route?.distanceMeters ?: 0.0) > 0.0 ->
-                            (rideState.routeSMeters / config.route!!.distanceMeters).coerceIn(0.0, 1.0)
-                        metrics.workoutTotalSeconds > 0 ->
-                            (metrics.workoutTimelineS / metrics.workoutTotalSeconds.toDouble()).coerceIn(0.0, 1.0)
-                        else -> null
-                    }
-                    val hudLayoutPlan = DeclarativeHudViewportMath.resolve(
+                val hudProgress01: Double? = when {
+                    metrics.isSimMode && (config.route?.distanceMeters ?: 0.0) > 0.0 ->
+                        (rideState.routeSMeters / config.route!!.distanceMeters).coerceIn(0.0, 1.0)
+                    metrics.workoutTotalSeconds > 0 ->
+                        (metrics.workoutTimelineS / metrics.workoutTotalSeconds.toDouble()).coerceIn(0.0, 1.0)
+                    else -> null
+                }
+                val hudLayoutPlan = if (activeHudPack != null) {
+                    DeclarativeHudViewportMath.resolve(
                         viewportWidthDp = metrics.screenWidthDp.toDouble(),
                         viewportHeightDp = metrics.screenHeightDp.toDouble(),
                         settingsDrawerOpen = uiState.settingsOpen,
@@ -1038,7 +1172,28 @@ fun RideCockpitScreen(
                         showFpsPill = graphics.showFps,
                         bottomSafetyDockHeightDp = bottomDockReservedDp,
                         safetyAlertOrPausedVisible = metrics.safetyAlertText != null || uiState.isPaused,
+                        drawerOverlaysHud = drawerLayout.overlaysGauge,
                     )
+                } else {
+                    null
+                }
+
+                if (metrics.effectiveMinimalMode) {
+                    Cockpit3dMinimalHud(
+                        config = config,
+                        rideState = rideState,
+                        metrics = metrics,
+                        uiState = uiState,
+                        workoutSteps = workoutSteps,
+                        showFpsPill = graphics.showFps,
+                        graphicsRuntime = effectiveLiveRuntime,
+                        effectiveFpsCap = resolvedGraphicsPlan.effectiveFpsCap,
+                        callbacks = callbacks
+                    )
+                } else if (activeHudPack != null && hudLayoutPlan != null &&
+                    hudCompositionMode == cn.cyclestop.cyclekit.hudv2.HudV2CompositionMode.GENERIC_GRID &&
+                    !activeHudPack.schemaVersion.startsWith("0.2")
+                ) {
                     Cockpit3dDeclarativeHudHost(
                         hudPack = activeHudPack,
                         hudLayoutPlan = hudLayoutPlan,
@@ -1051,18 +1206,6 @@ fun RideCockpitScreen(
                         graphicsRuntime = effectiveLiveRuntime,
                         effectiveFpsCap = resolvedGraphicsPlan.effectiveFpsCap,
                         callbacks = callbacks,
-                    )
-                } else if (metrics.effectiveMinimalMode) {
-                    Cockpit3dMinimalHud(
-                        config = config,
-                        rideState = rideState,
-                        metrics = metrics,
-                        uiState = uiState,
-                        workoutSteps = workoutSteps,
-                        showFpsPill = graphics.showFps,
-                        graphicsRuntime = effectiveLiveRuntime,
-                        effectiveFpsCap = resolvedGraphicsPlan.effectiveFpsCap,
-                        callbacks = callbacks
                     )
                 } else if (metrics.isSimMode) {
                     Cockpit3dSegmentHud(
@@ -1079,7 +1222,10 @@ fun RideCockpitScreen(
                         showFpsPill = graphics.showFps,
                         graphicsRuntime = effectiveLiveRuntime,
                         effectiveFpsCap = resolvedGraphicsPlan.effectiveFpsCap,
-                        callbacks = callbacks
+                        callbacks = callbacks,
+                        activeHudPack = activeHudPack,
+                        hudLayoutPlan = hudLayoutPlan,
+                        hudProgress01 = hudProgress01,
                     )
                 } else {
                     Cockpit3dCourseHud(
@@ -1094,7 +1240,10 @@ fun RideCockpitScreen(
                         showFpsPill = graphics.showFps,
                         graphicsRuntime = effectiveLiveRuntime,
                         effectiveFpsCap = resolvedGraphicsPlan.effectiveFpsCap,
-                        callbacks = callbacks
+                        callbacks = callbacks,
+                        activeHudPack = activeHudPack,
+                        hudLayoutPlan = hudLayoutPlan,
+                        hudProgress01 = hudProgress01,
                     )
                 }
             } else {
@@ -1119,6 +1268,7 @@ fun RideCockpitScreen(
                     floatingOverlayActive = floatingOverlayActive,
                     onEnterFloatingOverlay = onEnterFloatingOverlay
                 )
+            }
             }
 
             if (uiState.settingsOpen) {
@@ -1148,6 +1298,14 @@ fun RideCockpitScreen(
                             onPersistAtmosphere?.invoke(activeWeatherWorldId, nextWeatherId)
                         }
                     },
+                    availableHudPacks = availableHudPacks,
+                    activeHudPackId = activeHudPackId,
+                    onSelectHudPack = onSelectHudPack,
+                    squadPeerCount = if (squadView?.isInRoom == true) maxOf(1, squadView.members.size) else 0,
+                    onReconnectTrainer = onReconnectTrainer,
+                    onStartHrScan = onStartHrScan,
+                    onStopHrScan = onStopHrScan,
+                    onHotConnectHr = onHotConnectHr,
                     onSelectPreset = { preset ->
                         // P1-03: Persist next-ride preset intent without destroying/rebuilding live 3D WebView.
                         val next = GraphicsSettingsResolver.applyPresetSelection(
@@ -1388,8 +1546,7 @@ private fun BoxScope.Cockpit3dDeclarativeHudHost(
     effectiveFpsCap: Int,
     callbacks: CockpitDockCallbacks,
 ) {
-    // Layer 1: Exclusive declarative HUD strictly inside computed collision-free bounds
-    // (yields cleanly on ultra-narrow screens while A2+A1 drawer is open; safety layer stays locked)
+    // Layer 1: Build 904 Unified TOP-RIGHT Declarative 6-HUD Anchor in BOTH Segment & Course Modes
     if (!hudLayoutPlan.hiddenByNarrowDrawer) {
         DeclarativeHudOverlay(
             hudPack = hudPack,
@@ -1397,13 +1554,13 @@ private fun BoxScope.Cockpit3dDeclarativeHudHost(
             progressFraction01 = hudProgress01,
             layoutPlan = hudLayoutPlan,
             modifier = Modifier
-                .align(Alignment.TopStart)
+                .align(Alignment.TopEnd)
                 .padding(
-                    start = hudLayoutPlan.startOffsetDp.dp,
-                    top = hudLayoutPlan.topOffsetDp.dp,
-                    end = hudLayoutPlan.endReservedDp.dp,
+                    top = 66.dp,
+                    end = 12.dp,
                     bottom = hudLayoutPlan.bottomReservedDp.dp,
                 )
+                .widthIn(min = 240.dp, max = 328.dp)
                 .zIndex(1f)
         )
     }
@@ -1462,9 +1619,32 @@ private fun BoxScope.Cockpit3dSegmentHud(
     showFpsPill: Boolean,
     graphicsRuntime: GraphicsRuntimeSnapshot,
     effectiveFpsCap: Int,
-    callbacks: CockpitDockCallbacks
+    callbacks: CockpitDockCallbacks,
+    activeHudPack: HudPackEntry? = null,
+    hudLayoutPlan: DeclarativeHudLayoutPlan? = null,
+    hudProgress01: Double? = null,
 ) {
-    // Top collision-free Row (A-P1-1): Left SectorRail | Center SegmentHeader | Right Toolbar Spacer
+    val compositionMode = activeHudPack?.let { cn.cyclestop.cyclekit.hudv2.HudV2CompositionMode.resolve(it) }
+    val multiCornerFrameAndHistory = if (activeHudPack != null && compositionMode?.isMultiCornerFrameless == true) {
+        cn.cyclestop.cyclekit.ui.components.rememberHudV2FrameAndHistory(activeHudPack, rideState, hudProgress01)
+    } else {
+        null
+    }
+    val multiCornerCtx = multiCornerFrameAndHistory?.let { (_, hrHist) ->
+        cn.cyclestop.cyclekit.hudv2.HudV2RenderContext(
+            ftpW = metrics.safeFtp.toDouble(),
+            weightKg = config.riderWeightKg,
+            isFreeRide = uiState.isFreeRide,
+            isCourseMode = false,
+            altitudeMeters = rideState.altitudeM,
+            totalAscentMeters = rideState.totalAscentM,
+            difficultyPercent = uiState.trainerDifficulty,
+            intensityPercent = uiState.intensityPercent,
+            historyByField = if (hrHist.isNotEmpty()) mapOf("heartRateBpm" to hrHist) else emptyMap(),
+        )
+    }
+
+    // Top collision-free Row (A-P1-1): Left SectorRail (+ optional frameless wing) | Center SegmentHeader | Right Toolbar Spacer
     Row(
         modifier = Modifier
             .align(Alignment.TopCenter)
@@ -1473,18 +1653,39 @@ private fun BoxScope.Cockpit3dSegmentHud(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.Top
     ) {
-        if (sectorSplitItems.isNotEmpty()) {
-            CollapsibleSectorRail(
-                sectors = sectorSplitItems,
-                activeSectorIndex = rideState.activeSectorIndex,
-                activeSectorTimerS = rideState.activeSectorTimerS,
-                activeSectorVam = rideState.activeSectorVam,
-                routeSMeters = rideState.routeSMeters,
-                activeSectorAvgPowerW = rideState.activeSectorAvgPowerW,
-                activeSectorAvgHrBpm = rideState.activeSectorAvgHrBpm,
-                completedSectorMetrics = tracker.completedSectorMetrics,
-                initialExpanded = metrics.railDefaultExpanded
-            )
+        Column(
+            horizontalAlignment = Alignment.Start,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (sectorSplitItems.isNotEmpty()) {
+                CollapsibleSectorRail(
+                    sectors = sectorSplitItems,
+                    activeSectorIndex = rideState.activeSectorIndex,
+                    activeSectorTimerS = rideState.activeSectorTimerS,
+                    activeSectorVam = rideState.activeSectorVam,
+                    routeSMeters = rideState.routeSMeters,
+                    activeSectorAvgPowerW = rideState.activeSectorAvgPowerW,
+                    activeSectorAvgHrBpm = rideState.activeSectorAvgHrBpm,
+                    activeSectorAvgCadenceRpm = rideState.activeSectorAvgCadenceRpm,
+                    completedSectorMetrics = tracker.completedSectorMetrics,
+                    initialExpanded = metrics.railDefaultExpanded
+                )
+            }
+            if (multiCornerFrameAndHistory != null && multiCornerCtx != null) {
+                if (compositionMode == cn.cyclestop.cyclekit.hudv2.HudV2CompositionMode.ACTION_WING) {
+                    cn.cyclestop.cyclekit.hudv2.ActionWingLeftStackCompose(
+                        frame = multiCornerFrameAndHistory.first,
+                        ctx = multiCornerCtx,
+                        widthDp = metrics.leftRailWidthDp,
+                    )
+                } else if (compositionMode == cn.cyclestop.cyclekit.hudv2.HudV2CompositionMode.ACTION_AERO) {
+                    cn.cyclestop.cyclekit.hudv2.ActionAeroLeftWingCompose(
+                        frame = multiCornerFrameAndHistory.first,
+                        ctx = multiCornerCtx,
+                        widthDp = metrics.leftRailWidthDp,
+                    )
+                }
+            }
         }
 
         Box(
@@ -1521,7 +1722,7 @@ private fun BoxScope.Cockpit3dSegmentHud(
         Spacer(modifier = Modifier.width(246.dp))
     }
 
-    // TopEnd (below toolbar): DualRingGauge ALWAYS mounted (v1.1.1 §1.5.2 coexistence), SquadCard hides while settings open
+    // TopEnd (below toolbar): Declarative 6-HUD (or legacy DualRingGauge) ALWAYS mounted, SquadCard hides while settings open
     Column(
         modifier = Modifier
             .align(Alignment.TopEnd)
@@ -1529,26 +1730,51 @@ private fun BoxScope.Cockpit3dSegmentHud(
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        DualRingPowerCadenceGauge(
-            ftpWatts = metrics.safeFtp,
-            watts = metrics.liveWatts,
-            targetWatts = null,
-            cadenceRpm = metrics.liveCadence,
-            cadenceTargetRange = null,
-            hrBpm = metrics.liveHr,
-            speedKmh = metrics.liveSpeedKmh,
-            gradePct = metrics.displayedGradePct,
-            altitudeM = rideState.altitudeM,
-            trainerDifficultyPct = uiState.trainerDifficulty,
-            isSimMode = true,
-            isFreeRide = uiState.isFreeRide,
-            isRamp = false,
-            activeZoneLabel = metrics.gaugeActiveZone.code,
-            activeZoneColor = metrics.gaugeActiveZone.color,
-            compact = metrics.screenHeightDp < 680,
-            desktopHudStyle = true,
-            modifier = Modifier.width(metrics.gaugeSizeDp)
-        )
+        if (activeHudPack != null && hudLayoutPlan != null) {
+            if (!hudLayoutPlan.hiddenByNarrowDrawer) {
+                val hudMaxW = InRideSettingsDrawerLayoutMath.resolveTopRightHudMaxWidthDp(
+                    compositionModeName = compositionMode?.name,
+                    hasActiveHudPack = true,
+                    fallbackGaugeWidthDp = metrics.gaugeSizeDp.value.toDouble(),
+                ).dp
+                DeclarativeHudOverlay(
+                    hudPack = activeHudPack,
+                    rideState = rideState,
+                    progressFraction01 = hudProgress01,
+                    layoutPlan = hudLayoutPlan,
+                    ftpWatts = metrics.safeFtp,
+                    weightKg = config.riderWeightKg,
+                    isFreeRide = uiState.isFreeRide,
+                    isCourseMode = false,
+                    altitudeMeters = rideState.altitudeM,
+                    totalAscentMeters = rideState.totalAscentM,
+                    difficultyPercent = uiState.trainerDifficulty,
+                    intensityPercent = uiState.intensityPercent,
+                    modifier = Modifier.widthIn(min = 196.dp, max = hudMaxW),
+                )
+            }
+        } else {
+            DualRingPowerCadenceGauge(
+                ftpWatts = metrics.safeFtp,
+                watts = metrics.liveWatts,
+                targetWatts = null,
+                cadenceRpm = metrics.liveCadence,
+                cadenceTargetRange = null,
+                hrBpm = metrics.liveHr,
+                speedKmh = metrics.liveSpeedKmh,
+                gradePct = metrics.displayedGradePct,
+                altitudeM = rideState.altitudeM,
+                trainerDifficultyPct = uiState.trainerDifficulty,
+                isSimMode = true,
+                isFreeRide = uiState.isFreeRide,
+                isRamp = false,
+                activeZoneLabel = metrics.gaugeActiveZone.code,
+                activeZoneColor = metrics.gaugeActiveZone.color,
+                compact = metrics.screenHeightDp < 680,
+                desktopHudStyle = true,
+                modifier = Modifier.width(metrics.gaugeSizeDp)
+            )
+        }
         if (!uiState.settingsOpen && (squadView.isInRoom || effectiveAllRiders.any { it.isLocalPacer })) {
             Box(
                 modifier = Modifier
@@ -1599,14 +1825,26 @@ private fun BoxScope.Cockpit3dSegmentHud(
                 callbacks = callbacks
             )
         }
-        SegmentElevationDockCanvas(
-            route = config.route,
-            riderMeters = rideState.routeSMeters,
-            currentGradePct = metrics.displayedGradePct,
-            totalAscentM = rideState.totalAscentM,
-            peerMarkers = effectivePeers3d,
-            compactWidth = metrics.screenWidthDp < 1080
-        )
+        Column(
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (multiCornerFrameAndHistory != null &&
+                compositionMode == cn.cyclestop.cyclekit.hudv2.HudV2CompositionMode.ACTION_WING
+            ) {
+                cn.cyclestop.cyclekit.hudv2.ActionWingVelocityBarCompose(
+                    frame = multiCornerFrameAndHistory.first,
+                )
+            }
+            SegmentElevationDockCanvas(
+                route = config.route,
+                riderMeters = rideState.routeSMeters,
+                currentGradePct = metrics.displayedGradePct,
+                totalAscentM = rideState.totalAscentM,
+                peerMarkers = effectivePeers3d,
+                compactWidth = metrics.screenWidthDp < 1080
+            )
+        }
     }
 }
 
@@ -1623,11 +1861,34 @@ private fun BoxScope.Cockpit3dCourseHud(
     showFpsPill: Boolean,
     graphicsRuntime: GraphicsRuntimeSnapshot,
     effectiveFpsCap: Int,
-    callbacks: CockpitDockCallbacks
+    callbacks: CockpitDockCallbacks,
+    activeHudPack: HudPackEntry? = null,
+    hudLayoutPlan: DeclarativeHudLayoutPlan? = null,
+    hudProgress01: Double? = null,
 ) {
     val rawWorkoutSteps = config.workout?.steps.orEmpty()
+    val compositionMode = activeHudPack?.let { cn.cyclestop.cyclekit.hudv2.HudV2CompositionMode.resolve(it) }
+    val effectiveFreeRide = uiState.isFreeRide || metrics.currentStep?.modePreset.equals("free_ride", ignoreCase = true)
+    val multiCornerFrameAndHistory = if (activeHudPack != null && compositionMode?.isMultiCornerFrameless == true) {
+        cn.cyclestop.cyclekit.ui.components.rememberHudV2FrameAndHistory(activeHudPack, rideState, hudProgress01)
+    } else {
+        null
+    }
+    val multiCornerCtx = multiCornerFrameAndHistory?.let { (_, hrHist) ->
+        cn.cyclestop.cyclekit.hudv2.HudV2RenderContext(
+            ftpW = metrics.safeFtp.toDouble(),
+            weightKg = config.riderWeightKg,
+            targetWatts = metrics.targetWatts?.toDouble(),
+            cadenceTarget = metrics.currentCadenceTarget?.let { it.first.toDouble()..it.second.toDouble() },
+            isFreeRide = effectiveFreeRide,
+            isCourseMode = true,
+            difficultyPercent = uiState.trainerDifficulty,
+            intensityPercent = uiState.intensityPercent,
+            historyByField = if (hrHist.isNotEmpty()) mapOf("heartRateBpm" to hrHist) else emptyMap(),
+        )
+    }
 
-    // TopStart: CourseHeaderCapsule + CollapsibleWorkoutStepRail
+    // TopStart: CourseHeaderCapsule + (optional Action-Wing 0dp-overlap tier) + CollapsibleWorkoutStepRail (+ optional Action-Aero tier)
     Column(
         modifier = Modifier
             .align(Alignment.TopStart)
@@ -1645,6 +1906,15 @@ private fun BoxScope.Cockpit3dCourseHud(
             isFreeRide = uiState.isFreeRide,
             cardWidthDp = metrics.leftRailWidthDp
         )
+        if (multiCornerFrameAndHistory != null && multiCornerCtx != null &&
+            compositionMode == cn.cyclestop.cyclekit.hudv2.HudV2CompositionMode.ACTION_WING
+        ) {
+            cn.cyclestop.cyclekit.hudv2.ActionWingLeftStackCompose(
+                frame = multiCornerFrameAndHistory.first,
+                ctx = multiCornerCtx,
+                widthDp = metrics.leftRailWidthDp,
+            )
+        }
         if (rawWorkoutSteps.isNotEmpty()) {
             CollapsibleWorkoutStepRail(
                 steps = rawWorkoutSteps,
@@ -1656,6 +1926,15 @@ private fun BoxScope.Cockpit3dCourseHud(
                 completedStepMetrics = tracker.completedStepMetrics,
                 initialExpanded = metrics.railDefaultExpanded,
                 cardWidthDp = metrics.leftRailWidthDp
+            )
+        }
+        if (multiCornerFrameAndHistory != null && multiCornerCtx != null &&
+            compositionMode == cn.cyclestop.cyclekit.hudv2.HudV2CompositionMode.ACTION_AERO
+        ) {
+            cn.cyclestop.cyclekit.hudv2.ActionAeroLeftWingCompose(
+                frame = multiCornerFrameAndHistory.first,
+                ctx = multiCornerCtx,
+                widthDp = metrics.leftRailWidthDp,
             )
         }
     }
@@ -1672,13 +1951,37 @@ private fun BoxScope.Cockpit3dCourseHud(
             .padding(top = 10.dp)
     )
 
-    // TopEnd (below toolbar): SquadCard
-    if (!uiState.settingsOpen && (squadView.isInRoom || effectiveAllRiders.any { it.isLocalPacer })) {
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 70.dp, end = 12.dp)
-        ) {
+    // TopEnd (below toolbar): Unified TOP-RIGHT Declarative 6-HUD (Build 904 parity) + optional SquadCard
+    Column(
+        modifier = Modifier
+            .align(Alignment.TopEnd)
+            .padding(top = 70.dp, end = 12.dp),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (activeHudPack != null && hudLayoutPlan != null && !hudLayoutPlan.hiddenByNarrowDrawer) {
+            val hudMaxW = InRideSettingsDrawerLayoutMath.resolveTopRightHudMaxWidthDp(
+                compositionModeName = compositionMode?.name,
+                hasActiveHudPack = true,
+                fallbackGaugeWidthDp = metrics.gaugeSizeDp.value.toDouble(),
+            ).dp
+            DeclarativeHudOverlay(
+                hudPack = activeHudPack,
+                rideState = rideState,
+                progressFraction01 = hudProgress01,
+                layoutPlan = hudLayoutPlan,
+                ftpWatts = metrics.safeFtp,
+                weightKg = config.riderWeightKg,
+                targetWatts = metrics.targetWatts?.toDouble(),
+                cadenceTarget = metrics.currentCadenceTarget?.let { it.first.toDouble()..it.second.toDouble() },
+                isFreeRide = effectiveFreeRide,
+                isCourseMode = true,
+                difficultyPercent = uiState.trainerDifficulty,
+                intensityPercent = uiState.intensityPercent,
+                modifier = Modifier.widthIn(min = 196.dp, max = hudMaxW),
+            )
+        }
+        if (!uiState.settingsOpen && (squadView.isInRoom || effectiveAllRiders.any { it.isLocalPacer })) {
             SquadCard(
                 view = squadView,
                 allRiders = effectiveAllRiders,
@@ -1693,36 +1996,50 @@ private fun BoxScope.Cockpit3dCourseHud(
         }
     }
 
-    // BottomEnd (above full-width timeline): DualRingPowerCadenceGauge
-    val timelineAllowanceDp = if (workoutSteps.isNotEmpty()) 172.dp else 78.dp
-    Box(
-        modifier = Modifier
-            .align(Alignment.BottomEnd)
-            .padding(end = 12.dp, bottom = timelineAllowanceDp)
+    // BottomEnd (above full-width 68dp timeline): Action-Wing velocity bar OR legacy DualRingGauge when no HUD pack is active
+    val timelineAllowanceDp = if (workoutSteps.isNotEmpty()) 176.dp else 78.dp
+    if (activeHudPack == null) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 12.dp, bottom = timelineAllowanceDp)
+        ) {
+            DualRingPowerCadenceGauge(
+                ftpWatts = metrics.safeFtp,
+                watts = metrics.liveWatts,
+                targetWatts = metrics.targetWatts,
+                cadenceRpm = metrics.liveCadence,
+                cadenceTargetRange = metrics.currentCadenceTarget,
+                hrBpm = metrics.liveHr,
+                speedKmh = metrics.liveSpeedKmh,
+                gradePct = null,
+                altitudeM = null,
+                trainerDifficultyPct = uiState.trainerDifficulty,
+                isSimMode = false,
+                isFreeRide = effectiveFreeRide,
+                isRamp = metrics.currentStepIsRamp,
+                activeZoneLabel = metrics.gaugeActiveZone.code,
+                activeZoneColor = metrics.gaugeActiveZone.color,
+                compact = metrics.screenHeightDp < 680,
+                desktopHudStyle = true,
+                modifier = Modifier.width(metrics.gaugeSizeDp)
+            )
+        }
+    } else if (multiCornerFrameAndHistory != null &&
+        compositionMode == cn.cyclestop.cyclekit.hudv2.HudV2CompositionMode.ACTION_WING
     ) {
-        DualRingPowerCadenceGauge(
-            ftpWatts = metrics.safeFtp,
-            watts = metrics.liveWatts,
-            targetWatts = metrics.targetWatts,
-            cadenceRpm = metrics.liveCadence,
-            cadenceTargetRange = metrics.currentCadenceTarget,
-            hrBpm = metrics.liveHr,
-            speedKmh = metrics.liveSpeedKmh,
-            gradePct = null,
-            altitudeM = null,
-            trainerDifficultyPct = uiState.trainerDifficulty,
-            isSimMode = false,
-            isFreeRide = uiState.isFreeRide || metrics.currentStep?.modePreset.equals("free_ride", ignoreCase = true),
-            isRamp = metrics.currentStepIsRamp,
-            activeZoneLabel = metrics.gaugeActiveZone.code,
-            activeZoneColor = metrics.gaugeActiveZone.color,
-            compact = metrics.screenHeightDp < 680,
-            desktopHudStyle = true,
-            modifier = Modifier.width(metrics.gaugeSizeDp)
-        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 12.dp, bottom = timelineAllowanceDp)
+        ) {
+            cn.cyclestop.cyclekit.hudv2.ActionWingVelocityBarCompose(
+                frame = multiCornerFrameAndHistory.first,
+            )
+        }
     }
 
-    // Bottom Full-Width (above ControlDock): FullWorkoutOverviewBar
+    // Bottom Full-Width (above ControlDock): 68dp FullWorkoutOverviewBar
     if (workoutSteps.isNotEmpty()) {
         Box(
             modifier = Modifier
@@ -1737,7 +2054,9 @@ private fun BoxScope.Cockpit3dCourseHud(
                 activeStepIndex = metrics.activeStepIndex,
                 ftpWatts = metrics.safeFtp,
                 intensityPercent = uiState.intensityPercent,
-                barHeightDp = if (metrics.screenHeightDp < 660) 54 else 60
+                // Codex P2-3: Unified mobile course bar compact breakpoint (`>= 700dp` -> `68dp` inner canvas,
+                // `< 700dp` -> `56dp` compact fallback), 1:1 aligned with iPadOS `CockpitWorkoutHudLayout`.
+                barHeightDp = if (metrics.screenHeightDp < 700) 56 else 68
             )
         }
     }
@@ -2127,7 +2446,10 @@ private fun BoxScope.CockpitTopRightToolbarAndNotices(
                 selected = !floatingOverlayActive,
                 enabled = true,
                 onClick = {
+                    // Codex R2 P2: Explicit manual return to 3D clears user minimal-escape flag
+                    // while preserving split-screen forced minimal policy in computeCockpitDerivedMetrics.
                     uiState.downgradedByThermalOrCrash = null
+                    uiState.hudMinimalMode = false
                     uiState.requestedViewport = RideViewportMode.THREE_D
                 }
             )
@@ -3011,6 +3333,14 @@ private fun InRideSettingsDrawer(
     weatherSpec: WorldWeatherSpec? = null,
     selectedWeatherId: String? = null,
     onSelectWeather: ((String) -> Unit)? = null,
+    availableHudPacks: List<cn.cyclestop.cyclekit.packs.LoadedPack<HudPackEntry>> = emptyList(),
+    activeHudPackId: String? = null,
+    onSelectHudPack: ((cn.cyclestop.cyclekit.packs.PackSelectionKey) -> Unit)? = null,
+    squadPeerCount: Int = 0,
+    onReconnectTrainer: (() -> Unit)? = null,
+    onStartHrScan: (() -> Unit)? = null,
+    onStopHrScan: (() -> Unit)? = null,
+    onHotConnectHr: ((String) -> Unit)? = null,
     onSelectPreset: (GraphicsPreset) -> Unit,
     onToggleShowFps: (Boolean) -> Unit,
     onReleaseGraceful: () -> Unit,
@@ -3018,22 +3348,92 @@ private fun InRideSettingsDrawer(
     maxHeightDp: Dp = 440.dp,
     modifier: Modifier = Modifier
 ) {
+    var selectedTab by remember { mutableStateOf(0) } // 0 = 座舱与画面, 1 = 设备与重连
+    var scanningHr by remember { mutableStateOf(false) }
+    var deviceNotice by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(scanningHr) {
+        if (!scanningHr) return@LaunchedEffect
+        delay(12_000L)
+        scanningHr = false
+        onStopHrScan?.invoke()
+    }
+
+    val hrCandidates = remember(rideState.scannedDevices, rideState.hrAddress) {
+        rideState.scannedDevices.filter { dev ->
+            dev.address != rideState.hrAddress &&
+                (dev.serviceUuids.any { it.contains("180d", ignoreCase = true) } ||
+                    dev.name.contains("HR", ignoreCase = true) ||
+                    dev.name.contains("Polar", ignoreCase = true) ||
+                    dev.name.contains("Garmin", ignoreCase = true) ||
+                    dev.name.contains("Wahoo", ignoreCase = true) ||
+                    dev.name.contains("Magene", ignoreCase = true))
+        }
+    }
+
     Surface(
         color = CycleStopCockpitColors.glassStrong,
         shape = RoundedCornerShape(CycleStopRadii.lg),
         border = BorderStroke(1.dp, CycleStopCockpitColors.border),
         modifier = modifier.heightIn(max = maxHeightDp)
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            // Sticky Header (never scrolls out)
-            Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Sticky Header + 2-Tab Bar (座舱与画面 | 设备与重连)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 SettingsDrawerHeader(onClose = onClose)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf("座舱与画面", "设备与重连").forEachIndexed { idx, label ->
+                        val active = selectedTab == idx
+                        val showDot = idx == 1 && (!trainerConnected || !hrConnected)
+                        Surface(
+                            onClick = { selectedTab = idx },
+                            color = if (active) COCKPIT_GOLD_ACTIVE_BG else Color.White.copy(alpha = 0.06f),
+                            shape = RoundedCornerShape(CycleStopRadii.sm),
+                            border = BorderStroke(
+                                1.dp,
+                                if (active) COCKPIT_GOLD_ACTIVE_BORDER else Color.White.copy(alpha = 0.08f)
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 38.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (active) CycleStopCockpitColors.gold else CycleStopCockpitColors.muted,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                                if (showDot) {
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(if (!trainerConnected) Color(0xFFE03A2D) else Color(0xFFF59E0B))
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
             HorizontalDivider(color = CycleStopCockpitColors.border)
 
-            // Scrollable Body
+            // Scrollable Tab Body
             Column(
                 modifier = Modifier
                     .weight(1f, fill = false)
@@ -3042,39 +3442,297 @@ private fun InRideSettingsDrawer(
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                SettingsPresetQuickSelector(
-                    graphics = graphics,
-                    onSelectPreset = onSelectPreset
-                )
-                if (weatherSpec != null && onSelectWeather != null) {
-                    SettingsWeatherQuickSelector(
-                        spec = weatherSpec,
-                        selectedWeatherId = selectedWeatherId,
-                        onSelectWeather = onSelectWeather
+                if (selectedTab == 0) {
+                    if (availableHudPacks.isNotEmpty() && onSelectHudPack != null) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "座舱 HUD（${availableHudPacks.size} 套一键热切）",
+                                color = CycleStopCockpitColors.muted,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            availableHudPacks.chunked(2).forEach { rowPacks ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    rowPacks.forEach { pack ->
+                                        val isSelected = pack.manifest.id == activeHudPackId
+                                        val display = pack.manifest.displayName(preferZh = true)
+                                        val parts = display.split("·").map { it.trim() }
+                                        val title = if (parts.size >= 2) parts[1] else display
+                                        val sub = if (parts.size >= 2) parts[0] else pack.manifest.author.name
+                                        Surface(
+                                            onClick = { onSelectHudPack(pack.selectionKey) },
+                                            color = if (isSelected) COCKPIT_GOLD_ACTIVE_BG else Color.White.copy(alpha = 0.05f),
+                                            shape = RoundedCornerShape(CycleStopRadii.sm),
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (isSelected) COCKPIT_GOLD_ACTIVE_BORDER else Color.White.copy(alpha = 0.08f)
+                                            ),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                                verticalArrangement = Arrangement.Center
+                                            ) {
+                                                Text(
+                                                    text = title,
+                                                    color = if (isSelected) CycleStopCockpitColors.gold else CycleStopCockpitColors.ink,
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = sub,
+                                                    color = CycleStopCockpitColors.muted,
+                                                    fontSize = 10.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (rowPacks.size == 1) Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+
+                    SettingsPresetQuickSelector(
+                        graphics = graphics,
+                        onSelectPreset = onSelectPreset
                     )
+                    if (weatherSpec != null && onSelectWeather != null) {
+                        SettingsWeatherQuickSelector(
+                            spec = weatherSpec,
+                            selectedWeatherId = selectedWeatherId,
+                            onSelectWeather = onSelectWeather
+                        )
+                    }
+                    SettingsFpsToggleRow(
+                        showFps = graphics.showFps,
+                        onToggleShowFps = onToggleShowFps
+                    )
+                    SettingsRuntimeCompactCard(
+                        graphicsRuntime = graphicsRuntime,
+                        viewportStats = viewportStats,
+                        effectiveFpsCap = effectiveFpsCap,
+                        thermalState = thermalState
+                    )
+                    SettingsBaselineCard(ftpWatts = ftpWatts, riderWeightKg = riderWeightKg)
+                    Text(
+                        text = "更多画面与渲染选项请于骑行外在「设置 → 画面与渲染」调整",
+                        color = CycleStopCockpitColors.muted,
+                        fontSize = 10.5.sp,
+                        lineHeight = 14.sp
+                    )
+                } else {
+                    if (squadPeerCount > 0) {
+                        // P2-2: Concise single-line squad room protection banner
+                        Text(
+                            text = "当前处于 $squadPeerCount 席小队房，补连重连传感器不会退房",
+                            color = CycleStopCockpitColors.green,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(CycleStopRadii.sm))
+                                .background(CycleStopCockpitColors.green.copy(alpha = 0.12f))
+                                .border(1.dp, CycleStopCockpitColors.green.copy(alpha = 0.32f), RoundedCornerShape(CycleStopRadii.sm))
+                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                        )
+                    }
+
+                    // Trainer Card with one-tap reconnect (3s soft ramp)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(CycleStopRadii.sm))
+                            .background(Color.White.copy(alpha = 0.05f))
+                            .border(
+                                1.dp,
+                                if (trainerConnected) Color.White.copy(alpha = 0.08f) else Color(0x73E03A2D),
+                                RoundedCornerShape(CycleStopRadii.sm)
+                            )
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = rideState.trainerQuirkLabel?.takeIf { it.isNotBlank() } ?: "智能骑行台",
+                                color = CycleStopCockpitColors.ink,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (trainerConnected) "${rideState.powerW} W · ${rideState.cadenceRpm} rpm" else "已断连",
+                                color = if (trainerConnected) CycleStopCockpitColors.gold else CycleStopCockpitColors.muted,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                style = tabularStyle(TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold))
+                            )
+                        }
+                        Text(
+                            text = if (trainerConnected) "FTMS 控阻在线 · 遥测实时刷新" else "骑行台已断连 · 一键重连后将以 3 秒软爬坡恢复目标阻力",
+                            color = CycleStopCockpitColors.muted,
+                            fontSize = 11.sp
+                        )
+                        if (!trainerConnected && onReconnectTrainer != null) {
+                            Button(
+                                onClick = {
+                                    deviceNotice = "正在重连骑行台（恢复后将 3 秒软爬坡恢复阻力）…"
+                                    onReconnectTrainer()
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = CycleStopCockpitColors.gold,
+                                    contentColor = Color(0xFF0A0E14)
+                                ),
+                                shape = RoundedCornerShape(CycleStopRadii.sm),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            ) {
+                                Text("重新连接骑行台", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+
+                    // HR Strap Card with in-ride 12s inline BLE scan & zero-exit hot-connect
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(CycleStopRadii.sm))
+                            .background(Color.White.copy(alpha = 0.05f))
+                            .border(
+                                1.dp,
+                                if (hrConnected) Color.White.copy(alpha = 0.08f) else Color(0x73F59E0B),
+                                RoundedCornerShape(CycleStopRadii.sm)
+                            )
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (hrConnected) "心率带 · 已连接" else "心率带 · 未连接",
+                                color = CycleStopCockpitColors.ink,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = if (hrConnected && rideState.heartRateBpm > 0) "${rideState.heartRateBpm} bpm" else "— bpm",
+                                color = if (hrConnected) CycleStopCockpitColors.gold else CycleStopCockpitColors.muted,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                        Text(
+                            text = if (hrConnected) {
+                                "只读 BLE 心率信号在线，支持原地扫描更换心率带（不中断控阻与 3D 渲染）"
+                            } else {
+                                "支持骑行中原地扫描热补连，不中断 3D 画面与控阻，不退出房间，连上后 1 秒内恢复显示。"
+                            },
+                            color = CycleStopCockpitColors.muted,
+                            fontSize = 11.sp
+                        )
+                        if (onStartHrScan != null) {
+                            Button(
+                                onClick = {
+                                    scanningHr = true
+                                    deviceNotice = "正在扫描附近 BLE 心率带（12 秒自动停止）…"
+                                    onStartHrScan()
+                                },
+                                enabled = !scanningHr,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = CycleStopCockpitColors.gold,
+                                    contentColor = Color(0xFF0A0E14)
+                                ),
+                                shape = RoundedCornerShape(CycleStopRadii.sm),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            ) {
+                                Text(
+                                    text = if (scanningHr) "扫描中 (12s)…" else if (hrConnected) "扫描更换心率带" else "扫描并补连心率带",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        if (hrCandidates.isNotEmpty() && onHotConnectHr != null) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                hrCandidates.take(4).forEach { dev ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(CycleStopRadii.sm))
+                                            .background(Color.Black.copy(alpha = 0.25f))
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = dev.name.ifBlank { dev.address },
+                                                color = CycleStopCockpitColors.ink,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "BLE HR · ${dev.rssi} dBm",
+                                                color = CycleStopCockpitColors.muted,
+                                                fontSize = 10.sp
+                                            )
+                                        }
+                                        Button(
+                                            onClick = {
+                                                scanningHr = false
+                                                deviceNotice = "正在原地热补连 ${dev.name.ifBlank { dev.address }}…"
+                                                onHotConnectHr(dev.address)
+                                            },
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = CycleStopCockpitColors.gold,
+                                                contentColor = Color(0xFF0A0E14)
+                                            ),
+                                            shape = RoundedCornerShape(CycleStopRadii.sm),
+                                            modifier = Modifier.heightIn(min = 38.dp)
+                                        ) {
+                                            Text("连接", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (!deviceNotice.isNullOrBlank()) {
+                        Text(
+                            text = deviceNotice!!,
+                            color = CycleStopCockpitColors.gold,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
-                SettingsFpsToggleRow(
-                    showFps = graphics.showFps,
-                    onToggleShowFps = onToggleShowFps
-                )
-                SettingsRuntimeCompactCard(
-                    graphicsRuntime = graphicsRuntime,
-                    viewportStats = viewportStats,
-                    effectiveFpsCap = effectiveFpsCap,
-                    thermalState = thermalState
-                )
-                SettingsBaselineCard(ftpWatts = ftpWatts, riderWeightKg = riderWeightKg)
-                SettingsDeviceStatusCard(
-                    trainerConnected = trainerConnected,
-                    trainerQuirkLabel = rideState.trainerQuirkLabel,
-                    hrConnected = hrConnected
-                )
-                Text(
-                    text = "更多画面与渲染选项请于骑行外在「设置 → 画面与渲染」调整",
-                    color = CycleStopCockpitColors.muted,
-                    fontSize = 10.5.sp,
-                    lineHeight = 14.sp
-                )
             }
 
             // Sticky Safety Footer (emergency 3-step release NEVER scrolls out of viewport)

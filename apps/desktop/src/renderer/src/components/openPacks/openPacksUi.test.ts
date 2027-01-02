@@ -65,7 +65,13 @@ async function buildDemoController(frozen = false): Promise<{
     thirdPartyNoticesText: snapshot.thirdPartyNoticesText,
     thirdPartyNoticesSource: snapshot.thirdPartyNoticesSource,
     notice: null,
+    activeSkinHeroUrl: null,
+    activeSkinScrimGradient: null,
+    activeSkinHeroTone: 'light',
+    activeSkinWindowBg: '#F6F5F0',
+    analyticsPayload: { ui_skin_id: 'cn.cyclestop.demo.skin.slate', cockpit_hud_id: 'cn.cyclestop.demo.hud.minimal' },
     selectPack: vi.fn(async () => ({ ok: !frozen })),
+    selectSkinForSlot: vi.fn(async () => ({ ok: !frozen })),
     reloadPacks: vi.fn(async () => undefined)
   }
   return {

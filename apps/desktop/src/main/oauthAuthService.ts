@@ -24,11 +24,15 @@ export const DEFAULT_OAUTH_SCOPES = [
 export const DEFAULT_REFRESH_SKEW_MS = 120_000
 export const DEFAULT_CALLBACK_TIMEOUT_MS = 5 * 60 * 1000
 const DEFAULT_HTTP_TIMEOUT_MS = 15_000
+const DEFAULT_DISCOVERY_TIMEOUT_MS = 8_000
+const DEFAULT_DISCOVERY_RETRY_DELAYS_MS: readonly number[] = [400, 1_200]
 const REVOKE_TIMEOUT_MS = 5_000
 const DEFAULT_ACCESS_TOKEN_TTL_SECONDS = 24 * 60 * 60
 
 export type OAuthErrorCode =
   | 'OAUTH_DCR_FAILED'
+  | 'OAUTH_RATE_LIMITED'
+  | 'OAUTH_INVALID_CLIENT'
   | 'OAUTH_STATE_MISMATCH'
   | 'OAUTH_CALLBACK_ERROR'
   | 'OAUTH_CALLBACK_TIMEOUT'
@@ -43,7 +47,7 @@ export class OAuthError extends Error {
     readonly code: OAuthErrorCode,
     message?: string
   ) {
-    super(message ?? code)
+    super(message ? (message.includes(code) ? message : `${code}: ${message}`) : code)
     this.name = 'OAuthError'
   }
 }
@@ -202,11 +206,13 @@ export type OAuthOpenExternalContext = {
 }
 
 export type OAuthAuthServiceOptions = {
-  tokenStore: Pick<OAuthTokenStore, 'read' | 'write' | 'clear'>
+  tokenStore: Pick<OAuthTokenStore, 'read' | 'write' | 'clear'> &
+    Partial<Pick<OAuthTokenStore, 'readClientId' | 'writeClientId' | 'clearClientId'>>
   community?: boolean
   issuer?: string
   openExternal(url: string, context?: OAuthOpenExternalContext): Promise<void>
   platformOrigin?: string
+  webOrigin?: string
   apiOrigin?: string
   resource?: string
   scopes?: readonly string[]
@@ -218,6 +224,8 @@ export type OAuthAuthServiceOptions = {
   refreshSkewMs?: number
   callbackTimeoutMs?: number
   httpTimeoutMs?: number
+  discoveryTimeoutMs?: number
+  discoveryRetryDelaysMs?: readonly number[]
 }
 
 type ActiveLogin = {
@@ -226,25 +234,55 @@ type ActiveLogin = {
   promise: Promise<OAuthSessionRecord>
 }
 
+function sleepCancellable(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) {
+    return Promise.reject(new OAuthError('OAUTH_CALLBACK_CANCELLED'))
+  }
+  if (ms <= 0) return Promise.resolve()
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(new OAuthError('OAUTH_CALLBACK_CANCELLED'))
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    timer.unref?.()
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
 export class OAuthAuthService {
   readonly platformUrl: URL
+  readonly webUrl: URL
   readonly apiUrl: URL
   readonly resource: string
   readonly scopes: readonly string[]
+  private readonly allowLoopback: boolean
   private readonly fetcher: typeof fetch
   private readonly now: () => number
   private readonly refreshSkewMs: number
   private readonly callbackTimeoutMs: number
   private readonly httpTimeoutMs: number
+  private readonly discoveryTimeoutMs: number
+  private readonly discoveryRetryDelaysMs: readonly number[]
   private refreshInFlight: Promise<string> | null = null
   private generation = 0
   private activeLogin: ActiveLogin | null = null
-  private cachedClientId: string | null = null
-  private cachedClientRedirectUri: string | null = null
+  private activeRegisterController: AbortController | null = null
+  private activeDiscoveryController: AbortController | null = null
+  private cachedDiscoveredAuthorizeEndpoint: string | null = null
+  private readonly cachedClientIds = new Map<string, string>()
 
   constructor(private readonly options: OAuthAuthServiceOptions) {
     const allowLoopback = Boolean(options.allowLoopback)
+    this.allowLoopback = allowLoopback
     this.platformUrl = validatePlatformOrigin(options.platformOrigin ?? DEFAULT_OAUTH_PLATFORM_ORIGIN, allowLoopback)
+    this.webUrl = validatePlatformOrigin(
+      options.webOrigin ?? options.platformOrigin ?? DEFAULT_OAUTH_PLATFORM_ORIGIN,
+      allowLoopback
+    )
     this.apiUrl = validatePlatformOrigin(options.apiOrigin ?? DEFAULT_OAUTH_API_ORIGIN, allowLoopback)
     this.resource = options.resource ?? DEFAULT_OAUTH_RESOURCE
     this.scopes = options.scopes ?? DEFAULT_OAUTH_SCOPES
@@ -253,6 +291,10 @@ export class OAuthAuthService {
     this.refreshSkewMs = options.refreshSkewMs ?? DEFAULT_REFRESH_SKEW_MS
     this.callbackTimeoutMs = options.callbackTimeoutMs ?? DEFAULT_CALLBACK_TIMEOUT_MS
     this.httpTimeoutMs = options.httpTimeoutMs ?? DEFAULT_HTTP_TIMEOUT_MS
+    this.discoveryTimeoutMs = options.discoveryTimeoutMs ?? DEFAULT_DISCOVERY_TIMEOUT_MS
+    this.discoveryRetryDelaysMs =
+      options.discoveryRetryDelaysMs ??
+      (process.env.NODE_ENV === 'test' ? [0, 0] : DEFAULT_DISCOVERY_RETRY_DELAYS_MS)
   }
 
   async hasSession(): Promise<boolean> {
@@ -263,38 +305,203 @@ export class OAuthAuthService {
     return this.options.tokenStore.read()
   }
 
-  private async registerClient(callbackUrl: string): Promise<string> {
+  private callbackPath(): string {
+    return this.options.community ? '/callback' : '/oauth/callback'
+  }
+
+  private dcrCacheKey(callbackPath: string): string {
+    const normalizedScopes = [...new Set(this.scopes)].sort().join(' ')
+    return `${this.apiUrl.origin}|${callbackPath}|${normalizedScopes}`
+  }
+
+  private async readCachedClientId(cacheKey: string): Promise<string | null> {
+    const inMemory = this.cachedClientIds.get(cacheKey)
+    if (inMemory) return inMemory
+    const persisted = await this.options.tokenStore.readClientId?.(cacheKey).catch(() => null)
+    if (persisted && persisted.trim().length > 0) {
+      const normalized = persisted.trim()
+      this.cachedClientIds.set(cacheKey, normalized)
+      return normalized
+    }
+    return null
+  }
+
+  private async writeCachedClientId(cacheKey: string, clientId: string): Promise<void> {
+    this.cachedClientIds.set(cacheKey, clientId)
+    await this.options.tokenStore.writeClientId?.(cacheKey, clientId).catch(() => {})
+  }
+
+  private async clearCachedClientId(cacheKey: string): Promise<void> {
+    this.cachedClientIds.delete(cacheKey)
+    await this.options.tokenStore.clearClientId?.(cacheKey).catch(() => {})
+  }
+
+  /**
+   * Resolves OIDC authorization_endpoint via `GET /oauth/.well-known/openid-configuration`
+   * with cancellable short-backoff retry on transient network errors & 502/503/504 cold starts.
+   * When discovery fails or omits a valid endpoint, strictly falls back to `${webOrigin}/oauth/authorize`
+   * (never `${apiOrigin}/oauth/authorize`).
+   */
+  private async discoverAuthorizationEndpoint(generation: number): Promise<URL> {
+    if (this.cachedDiscoveredAuthorizeEndpoint) {
+      return new URL(this.cachedDiscoveredAuthorizeEndpoint)
+    }
+    const fallbackUrl = new URL('/oauth/authorize', this.webUrl)
+    const discoveryUrl = new URL('/oauth/.well-known/openid-configuration', this.apiUrl).href
+    const totalAttempts = 1 + this.discoveryRetryDelaysMs.length
+
+    for (let attempt = 1; attempt <= totalAttempts; attempt++) {
+      if (generation !== this.generation) {
+        throw new OAuthError('OAUTH_CALLBACK_CANCELLED')
+      }
+      const controller = new AbortController()
+      this.activeDiscoveryController = controller
+      const signal =
+        typeof AbortSignal.any === 'function'
+          ? AbortSignal.any([controller.signal, AbortSignal.timeout(this.discoveryTimeoutMs)])
+          : controller.signal
+      let retryableFailure = false
+      try {
+        const response = await this.fetcher(discoveryUrl, {
+          method: 'GET',
+          headers: { accept: 'application/json' },
+          redirect: 'error',
+          signal
+        })
+        if (response.status === 502 || response.status === 503 || response.status === 504) {
+          retryableFailure = true
+        } else if (response.ok) {
+          const body = object(await response.json().catch(() => null))
+          const candidate = body?.authorization_endpoint
+          if (typeof candidate === 'string' && candidate.trim().length > 0) {
+            try {
+              const parsed = new URL(candidate.trim())
+              validatePlatformOrigin(parsed.origin, this.allowLoopback)
+              if (!parsed.username && !parsed.password) {
+                this.cachedDiscoveredAuthorizeEndpoint = parsed.href
+                return parsed
+              }
+            } catch {
+              // Ignore invalid discovered endpoint and fall back safely to webUrl.
+            }
+          }
+          return fallbackUrl
+        } else {
+          // Non-retryable 4xx / redirect -> fall back cleanly to webOrigin without delaying login.
+          return fallbackUrl
+        }
+      } catch (error) {
+        if (controller.signal.aborted || generation !== this.generation) {
+          throw new OAuthError('OAUTH_CALLBACK_CANCELLED')
+        }
+        if (error instanceof OAuthError && error.code === 'OAUTH_CALLBACK_CANCELLED') {
+          throw error
+        }
+        retryableFailure = true
+      } finally {
+        if (this.activeDiscoveryController === controller) {
+          this.activeDiscoveryController = null
+        }
+      }
+
+      if (retryableFailure && attempt < totalAttempts) {
+        const delayMs = this.discoveryRetryDelaysMs[attempt - 1] ?? 0
+        const waitController = new AbortController()
+        this.activeDiscoveryController = waitController
+        try {
+          await sleepCancellable(delayMs, waitController.signal)
+        } finally {
+          if (this.activeDiscoveryController === waitController) {
+            this.activeDiscoveryController = null
+          }
+        }
+        if (generation !== this.generation) {
+          throw new OAuthError('OAUTH_CALLBACK_CANCELLED')
+        }
+      }
+    }
+
+    return fallbackUrl
+  }
+
+  private async registerClient(callbackUrl: string, cacheKey: string, generation: number): Promise<string> {
     const registerUrl = new URL('/oauth/register', this.apiUrl).href
-    const response = await this.fetcher(registerUrl, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        accept: 'application/json'
-      },
-      body: JSON.stringify({
-        client_name: DEFAULT_OAUTH_CLIENT_NAME,
-        redirect_uris: [callbackUrl],
-        grant_types: ['authorization_code', 'refresh_token'],
-        response_types: ['code'],
-        token_endpoint_auth_method: 'none'
-      }),
-      redirect: 'error',
-      signal: AbortSignal.timeout(this.httpTimeoutMs)
+    const bodyJson = JSON.stringify({
+      client_name: DEFAULT_OAUTH_CLIENT_NAME,
+      redirect_uris: [callbackUrl],
+      grant_types: ['authorization_code', 'refresh_token'],
+      response_types: ['code'],
+      token_endpoint_auth_method: 'none'
     })
-    if (response.redirected || (response.status >= 300 && response.status < 400)) {
-      throw new OAuthError('OAUTH_REDIRECT_REFUSED')
+    const maxAttempts = 2
+    let lastError: OAuthError | null = null
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      if (generation !== this.generation) {
+        throw new OAuthError('OAUTH_CALLBACK_CANCELLED')
+      }
+      const controller = new AbortController()
+      this.activeRegisterController = controller
+      const signal =
+        typeof AbortSignal.any === 'function'
+          ? AbortSignal.any([controller.signal, AbortSignal.timeout(this.httpTimeoutMs)])
+          : controller.signal
+      try {
+        const response = await this.fetcher(registerUrl, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            accept: 'application/json'
+          },
+          body: bodyJson,
+          redirect: 'error',
+          signal
+        })
+        if (response.redirected || (response.status >= 300 && response.status < 400)) {
+          throw new OAuthError('OAUTH_REDIRECT_REFUSED')
+        }
+        if (response.status === 429) {
+          const retryAfter = response.headers.get('retry-after')?.trim()
+          const detail = retryAfter
+            ? `DCR failed with HTTP 429 (Retry-After: ${retryAfter})`
+            : 'DCR failed with HTTP 429'
+          throw new OAuthError('OAUTH_RATE_LIMITED', detail)
+        }
+        if ((response.status === 502 || response.status === 503 || response.status === 504) && attempt < maxAttempts) {
+          lastError = new OAuthError('OAUTH_DCR_FAILED', `DCR failed with HTTP ${response.status}`)
+          continue
+        }
+        if (!response.ok) {
+          throw new OAuthError('OAUTH_DCR_FAILED', `DCR failed with HTTP ${response.status}`)
+        }
+        const body = object(await response.json().catch(() => null))
+        const clientId = body?.client_id
+        if (typeof clientId !== 'string' || clientId.trim().length === 0) {
+          throw new OAuthError('OAUTH_DCR_FAILED', 'Missing client_id in DCR response')
+        }
+        const normalized = clientId.trim()
+        await this.writeCachedClientId(cacheKey, normalized)
+        return normalized
+      } catch (error) {
+        if (controller.signal.aborted || generation !== this.generation) {
+          throw new OAuthError('OAUTH_CALLBACK_CANCELLED')
+        }
+        if (error instanceof OAuthError) {
+          throw error
+        }
+        const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error)
+        lastError = new OAuthError('OAUTH_DCR_FAILED', `DCR request failed (${detail})`)
+        if (attempt < maxAttempts) {
+          continue
+        }
+        throw lastError
+      } finally {
+        if (this.activeRegisterController === controller) {
+          this.activeRegisterController = null
+        }
+      }
     }
-    if (!response.ok) {
-      throw new OAuthError('OAUTH_DCR_FAILED', `DCR failed with HTTP ${response.status}`)
-    }
-    const body = object(await response.json().catch(() => null))
-    const clientId = body?.client_id
-    if (typeof clientId !== 'string' || clientId.trim().length === 0) {
-      throw new OAuthError('OAUTH_DCR_FAILED', 'Missing client_id in DCR response')
-    }
-    this.cachedClientId = clientId.trim()
-    this.cachedClientRedirectUri = callbackUrl
-    return this.cachedClientId
+    throw lastError ?? new OAuthError('OAUTH_DCR_FAILED', 'DCR request failed')
   }
 
   private async exchangeCode(params: {
@@ -313,20 +520,35 @@ export class OAuthAuthService {
       code_verifier: params.codeVerifier,
       resource: this.resource
     })
-    const response = await this.fetcher(tokenUrl, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/x-www-form-urlencoded',
-        accept: 'application/json'
-      },
-      body: form.toString(),
-      redirect: 'error',
-      signal: AbortSignal.timeout(this.httpTimeoutMs)
-    })
+    let response: Response
+    try {
+      response = await this.fetcher(tokenUrl, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          accept: 'application/json'
+        },
+        body: form.toString(),
+        redirect: 'error',
+        signal: AbortSignal.timeout(this.httpTimeoutMs)
+      })
+    } catch (error) {
+      const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error)
+      throw new OAuthError('OAUTH_TOKEN_EXCHANGE_FAILED', `Token exchange request failed (${detail})`)
+    }
     if (response.redirected || (response.status >= 300 && response.status < 400)) {
       throw new OAuthError('OAUTH_REDIRECT_REFUSED')
     }
+    if (response.status === 429) {
+      throw new OAuthError('OAUTH_RATE_LIMITED', 'Token exchange failed with HTTP 429')
+    }
     if (!response.ok) {
+      const errBody = response.status === 400 || response.status === 401
+        ? object(await response.json().catch(() => null))
+        : null
+      if (errBody?.error === 'invalid_client') {
+        throw new OAuthError('OAUTH_INVALID_CLIENT', 'Token exchange rejected client_id (invalid_client)')
+      }
       throw new OAuthError('OAUTH_TOKEN_EXCHANGE_FAILED', `Token exchange failed with HTTP ${response.status}`)
     }
     const parsed = parseTokenResponse(await response.json().catch(() => null))
@@ -350,19 +572,59 @@ export class OAuthAuthService {
 
   /**
    * Starts interactive OAuth 2.1 PKCE login using the system browser + ephemeral 127.0.0.1 loopback callback.
+   * Reuses persisted DCR client_id across dynamic loopback ports (RFC 8252 §7.3) and transparently re-registers
+   * once if the server rejects a cached client_id with invalid_client.
    */
   async login(): Promise<OAuthSessionRecord> {
+    const canUseDcrCache =
+      !this.options.clientId?.trim() &&
+      !this.options.disableDcr &&
+      !this.options.community
+    const cacheKey = this.dcrCacheKey(this.callbackPath())
+    const first = await this.runLoginAttempt(canUseDcrCache, cacheKey)
+    if (first.ok) return first.record
+    if (
+      canUseDcrCache &&
+      first.error instanceof OAuthError &&
+      first.error.code === 'OAUTH_INVALID_CLIENT'
+    ) {
+      await this.clearCachedClientId(cacheKey)
+      if (first.usedCachedClient) {
+        const retry = await this.runLoginAttempt(false, cacheKey)
+        if (retry.ok) return retry.record
+        throw retry.error
+      }
+    }
+    throw first.error
+  }
+
+  private async runLoginAttempt(
+    allowCachedClient: boolean,
+    cacheKey: string
+  ): Promise<
+    | { ok: true; record: OAuthSessionRecord }
+    | { ok: false; error: Error; usedCachedClient: boolean }
+  > {
+    if (this.activeRegisterController) {
+      this.activeRegisterController.abort()
+      this.activeRegisterController = null
+    }
+    if (this.activeDiscoveryController) {
+      this.activeDiscoveryController.abort()
+      this.activeDiscoveryController = null
+    }
     if (this.activeLogin) {
       this.activeLogin.cancel(new OAuthError('OAUTH_CALLBACK_CANCELLED'))
       this.activeLogin = null
     }
 
     const generation = ++this.generation
-    const callbackPath = this.options.community ? '/callback' : '/oauth/callback'
+    const callbackPath = this.callbackPath()
     let consumed = false
     const pkce = generatePkcePair()
     const expectedState = generateOAuthState()
     let settled = false
+    let usedCachedClient = false
     let resolveLogin!: (record: OAuthSessionRecord) => void
     let rejectLogin!: (error: Error) => void
 
@@ -442,6 +704,10 @@ export class OAuthAuthService {
       if (errorParam) {
         const description = reqUrl.searchParams.get('error_description') ?? errorParam
         sendHtml(res, 400, false, description)
+        if (errorParam === 'invalid_client') {
+          finishError(server, new OAuthError('OAUTH_INVALID_CLIENT', description))
+          return
+        }
         finishError(server, new OAuthError('OAUTH_CALLBACK_ERROR', description))
         return
       }
@@ -490,13 +756,19 @@ export class OAuthAuthService {
         clientId = this.options.clientId.trim()
       } else if (this.options.disableDcr || this.options.community) {
         throw new OAuthError('OAUTH_DCR_FAILED', 'Static client_id is required when DCR is disabled')
-      } else if (this.cachedClientId && this.cachedClientRedirectUri === callbackUrl) {
-        clientId = this.cachedClientId
       } else {
-        clientId = await this.registerClient(callbackUrl)
+        const cached = allowCachedClient ? await this.readCachedClientId(cacheKey) : null
+        if (generation !== this.generation) throw new OAuthError('OAUTH_CALLBACK_CANCELLED')
+        if (cached) {
+          clientId = cached
+          usedCachedClient = true
+        } else {
+          clientId = await this.registerClient(callbackUrl, cacheKey, generation)
+        }
       }
 
-      const authUrl = new URL('/oauth/authorize', this.platformUrl)
+      const authUrl = await this.discoverAuthorizationEndpoint(generation)
+      if (generation !== this.generation) throw new OAuthError('OAUTH_CALLBACK_CANCELLED')
       authUrl.searchParams.set('response_type', 'code')
       authUrl.searchParams.set('client_id', clientId)
       authUrl.searchParams.set('redirect_uri', callbackUrl)
@@ -521,10 +793,11 @@ export class OAuthAuthService {
         callbackUrl,
         cancel: () => this.cancelActiveLogin()
       })
-      return await promise
+      return { ok: true, record: await promise }
     } catch (error) {
-      finishError(server, error instanceof Error ? error : new Error(String(error)))
-      throw error
+      const normalized = error instanceof Error ? error : new Error(String(error))
+      finishError(server, normalized)
+      return { ok: false, error: normalized, usedCachedClient }
     }
   }
 
@@ -593,6 +866,10 @@ export class OAuthAuthService {
 
     if (generation !== this.generation) throw new OAuthError('OAUTH_SESSION_REVOKED')
     if (response.status === 400 || response.status === 401) {
+      const errBody = object(await response.json().catch(() => null))
+      if (errBody?.error === 'invalid_client') {
+        await this.clearCachedClientId(this.dcrCacheKey(this.callbackPath()))
+      }
       await this.options.tokenStore.clear().catch(() => {})
       throw new OAuthError('OAUTH_SESSION_REVOKED')
     }
@@ -659,11 +936,24 @@ export class OAuthAuthService {
   }
 
   cancelActiveLogin(): boolean {
-    if (!this.activeLogin) return false
-    const active = this.activeLogin
-    this.activeLogin = null
-    active.cancel(new OAuthError('OAUTH_CALLBACK_CANCELLED'))
-    return true
+    let cancelled = false
+    if (this.activeRegisterController) {
+      this.activeRegisterController.abort()
+      this.activeRegisterController = null
+      cancelled = true
+    }
+    if (this.activeDiscoveryController) {
+      this.activeDiscoveryController.abort()
+      this.activeDiscoveryController = null
+      cancelled = true
+    }
+    if (this.activeLogin) {
+      const active = this.activeLogin
+      this.activeLogin = null
+      active.cancel(new OAuthError('OAUTH_CALLBACK_CANCELLED'))
+      cancelled = true
+    }
+    return cancelled
   }
 
   dispose(): void {

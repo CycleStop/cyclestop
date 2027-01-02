@@ -1,0 +1,43 @@
+{
+  "schemaVersion": "0.2.0",
+  "type": "hud",
+  "id": "cn.cyclestop.vector.hud-v2-all",
+  "version": "0.2.0",
+  "engineApi": ">=1.0.0 <2.0.0",
+  "name": {
+    "zh-CN": "v0.2 全五类图元座舱仪表向量",
+    "en": "v0.2 All Five Primitives HUD Vector"
+  },
+  "entry": "hud.json",
+  "targetZone": "community",
+  "capabilities": [
+    "hud.read.v1",
+    "hud.primitives.v2"
+  ],
+  "license": "Apache-2.0",
+  "author": {
+    "name": "CycleStop Contributors",
+    "id": "cyclestop-contributors",
+    "role": "maintainer"
+  },
+  "contributors": [],
+  "contributionNote": "CycleStop Open Asset Pack Spec v0.2 conformance test vector.",
+  "files": [
+    {
+      "path": "hud.json",
+      "mediaType": "application/json",
+      "bytes": 3640,
+      "sha256": "ebdff5f885934f7bf6c3a8ece4fe070a92fb40e3e3400ae5006e23faa1cd798d",
+      "rights": "r-main"
+    }
+  ],
+  "rights": [
+    {
+      "id": "r-main",
+      "source": "original",
+      "holder": "CycleStop Contributors",
+      "license": "Apache-2.0",
+      "redistributionScope": "open-source-tree"
+    }
+  ]
+}

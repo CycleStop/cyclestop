@@ -190,7 +190,7 @@ export type RuntimeStatus = {
   apiSchemaVersion?: number
   runtimeGenerationId?: string
 }
-export type RuntimeDevice = { id: string; kind: string; label: string }
+export type RuntimeDevice = { id: string; kind: string; label: string; rssi?: number | null }
 export const DEVICE_SCAN_TIMEOUT_SECONDS = 15
 
 export type DeviceKind = 'trainer' | 'heart_rate'

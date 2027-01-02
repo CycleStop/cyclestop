@@ -10,9 +10,20 @@
   height: 100dvh;
   max-width: none;
   max-height: none;
+  color-scheme: dark;
   color: #f4f6f9;
   background: #0d121a;
   overflow: hidden;
+}
+
+.scene-debug select {
+  color-scheme: dark;
+}
+
+.scene-debug select option,
+.scene-debug select optgroup {
+  background-color: #141923;
+  color: #f4f6f9;
 }
 
 .scene-debug__stage {

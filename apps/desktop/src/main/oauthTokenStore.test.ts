@@ -2,7 +2,13 @@ import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { OAUTH_SESSION_FILENAME, OAuthTokenStore, type OAuthSessionRecord, type SecretStorage } from './oauthTokenStore'
+import {
+  OAUTH_DCR_CLIENTS_FILENAME,
+  OAUTH_SESSION_FILENAME,
+  OAuthTokenStore,
+  type OAuthSessionRecord,
+  type SecretStorage
+} from './oauthTokenStore'
 
 function createMockSecretStorage(available = true): SecretStorage {
   return {
@@ -95,5 +101,40 @@ describe('OAuthTokenStore', () => {
     const storage = createMockSecretStorage(true)
     const store = new OAuthTokenStore(root, storage)
     await expect(store.write({ ...sampleRecord, accessToken: 'bad\r\ntoken' })).rejects.toThrow('INVALID_OAUTH_SESSION_RECORD')
+  })
+
+  it('persists DCR client_id cache across reloads, survives session clear, and supports targeted eviction', async () => {
+    const storage = createMockSecretStorage(true)
+    const store = new OAuthTokenStore(root, storage)
+    const keyDev = 'https://api-staging.example.invalid|/oauth/callback|desktop:embed read:profile'
+    const keyProd = 'https://api-prod.example.invalid|/oauth/callback|desktop:embed read:profile'
+
+    await store.write(sampleRecord)
+    await store.writeClientId(keyDev, 'cs_oc_dev_123')
+    await store.writeClientId(keyProd, 'cs_oc_prod_456')
+
+    const dcrPath = join(root, OAUTH_DCR_CLIENTS_FILENAME)
+    if (process.platform !== 'win32') {
+      const info = await stat(dcrPath)
+      expect(info.mode & 0o777).toBe(0o600)
+    }
+
+    // Logging out clears encrypted tokens but preserves cached DCR client_ids
+    await store.clear()
+    expect(await store.read()).toBeNull()
+
+    const reloaded = new OAuthTokenStore(root, storage)
+    expect(await reloaded.readClientId(keyDev)).toBe('cs_oc_dev_123')
+    expect(await reloaded.readClientId(keyProd)).toBe('cs_oc_prod_456')
+
+    // Clearing one key leaves others intact
+    await reloaded.clearClientId(keyDev)
+    const reloaded2 = new OAuthTokenStore(root, storage)
+    expect(await reloaded2.readClientId(keyDev)).toBeNull()
+    expect(await reloaded2.readClientId(keyProd)).toBe('cs_oc_prod_456')
+
+    // Clearing the final key cleans up the cache file
+    await reloaded2.clearClientId(keyProd)
+    await expect(readFile(dcrPath, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
   })
 })

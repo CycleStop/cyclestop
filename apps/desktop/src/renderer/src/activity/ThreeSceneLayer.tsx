@@ -18,6 +18,12 @@ import {
   type RestrictionReason
 } from '../../../shared/graphicsPreferences'
 import { resolveRiderAppearancePreference } from '../../../shared/riderAppearance'
+import {
+  createLoadingProgressTracker,
+  type LoadingStageId,
+  type LoadingStatusMessage,
+  type StageTimingMap
+} from '../../../shared/loadingProtocol'
 import { riderPackSelectionKey, type RiderPackSelection } from './cyclist/proceduralRiderAssembler'
 import type { CanonicalSegmentDefinition } from '../../../shared/segmentContracts'
 import type { SayramSeason } from '../../../shared/sceneWeather'
@@ -103,6 +109,8 @@ export type ThreeSceneLayerProps = {
   onStats?(stats: SceneStats): void
   onRuntimeGraphicsUpdate?(patch: Partial<GraphicsRuntimeSnapshot>): void
   onRideRenderSummary?(summary: RideRenderSummary): void
+  onLoadingStatus?(status: LoadingStatusMessage): void
+  onStageTimings?(timings: StageTimingMap, totalMs: number): void
   onReady?(): void
 }
 
@@ -142,6 +150,7 @@ export const ThreeSceneLayer = memo(function ThreeSceneLayer(props: ThreeSceneLa
 
   const [loading, setLoading] = useState('')
   const [recovery, setRecovery] = useState<{ key: string; mode: RideRecovery; reason?: RestrictionReason } | null>(null)
+  const loadGenRef = useRef(0)
   const mode = recovery?.key === sceneKey ? recovery.mode : undefined
   const fallbackRestriction = recovery?.key === sceneKey ? recovery.reason : undefined
 
@@ -330,7 +339,22 @@ export const ThreeSceneLayer = memo(function ThreeSceneLayer(props: ThreeSceneLa
     }
 
     // 开场动画可能先结束。场景仍在准备时保留骑行 HUD 和操作区。
-    setLoading(mode ? '正在恢复 3D 画面…' : useGpu ? '正在准备 WebGPU 场景…' : '')
+    const generation = ++loadGenRef.current
+    const progressTracker = createLoadingProgressTracker(generation, performance.now())
+    let reportedStageTimings = false
+    const reportLoadingStage = (stage: LoadingStageId, stageProgress: number, labelZh?: string) => {
+      if (signal.aborted) return
+      const msg = progressTracker.report(stage, stageProgress, labelZh)
+      setLoading(msg.labelZh)
+      latest.current.onLoadingStatus?.(msg)
+    }
+    const reportLegacyLoading = (message: string) => {
+      if (signal.aborted) return
+      const msg = progressTracker.reportLegacy(message)
+      setLoading(msg.labelZh)
+      latest.current.onLoadingStatus?.(msg)
+    }
+    reportLoadingStage('boot', 0.35, mode ? '正在恢复 3D 画面…' : useGpu ? '正在准备 WebGPU 场景…' : '正在准备 3D 场景…')
     const saved = motion.current?.routeKey === sceneKey ? motion.current.current : null
     const state = { current: saved ?? (workout && segment && supportsGpuRide(activeRoute)
       ? resumeWorkoutScenery(segment, pairedSegment, latest.current.store.readLatest())
@@ -357,6 +381,13 @@ export const ThreeSceneLayer = memo(function ThreeSceneLayer(props: ThreeSceneLa
       if (signal.aborted || announced) return
       announced = true
       startup.stop()
+      const finalMsg = progressTracker.report('first_frame', 1, '首帧画面已就绪')
+      latest.current.onLoadingStatus?.(finalMsg)
+      if (!reportedStageTimings) {
+        reportedStageTimings = true
+        const { stageTimingsMs, totalMs } = progressTracker.finalizeTimings()
+        latest.current.onStageTimings?.(stageTimingsMs, totalMs)
+      }
       surface.dataset.ready = 'true'
       setLoading('')
       reportRuntime()
@@ -438,9 +469,18 @@ export const ThreeSceneLayer = memo(function ThreeSceneLayer(props: ThreeSceneLa
             reportRuntime(stats)
             latest.current.onStats?.(stats)
           },
+          onLoadingStage: (stage, stageProgress, labelZh) => {
+            if (signal.aborted) return
+            reportLoadingStage(stage, stageProgress, labelZh)
+          },
+          onStageTimings: (timings, totalMs) => {
+            if (signal.aborted || reportedStageTimings) return
+            reportedStageTimings = true
+            latest.current.onStageTimings?.(timings, totalMs)
+          },
           status: message => {
             if (signal.aborted) return
-            if (message) setLoading(message)
+            if (message) reportLegacyLoading(message)
             else ready()
           },
           fail
@@ -449,6 +489,7 @@ export const ThreeSceneLayer = memo(function ThreeSceneLayer(props: ThreeSceneLa
       const [{ startThreeScene }, { defaultBikeAsset, defaultBikeFit }] =
         await Promise.all([import('./threeSceneEngine'), import('./cyclistRig')])
       if (signal.aborted) return
+      reportLoadingStage('world_and_rider', 0.35, '正在构建 WebGL2 骑行场景…')
       if (!initialRoute.closedLoop && initialRoute.world?.route.routeId) {
         await prepareWorldOptionalAssets(initialRoute.world.route.routeId)
         if (signal.aborted) return

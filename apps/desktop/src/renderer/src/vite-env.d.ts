@@ -57,7 +57,7 @@ interface Window {
     activityWorkout(id: string): Promise<import('../../shared/contracts').CatalogWorkout | null>
     deviceBindings(): Promise<import('./api').DeviceBindings>
     deviceManagementState(): Promise<import('./api').DeviceManagementState>
-    scanDevices(): Promise<import('./api').Snapshot>
+    scanDevices(options?: { kind?: 'trainer' | 'heart_rate'; timeoutSeconds?: number }): Promise<import('./api').Snapshot>
     connectDevice(request: { kind: import('./api').DeviceKind; deviceId: string; generation: number }): Promise<import('./api').ConnectDeviceResult>
     reconnectDevice?(request: { kind: import('./api').DeviceKind; deviceId?: string }): Promise<import('./api').ReconnectDeviceResult>
     disconnectDevice(request: { kind: import('./api').DeviceKind }): Promise<import('./api').DisconnectDeviceResult>

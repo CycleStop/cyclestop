@@ -104,6 +104,7 @@ data class RideUiSnapshot(
     val activeSectorVam: Double = 0.0,
     val activeSectorAvgPowerW: Double? = null,
     val activeSectorAvgHrBpm: Double? = null,
+    val activeSectorAvgCadenceRpm: Double? = null,
     val stepElapsedS: Double? = null,
     val stepRemainingS: Double? = null,
     val timelineS: Double = 0.0,
@@ -123,6 +124,7 @@ data class RideUiSnapshot(
     val lastFinishTimerS: Double? = null,
     val lastFinishAvgPowerW: Double? = null,
     val lastFinishAvgHrBpm: Double? = null,
+    val lastFinishAvgCadenceRpm: Double? = null,
     val lastFinishVamMPerH: Double? = null,
     val lastFinishCleanEffort: Boolean? = null,
     val lastFinishEffortIndex: Int? = null
@@ -194,6 +196,7 @@ class RideServiceConnection(private val context: Context) {
                         activeSectorVam = prev.activeSectorVam,
                         activeSectorAvgPowerW = prev.activeSectorAvgPowerW,
                         activeSectorAvgHrBpm = prev.activeSectorAvgHrBpm,
+                        activeSectorAvgCadenceRpm = prev.activeSectorAvgCadenceRpm,
                         stepElapsedS = prev.stepElapsedS,
                         stepRemainingS = prev.stepRemainingS,
                         timelineS = prev.timelineS,
@@ -213,6 +216,7 @@ class RideServiceConnection(private val context: Context) {
                         lastFinishTimerS = prev.lastFinishTimerS,
                         lastFinishAvgPowerW = prev.lastFinishAvgPowerW,
                         lastFinishAvgHrBpm = prev.lastFinishAvgHrBpm,
+                        lastFinishAvgCadenceRpm = prev.lastFinishAvgCadenceRpm,
                         lastFinishVamMPerH = prev.lastFinishVamMPerH,
                         lastFinishCleanEffort = prev.lastFinishCleanEffort,
                         lastFinishEffortIndex = prev.lastFinishEffortIndex
@@ -259,6 +263,7 @@ class RideServiceConnection(private val context: Context) {
                     activeSectorVam = parsed.activeSectorVam,
                     activeSectorAvgPowerW = parsed.activeSectorAvgPowerW,
                     activeSectorAvgHrBpm = parsed.activeSectorAvgHrBpm,
+                    activeSectorAvgCadenceRpm = parsed.activeSectorAvgCadenceRpm,
                     stepElapsedS = parsed.stepElapsedS,
                     stepRemainingS = parsed.stepRemainingS,
                     timelineS = parsed.timelineS,
@@ -278,6 +283,7 @@ class RideServiceConnection(private val context: Context) {
                     lastFinishTimerS = parsed.lastFinishTimerS,
                     lastFinishAvgPowerW = parsed.lastFinishAvgPowerW,
                     lastFinishAvgHrBpm = parsed.lastFinishAvgHrBpm,
+                    lastFinishAvgCadenceRpm = parsed.lastFinishAvgCadenceRpm,
                     lastFinishVamMPerH = parsed.lastFinishVamMPerH,
                     lastFinishCleanEffort = parsed.lastFinishCleanEffort,
                     lastFinishEffortIndex = parsed.lastFinishEffortIndex

@@ -1,0 +1,144 @@
+/* CycleStop Open Asset Pack HUD v0.2 Primitives — Strict Zero-Blur & Tabular-Nums */
+
+.cs-hudv2-widget {
+  pointer-events: none;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  filter: none;
+  box-shadow: none;
+  border-radius: 8px;
+  padding: 5px 8px;
+  color: #f8fafc;
+  box-sizing: border-box;
+  min-width: 0;
+  overflow: hidden;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.cs-hudv2-display-head,
+.cs-hudv2-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cs-hudv2-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: #cbd5e1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.cs-hudv2-status {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 700;
+  color: #f87171;
+  flex-shrink: 0;
+}
+
+.cs-hudv2-zone-pill {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.cs-hudv2-display-reading {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  margin-top: 2px;
+  min-width: 0;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+.cs-hudv2-value {
+  font-weight: 700;
+  line-height: 1.04;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cs-hudv2-reading-inline {
+  font-size: clamp(12px, 12cqi, 16px);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.cs-hudv2-unit {
+  font-size: clamp(9px, 9cqi, 11px);
+  font-weight: 600;
+  color: #94a3b8;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.cs-hudv2-arc-svg {
+  display: block;
+  width: 100%;
+  max-height: 104px;
+  height: auto;
+  margin: 0 auto;
+  overflow: visible;
+  filter: none;
+}
+
+.cs-hudv2-diag-svg {
+  display: block;
+  width: 100%;
+  max-height: 24px;
+  height: auto;
+  overflow: visible;
+  filter: none;
+}
+
+.cs-hudv2-inclinometer-svg {
+  display: block;
+  width: 100%;
+  max-height: 76px;
+  height: auto;
+  overflow: visible;
+  filter: none;
+}
+
+.cs-hudv2-sparkline-svg {
+  display: block;
+  width: 100%;
+  max-height: 46px;
+  height: auto;
+  overflow: visible;
+  filter: none;
+}
+
+.cs-hudv2-label-only {
+  justify-content: center;
+  background: rgba(13, 18, 26, 0.56);
+}
+
+.cs-hudv2-label-text {
+  display: block;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  font-weight: 600;
+}

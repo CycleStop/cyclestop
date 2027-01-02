@@ -1,0 +1,43 @@
+{
+  "schemaVersion": "0.2.0",
+  "type": "hud",
+  "id": "cn.cyclestop.vector.hud-v2-bad-bind",
+  "version": "0.2.0",
+  "engineApi": ">=1.0.0 <2.0.0",
+  "name": {
+    "zh-CN": "越权绑定 v0.2 仪表",
+    "en": "Forbidden Bind HUD v0.2"
+  },
+  "entry": "hud.json",
+  "targetZone": "community",
+  "capabilities": [
+    "hud.read.v1",
+    "hud.primitives.v2"
+  ],
+  "license": "Apache-2.0",
+  "author": {
+    "name": "CycleStop Contributors",
+    "id": "cyclestop-contributors",
+    "role": "maintainer"
+  },
+  "contributors": [],
+  "contributionNote": "CycleStop Open Asset Pack Spec v0.2 conformance test vector.",
+  "files": [
+    {
+      "path": "hud.json",
+      "mediaType": "application/json",
+      "bytes": 3638,
+      "sha256": "fc2e69310667df76df8b5739c75feca9bed5ca52cf1d853b7de106cb278811e2",
+      "rights": "r-main"
+    }
+  ],
+  "rights": [
+    {
+      "id": "r-main",
+      "source": "original",
+      "holder": "CycleStop Contributors",
+      "license": "Apache-2.0",
+      "redistributionScope": "open-source-tree"
+    }
+  ]
+}

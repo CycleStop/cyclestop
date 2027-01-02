@@ -409,3 +409,54 @@
   padding-bottom: 12px;
   border-bottom: 1px solid var(--cs-divider, #E2E8F0);
 }
+
+/* Dual-slot (light / dark) skin binding sections */
+.cs-skin-slot-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cs-skin-slot-section + .cs-skin-slot-section {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--cs-divider, #ECE9E0);
+}
+
+.cs-skin-slot-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cs-skin-slot-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 8px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--cs-subtle, #EFECE4);
+  color: var(--cs-ink-2, #5A6270);
+  border: 1px solid var(--cs-border, #E5E2D9);
+}
+
+.cs-skin-slot-badge.is-active {
+  background: var(--cs-ok-soft, rgba(22, 163, 74, 0.14));
+  color: var(--cs-ok, #15803D);
+  border-color: var(--cs-ok-dot, #16A34A);
+}
+
+/* Keep native select/option controls aligned with active skin palette */
+.wb-shell select,
+.wb-settings-modal select,
+.wb-modal-sheet select,
+.wb-shell select option,
+.wb-settings-modal select option,
+.wb-modal-sheet select option {
+  background-color: var(--cs-input-bg, var(--cs-card));
+  color: var(--cs-ink);
+}

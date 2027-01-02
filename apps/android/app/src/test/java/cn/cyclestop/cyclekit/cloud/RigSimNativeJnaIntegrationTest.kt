@@ -47,10 +47,20 @@ class RigSimNativeJnaIntegrationTest {
     private fun resolveRepoRoot(): File = resolveAppDir().resolve("../../..").canonicalFile
 
     private fun locateStagedOpenPacksDir(): File {
+        val explicitProp = System.getProperty("cyclestop.openPacks.stagedDir")?.trim().orEmpty()
+        if (explicitProp.isNotEmpty()) {
+            val fromProp = File(explicitProp)
+            check(File(fromProp, "index.json").isFile) {
+                "Missing staged open-packs index.json at cyclestop.openPacks.stagedDir=${fromProp.absolutePath}"
+            }
+            return fromProp
+        }
         val appDir = resolveAppDir()
-        val stagedDir = File(appDir, "build/generated/openPacks/${BuildConfig.PACK_MODE}/staged")
+        val mode = BuildConfig.PACK_MODE
+        val relBase = if (mode == "official") "build/official/generated/openPacks/$mode/staged" else "build/generated/openPacks/$mode/staged"
+        val stagedDir = File(appDir, relBase)
         check(File(stagedDir, "index.json").isFile) {
-            "Missing staged open-packs dir for mode=${BuildConfig.PACK_MODE} at ${stagedDir.absolutePath}"
+            "Missing staged open-packs dir for mode=$mode at ${stagedDir.absolutePath}"
         }
         return stagedDir
     }
@@ -186,23 +196,36 @@ class RigSimNativeJnaIntegrationTest {
                 val simResp = JSONObject(session.setSimGradePercentGuarded(5.8, epoch))
                 assertEquals("confirmed", simResp.optString("outcome"))
 
-                // 3c. Assemble and start REAL staged csp-synth-short-climb via RideSessionCommandAssembler
-                val stagedDir = locateStagedOpenPacksDir()
-                val packSnap = PackLoader(DirectoryPackBinaryAssetSource(stagedDir), demoMode = true).loadAll()
-                val registry = SceneRegistry(packSnap.scenes, packSnap.quarantinedSegmentIds)
-                val assembler = RideSessionCommandAssembler(
-                    assetReader = RideCatalogAssetReader { null },
-                    openPackSceneRegistry = registry,
-                )
-                val launchJson = JSONObject().apply {
-                    put("launchKind", "ROUTE_SIM")
-                    put("title", "Synthetic Short Climb")
-                    put("worldId", "synthetic-short-climb")
-                    put("segmentId", "csp-synth-short-climb")
-                    put("segmentSource", "open-pack")
-                    put("ownerScope", "guest")
-                }.toString()
-                val assembled = assembler.assembleStartCommands(launchJson) as RideStartAssemblyResult.Success
+                // 3c. Assemble and start ride via RideSessionCommandAssembler:
+                // Demo mode exercises staged open-pack ROUTE_SIM (csp-synth-short-climb);
+                // Official mode exercises FREE_RIDE cleanly without assuming demo synthetic scene packs.
+                val assembled = if (BuildConfig.IS_DEMO_PACK_MODE) {
+                    val stagedDir = locateStagedOpenPacksDir()
+                    val packSnap = PackLoader(DirectoryPackBinaryAssetSource(stagedDir), demoMode = true).loadAll()
+                    val registry = SceneRegistry(packSnap.scenes, packSnap.quarantinedSegmentIds)
+                    val assembler = RideSessionCommandAssembler(
+                        assetReader = RideCatalogAssetReader { null },
+                        openPackSceneRegistry = registry,
+                    )
+                    val launchJson = JSONObject().apply {
+                        put("launchKind", "ROUTE_SIM")
+                        put("title", "Synthetic Short Climb")
+                        put("worldId", "synthetic-short-climb")
+                        put("segmentId", "csp-synth-short-climb")
+                        put("segmentSource", "open-pack")
+                        put("ownerScope", "guest")
+                    }.toString()
+                    assembler.assembleStartCommands(launchJson) as RideStartAssemblyResult.Success
+                } else {
+                    val assembler = RideSessionCommandAssembler(assetReader = RideCatalogAssetReader { null })
+                    val launchJson = JSONObject().apply {
+                        put("launchKind", "FREE_RIDE")
+                        put("title", "Official JNA Engine Verification")
+                        put("worldId", "free-ride")
+                        put("ownerScope", "guest")
+                    }.toString()
+                    assembler.assembleStartCommands(launchJson) as RideStartAssemblyResult.Success
+                }
                 val createObj = JSONObject(assembled.createCommandJson)
                 session.dispatchCommandJson(
                     createObj.getString("method"),

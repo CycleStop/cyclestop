@@ -1,0 +1,43 @@
+{
+  "schemaVersion": "0.2.0",
+  "type": "skin",
+  "id": "cn.cyclestop.vector.skin-v2-bad-url",
+  "version": "0.2.0",
+  "engineApi": ">=1.0.0 <2.0.0",
+  "name": {
+    "zh-CN": "非法外链主视觉皮肤",
+    "en": "Invalid External URL Skin"
+  },
+  "entry": "skin.json",
+  "targetZone": "community",
+  "capabilities": [
+    "skin.tokens.v1",
+    "skin.artwork.v2"
+  ],
+  "license": "Apache-2.0",
+  "author": {
+    "name": "CycleStop Contributors",
+    "id": "cyclestop-contributors",
+    "role": "maintainer"
+  },
+  "contributors": [],
+  "contributionNote": "CycleStop Open Asset Pack Spec v0.2 conformance test vector.",
+  "files": [
+    {
+      "path": "skin.json",
+      "mediaType": "application/json",
+      "bytes": 1324,
+      "sha256": "a1fc351cca5fef1cfba45452ad7ba9e8ee8c7316d1fd26bf262997c9e85a7707",
+      "rights": "r-main"
+    }
+  ],
+  "rights": [
+    {
+      "id": "r-main",
+      "source": "original",
+      "holder": "CycleStop Contributors",
+      "license": "Apache-2.0",
+      "redistributionScope": "open-source-tree"
+    }
+  ]
+}

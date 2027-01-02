@@ -71,6 +71,7 @@ const localApi: DesktopLocalApi = {
   openPacksState: () => invoke('openPacks:state'),
   openPacksReload: () => invoke('openPacks:reload'),
   openPacksGetNotices: () => invoke('openPacks:notices'),
+  openPacksReadSkinHeroAsset: key => invoke('openPacks:skin-hero-asset', key),
   openPackExternalUrl: url => invoke('openPacks:open-external-url', url),
   historyList: cursor => invoke('history:list', cursor),
   historyGet: activityId => invoke('history:get', activityId),
@@ -78,7 +79,8 @@ const localApi: DesktopLocalApi = {
   historyFitStatus: activityId => invoke('history:fit-status', activityId),
   historyExportFit: (activityId, suggestedName) => ipcRenderer.invoke('history:export-fit', activityId, suggestedName),
   historyUploadStatus: activityId => invoke('history:upload-status', activityId),
-  historyUploadFit: (activityId, title, plannedWorkoutId) => ipcRenderer.invoke('history:upload-fit', activityId, title, plannedWorkoutId),
+  historyUploadFit: (activityId, title, plannedWorkoutId, packSelection) =>
+    ipcRenderer.invoke('history:upload-fit', activityId, title, plannedWorkoutId, packSelection),
   historyOpenCloudActivity: activityId => invoke('history:open-cloud-activity', activityId),
   intervalsPushStatus: cloudActivityId => invoke('intervals:push-status', cloudActivityId),
   intervalsPushActivity: cloudActivityId => invoke('intervals:push-activity', cloudActivityId),
@@ -195,7 +197,8 @@ contextBridge.exposeInMainWorld('cycleStopDesktop', {
   activityWorkout: (id: string) => invoke('activity:workout', id),
   deviceBindings: () => invoke('devices:get-bindings'),
   deviceManagementState: () => invoke('devices:get-management-state'),
-  scanDevices: () => invoke('devices:scan'),
+  scanDevices: (options?: { kind?: 'trainer' | 'heart_rate'; timeoutSeconds?: number }) =>
+    invoke('devices:scan', options),
   connectDevice: (request: unknown) => invoke('devices:connect', request),
   reconnectDevice: (request: unknown) => invoke('devices:reconnect', request),
   disconnectDevice: (request: unknown) => invoke('devices:disconnect', request),

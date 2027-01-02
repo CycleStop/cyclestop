@@ -33,6 +33,12 @@ class CycleKit3dMessagePortBridge(
     @Volatile
     private var activeChannel: CycleKit3dMessagePortChannel? = null
 
+    @Volatile
+    private var viewportReady: Boolean = true
+
+    @Volatile
+    private var pendingPreReadyPose: CycleKit3dPoseFrame? = null
+
     val poseRelay: LatestWinsPoseRelay = LatestWinsPoseRelay(
         minIntervalMs = poseMinIntervalMs,
         nowMs = nowMs
@@ -55,7 +61,24 @@ class CycleKit3dMessagePortBridge(
         activeChannel = channel
     }
 
+    fun setViewportReady(ready: Boolean) {
+        viewportReady = ready
+        if (ready) {
+            val latest = pendingPreReadyPose
+            pendingPreReadyPose = null
+            if (latest != null && activeChannel != null) {
+                offerPose(latest)
+            }
+        }
+    }
+
     fun offerPose(frame: CycleKit3dPoseFrame) {
+        if (!viewportReady) {
+            // Pause 20Hz WebMessagePort pose traffic while 3D WebView is compiling shaders;
+            // keep only the single freshest pose and flush it immediately once `ready` arrives.
+            pendingPreReadyPose = frame
+            return
+        }
         val emittedImmediately = poseRelay.offer(frame)
         cancelTailFlush()
         if (!emittedImmediately) {
@@ -108,6 +131,7 @@ class CycleKit3dMessagePortBridge(
 
     fun detach() {
         cancelTailFlush()
+        pendingPreReadyPose = null
         val old = activeChannel
         activeChannel = null
         if (old != null) {

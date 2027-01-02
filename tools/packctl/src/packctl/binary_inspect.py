@@ -213,6 +213,10 @@ def _parse_jpeg(data: bytes, path: str, ctx: ValidationContext) -> Optional[Imag
             if marker == 0xD9:
                 break
             continue
+        if marker == 0xDA:
+            # Start of Scan (SOS): entropy-coded image payload follows until EOI (0xFFD9).
+            # Standard EXIF/XMP/COM metadata segments and SOF dimensions precede SOS.
+            break
         if offset + 2 > len(data):
             break
         seg_len = struct.unpack(">H", data[offset : offset + 2])[0]

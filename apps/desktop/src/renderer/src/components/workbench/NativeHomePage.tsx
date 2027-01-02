@@ -101,6 +101,11 @@ export type NativeHomePageProps = {
   initialPlannedItems?: PlannedWorkoutItem[]
   initialMatchedWorkout?: CatalogWorkout | null
   todayKey?: string
+  skinHeroUrl?: string | null
+  skinScrimGradient?: string | null
+  skinHeroAlt?: string | null
+  skinHeroTone?: 'light' | 'dark'
+  skinPackId?: string | null
 }
 
 export function NativeHomePage({
@@ -121,7 +126,12 @@ export function NativeHomePage({
   onNavigateCourse,
   initialPlannedItems,
   initialMatchedWorkout,
-  todayKey
+  todayKey,
+  skinHeroUrl = null,
+  skinScrimGradient = null,
+  skinHeroAlt = null,
+  skinHeroTone,
+  skinPackId = null
 }: NativeHomePageProps) {
   const [plannedItems, setPlannedItems] = useState<PlannedWorkoutItem[]>(() => initialPlannedItems ?? [])
   const [matchedMap, setMatchedMap] = useState<Record<string, CatalogWorkout>>(() => {
@@ -173,7 +183,10 @@ export function NativeHomePage({
         : readStoredHeroArt(),
     [account.preferences.homeHeroArt]
   )
-  const heroVisual = resolveHeroImage(heroArtPref)
+  const fallbackHeroVisual = resolveHeroImage(heroArtPref)
+  const heroVisual = skinHeroUrl
+    ? { src: skinHeroUrl, alt: skinHeroAlt || fallbackHeroVisual.alt }
+    : fallbackHeroVisual
 
   // Notify parent shell when quick-pick drawers open so D1 radial fab fades cleanly
   useEffect(() => {
@@ -499,8 +512,10 @@ export function NativeHomePage({
       data-testid="native-home-page"
       data-scenario={scenarioKey}
       data-hero={heroArtPref}
+      data-skin-pack-id={skinPackId ?? undefined}
+      data-skin-hero-tone={skinHeroTone}
     >
-      {/* Full-Bleed Architectural Studio Hero + Light/Dark T1 Token Scrim */}
+      {/* Full-Bleed Architectural Studio Hero + Skin v0.2 / Light-Dark T1 Token Scrim */}
       <div className="cs-today-backdrop" aria-hidden="true">
         <img
           className="cs-today-hero-img"
@@ -508,7 +523,10 @@ export function NativeHomePage({
           alt={heroVisual.alt}
           data-testid="today-hero-image"
         />
-        <div className="cs-today-scrim-dir" />
+        <div
+          className="cs-today-scrim-dir"
+          style={skinScrimGradient ? { background: skinScrimGradient } : undefined}
+        />
         <div className="cs-today-scrim-edge" />
       </div>
 

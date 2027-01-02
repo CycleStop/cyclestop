@@ -357,3 +357,118 @@ it('uses CYCLESTOP_CORE_ORIGIN for OAuth login origin when CYCLESTOP_PLATFORM_OR
     else process.env.CYCLESTOP_OAUTH_ORIGIN = prevOAuth
   }
 })
+
+it('allows live HUD hot-switch preferences:update during active ride while locking skin/lightSkin/darkSkin/scene', async () => {
+  let activityActive = false
+  const integration = installDesktopAgent({
+    validate() {},
+    publish() {},
+    runtime: {} as any,
+    runtimeReadBridge: () => null,
+    stopIo() {},
+    isActivityActive: () => activityActive
+  })
+  const lightSkinKey = {
+    source: 'demo' as const,
+    type: 'skin' as const,
+    id: 'cn.cyclestop.demo.skin.slate',
+    version: '1.0.0',
+    digest: `sha256:${'1'.repeat(64)}`
+  }
+  const darkSkinKey = {
+    source: 'demo' as const,
+    type: 'skin' as const,
+    id: 'cn.cyclestop.demo.skin.slate',
+    version: '1.0.1',
+    digest: `sha256:${'2'.repeat(64)}`
+  }
+  const hudKeyA = {
+    source: 'demo' as const,
+    type: 'hud' as const,
+    id: 'cn.cyclestop.demo.hud.minimal',
+    version: '1.0.0',
+    digest: `sha256:${'3'.repeat(64)}`
+  }
+  const hudKeyB = {
+    source: 'demo' as const,
+    type: 'hud' as const,
+    id: 'cn.cyclestop.demo.hud.minimal',
+    version: '1.0.1',
+    digest: `sha256:${'4'.repeat(64)}`
+  }
+  try {
+    // Before ride: save dual-slot skins + initial HUD
+    const before = await invoke('preferences:update', undefined, {
+      openPackSelections: {
+        lightSkin: lightSkinKey,
+        darkSkin: darkSkinKey,
+        hud: hudKeyA
+      }
+    })
+    expect(before.openPackSelections?.lightSkin?.digest).toBe(lightSkinKey.digest)
+    expect(before.openPackSelections?.hud?.digest).toBe(hudKeyA.digest)
+
+    // During active ride: HUD-only hot-switch SUCCEEDS with 0 ACTIVITY_IN_PROGRESS errors and preserves skins
+    activityActive = true
+    const afterHudSwitch = await invoke('preferences:update', undefined, {
+      openPackSelections: { hud: hudKeyB }
+    })
+    expect(afterHudSwitch.openPackSelections?.hud?.digest).toBe(hudKeyB.digest)
+    expect(afterHudSwitch.openPackSelections?.lightSkin?.digest).toBe(lightSkinKey.digest)
+    expect(afterHudSwitch.openPackSelections?.darkSkin?.digest).toBe(darkSkinKey.digest)
+
+    // During active ride: mutating skin / lightSkin / darkSkin / scene MUST still throw ACTIVITY_IN_PROGRESS
+    await expect(
+      invoke('preferences:update', undefined, {
+        openPackSelections: { lightSkin: darkSkinKey }
+      })
+    ).rejects.toThrow('ACTIVITY_IN_PROGRESS')
+    await expect(
+      invoke('preferences:update', undefined, {
+        openPackSelections: { darkSkin: lightSkinKey }
+      })
+    ).rejects.toThrow('ACTIVITY_IN_PROGRESS')
+  } finally {
+    await integration.stop()
+  }
+})
+
+it('routes OAuth authorize webOrigin to non-loopback CYCLESTOP_PLATFORM_ORIGIN even when CYCLESTOP_CORE_ORIGIN / CYCLESTOP_OAUTH_ORIGIN point to API origin', async () => {
+  const prevPlatform = process.env.CYCLESTOP_PLATFORM_ORIGIN
+  const prevCore = process.env.CYCLESTOP_CORE_ORIGIN
+  const prevOAuth = process.env.CYCLESTOP_OAUTH_ORIGIN
+  const prevApi = process.env.CYCLESTOP_API_ORIGIN
+  process.env.CYCLESTOP_PLATFORM_ORIGIN = 'https://web.example.invalid'
+  process.env.CYCLESTOP_CORE_ORIGIN = 'https://api.example.invalid'
+  process.env.CYCLESTOP_OAUTH_ORIGIN = 'https://api.example.invalid'
+  process.env.CYCLESTOP_API_ORIGIN = 'https://api.example.invalid'
+  const integration = installDesktopAgent({
+    authMode: 'oauth',
+    secretStorage: {
+      isEncryptionAvailable: () => false,
+      encryptString: s => Buffer.from(s, 'utf8'),
+      decryptString: b => b.toString('utf8')
+    },
+    validate() {},
+    publish() {},
+    runtime: {} as any,
+    runtimeReadBridge: () => null,
+    stopIo() {},
+    isActivityActive: () => false
+  })
+  try {
+    expect(integration.platformOrigin).toBe('https://web.example.invalid')
+    expect(integration.oauthWebOrigin).toBe('https://web.example.invalid')
+    expect(integration.apiOrigin).toBe('https://api.example.invalid')
+  } finally {
+    await integration.stop()
+    if (prevPlatform === undefined) delete process.env.CYCLESTOP_PLATFORM_ORIGIN
+    else process.env.CYCLESTOP_PLATFORM_ORIGIN = prevPlatform
+    if (prevCore === undefined) delete process.env.CYCLESTOP_CORE_ORIGIN
+    else process.env.CYCLESTOP_CORE_ORIGIN = prevCore
+    if (prevOAuth === undefined) delete process.env.CYCLESTOP_OAUTH_ORIGIN
+    else process.env.CYCLESTOP_OAUTH_ORIGIN = prevOAuth
+    if (prevApi === undefined) delete process.env.CYCLESTOP_API_ORIGIN
+    else process.env.CYCLESTOP_API_ORIGIN = prevApi
+  }
+})

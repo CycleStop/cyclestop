@@ -139,6 +139,7 @@ final class PendingFitUploadStore: ObservableObject {
         owner: String? = nil,
         isCurrent: @escaping @MainActor () -> Bool = { true },
         syncToIntervalsIcu: Bool = false,
+        packSelection: PackTelemetryAnalytics.SelectionPayload? = nil,
         onSessionRevoked: (@MainActor () -> Void)? = nil,
         onUploadSucceeded: (@MainActor (_ cloudActivityId: String) -> Void)? = nil
     ) async {
@@ -224,7 +225,8 @@ final class PendingFitUploadStore: ObservableObject {
             boundary: boundary,
             fitData: fitData,
             title: itemTitle,
-            clientActivityId: activityId
+            clientActivityId: activityId,
+            packSelection: packSelection
         )
 
         for attempt in 0..<2 {

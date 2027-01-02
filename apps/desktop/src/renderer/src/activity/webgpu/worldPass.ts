@@ -17,12 +17,20 @@ import { openWebGpu } from './device'
 import { watchSize } from './viewport'
 import type { WebGpuRideOptions } from './options'
 import { createWorldMaterials } from './worldMaterials'
+import { createLoadingProgressTracker, type LoadingStageId } from '../../../../shared/loadingProtocol'
 
 type Device = Awaited<ReturnType<typeof openWebGpu>>
 type Glow = { mesh: Object3D; intensity: { value: number } }
 export type WorldGpuPass = ReturnType<typeof createPass>
 
-function createPass(canvas: HTMLCanvasElement, gpu: Device, opts: WebGpuRideOptions, started: number) {
+function createPass(
+  canvas: HTMLCanvasElement,
+  gpu: Device,
+  opts: WebGpuRideOptions,
+  started: number,
+  emitStage: (stage: LoadingStageId, progress: number, labelZh: string) => void,
+  finalizeTimings: () => void
+) {
   const { signal, status, mobile } = opts
   const { renderer, restricted, quality } = gpu
   const profile = resolveWorldSceneProfile(opts.route)
@@ -48,6 +56,7 @@ function createPass(canvas: HTMLCanvasElement, gpu: Device, opts: WebGpuRideOpti
     terrain?: StudioContext['terrain']
   ) {
     signal.throwIfAborted()
+    emitStage('materials_and_batch', 0.15, '正在准备天空、山体和道路…')
     status('正在准备天空、山体和道路…')
     const { hdriUrl = defaultHdriUrl } = opts
     // 崂山和戒台寺分别使用山海与西山天空。其余场景沿用原有环境贴图，
@@ -63,6 +72,7 @@ function createPass(canvas: HTMLCanvasElement, gpu: Device, opts: WebGpuRideOpti
       hdr?.dispose()
     }
     signal.throwIfAborted()
+    emitStage('materials_and_batch', 0.65, '正在装配场景细节与植被…')
     const load = studioLoader(profile.scenery, quality, restricted, enabled, !!scene.userData.coastSummer)
     if (load) {
       studio = await mountStudio(load, {
@@ -81,21 +91,32 @@ function createPass(canvas: HTMLCanvasElement, gpu: Device, opts: WebGpuRideOpti
       })
     }
     signal.throwIfAborted()
+    emitStage('materials_and_batch', 1, '场景材质准备完成')
     // 里程裁剪初始会隐藏隧道、村落等地标，预热后还原。不得改变各资产内部的 LOD 可见性。
     const hidden = hiddenRideLandmarks(scene)
     hidden.push(glow.mesh)
     for (const node of hidden) node.visible = true
     try {
-      await preparePipelines(renderer, scene, camera, signal, p => status('正在预编译场景 · ' + p + '%'))
+      emitStage('pipeline_compile', 0.05, '正在预编译场景 · 0%')
+      await preparePipelines(renderer, scene, camera, signal, p => {
+        const msg = '正在预编译场景 · ' + p + '%'
+        emitStage('pipeline_compile', p / 100, msg)
+        status(msg)
+      })
       const reflection = materials.prepareReflection(signal)
       if (reflection) {
+        emitStage('shadow_reflection', 0.25, '正在准备水面倒影…')
         status('正在准备水面倒影…')
         await reflection
+        emitStage('shadow_reflection', 1, '水面倒影预热完成')
+      } else {
+        emitStage('shadow_reflection', 1, '正在准备光影通道…')
       }
     } finally {
       for (const node of hidden) node.visible = false
     }
     signal.throwIfAborted()
+    emitStage('first_frame', 0.35, '正在检查首帧…')
     status('正在检查首帧…')
   }
 
@@ -193,6 +214,8 @@ function createPass(canvas: HTMLCanvasElement, gpu: Device, opts: WebGpuRideOpti
       if (!draws || !triangles) throw new Error('WebGPU 首帧缺少场景')
       await gpu.device.queue.onSubmittedWorkDone()
       signal.throwIfAborted()
+      emitStage('first_frame', 1, '首帧画面已就绪')
+      finalizeTimings()
       canvas.dataset.startupMs = String(Math.round(performance.now() - started))
       canvas.dataset.ready = 'true'
     },
@@ -219,18 +242,36 @@ function createPass(canvas: HTMLCanvasElement, gpu: Device, opts: WebGpuRideOpti
 export async function runWorld(canvas: HTMLCanvasElement, opts: WebGpuRideOptions) {
   const started = opts.startedAt ?? performance.now()
   const { signal, mobile, status, route } = opts
+  const timingTracker = createLoadingProgressTracker(1, started)
+  const emitStage = (stage: LoadingStageId, progress: number, labelZh: string) => {
+    timingTracker.report(stage, progress, labelZh)
+    opts.onLoadingStage?.(stage, progress, labelZh)
+  }
+  const finalizeTimings = () => {
+    const { stageTimingsMs, totalMs } = timingTracker.finalizeTimings()
+    opts.onStageTimings?.(stageTimingsMs, totalMs)
+    if (typeof console !== 'undefined' && typeof console.info === 'function') {
+      console.info(
+        `[CycleKit3dTiming] world=${route.routeId} totalMs=${totalMs} stages=${JSON.stringify(stageTimingsMs)}`
+      )
+    }
+  }
   if (import.meta.env.CYCLESTOP_PACK_MODE !== 'demo' && !route.closedLoop && route.world?.route.routeId === coastalWorld) {
-    status('正在准备崂山沿岸地标…')
+    emitStage('boot', 0.85, '正在准备沿途地标资源…')
+    status('正在准备沿途地标资源…')
     await prepareWorldOptionalAssets(route.world.route.routeId)
     signal.throwIfAborted()
   }
   signal.throwIfAborted()
+  emitStage('gpu_init', 0.25, '正在检查 WebGPU 设备…')
   status('正在检查 WebGPU 设备…')
   const gpu = await openWebGpu(canvas, opts)
-  const pass = createPass(canvas, gpu, opts, started)
+  emitStage('gpu_init', 1, 'WebGPU 设备已就绪')
+  const pass = createPass(canvas, gpu, opts, started, emitStage, finalizeTimings)
   let stop: (() => void) | undefined
   try {
     signal.throwIfAborted()
+    emitStage('world_and_rider', 0.2, '正在构建地形与沿途地标…')
     status('正在构建地形与沿途地标…')
     const maxShadowMapSize = gpu.restricted
       ? 0

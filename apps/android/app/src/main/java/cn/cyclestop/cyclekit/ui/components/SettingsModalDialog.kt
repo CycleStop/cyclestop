@@ -129,6 +129,11 @@ fun SettingsModalDialog(
     onUpdateGraphics: ((GraphicsPreferences) -> Unit)? = null,
     skinPacks: List<LoadedPack<SkinPackEntry>> = emptyList(),
     activeSkinSelection: PackSelectionKey? = null,
+    lightSkinSelection: PackSelectionKey? = activeSkinSelection,
+    darkSkinSelection: PackSelectionKey? = activeSkinSelection,
+    themeMode: cn.cyclestop.cyclekit.hudv2.AppThemeMode = if (darkTheme) cn.cyclestop.cyclekit.hudv2.AppThemeMode.DARK else cn.cyclestop.cyclekit.hudv2.AppThemeMode.LIGHT,
+    onSetThemeMode: ((cn.cyclestop.cyclekit.hudv2.AppThemeMode) -> Unit)? = null,
+    onSelectSkinForSlot: ((Boolean, PackSelectionKey) -> Unit)? = null,
     skinFallbackNotice: String? = null,
     onSelectSkinPack: ((PackSelectionKey?) -> Unit)? = null,
     hudPacks: List<LoadedPack<HudPackEntry>> = emptyList(),
@@ -558,85 +563,77 @@ fun SettingsModalDialog(
                         }
                     }
 
-                    // 3. Appearance (Light/Dark + Home Hero Art)
-                    SettingsSectionCard(title = "外观") {
+                    // 3. Appearance (3-way Theme Mode + Dual-Slot Light/Dark Skin Binding + HUD)
+                    SettingsSectionCard(title = "外观与皮肤") {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("界面主题", color = cs.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilterChip(
-                                    selected = !darkTheme,
-                                    onClick = { onSetDarkTheme(false) },
-                                    label = { Text("浅色画室") },
-                                    colors = chipColors,
-                                    modifier = Modifier.heightIn(min = 44.dp),
-                                )
-                                FilterChip(
-                                    selected = darkTheme,
-                                    onClick = { onSetDarkTheme(true) },
-                                    label = { Text("深色暗夜") },
-                                    colors = chipColors,
-                                    modifier = Modifier.heightIn(min = 44.dp),
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("外观模式", color = cs.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    text = if (darkTheme) "当前生效：暗色皮肤槽位" else "当前生效：亮色皮肤槽位",
+                                    color = cs.ink2,
+                                    fontSize = 11.sp,
                                 )
                             }
-                        }
-
-                        if (!BuildConfig.IS_DEMO_PACK_MODE) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text("今日画室背景", color = cs.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    HomeHeroArt.entries.forEach { option ->
-                                        FilterChip(
-                                            selected = heroArt == option,
-                                            onClick = { onSetHeroArt(option) },
-                                            label = { Text(option.labelZh) },
-                                            colors = chipColors,
-                                            modifier = Modifier.heightIn(min = 42.dp),
-                                        )
-                                    }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                cn.cyclestop.cyclekit.hudv2.AppThemeMode.entries.forEach { mode ->
+                                    FilterChip(
+                                        selected = themeMode == mode,
+                                        onClick = {
+                                            if (onSetThemeMode != null) {
+                                                onSetThemeMode(mode)
+                                            } else {
+                                                onSetDarkTheme(mode == cn.cyclestop.cyclekit.hudv2.AppThemeMode.DARK)
+                                            }
+                                        },
+                                        label = { Text(mode.labelZh) },
+                                        colors = chipColors,
+                                        modifier = Modifier.heightIn(min = 44.dp),
+                                    )
                                 }
                             }
                         }
 
-                        if (onSelectSkinPack != null && (skinPacks.isNotEmpty() || BuildConfig.IS_DEMO_PACK_MODE)) {
+                        if (skinPacks.isNotEmpty() && (onSelectSkinForSlot != null || onSelectSkinPack != null)) {
                             HorizontalDivider(color = cs.divider)
-                            OpenPackDomainSelectorSection(
-                                title = "界面主题皮肤包（ThemeRegistry）",
-                                subtitle = "社区可自由配色，安全区、触控热区与对比度由宿主校验守护",
+                            DualSlotSkinPackSelectorSection(
                                 packs = skinPacks,
-                                activeSelectionKey = activeSkinSelection,
-                                allowHostDefaultOption = !BuildConfig.IS_DEMO_PACK_MODE,
-                                hostDefaultLabel = "CycleStop 官方默认主题",
+                                resolvedDarkTheme = darkTheme,
+                                themeMode = themeMode,
+                                lightSelectionKey = lightSkinSelection,
+                                darkSelectionKey = darkSkinSelection,
                                 rideFrozen = isRideActive,
                                 fallbackNotice = skinFallbackNotice,
-                                onSelectKey = onSelectSkinPack,
-                                onOpenExternalUrl = onOpenExternalUrl,
+                                onSelectSkinForSlot = { isDarkSlot, key ->
+                                    if (onSelectSkinForSlot != null) {
+                                        onSelectSkinForSlot(isDarkSlot, key)
+                                    } else {
+                                        onSelectSkinPack?.invoke(key)
+                                    }
+                                },
+                                onSetThemeMode = onSetThemeMode,
                             )
                         }
 
                         if (onSelectHudPack != null && (hudPacks.isNotEmpty() || BuildConfig.IS_DEMO_PACK_MODE)) {
                             HorizontalDivider(color = cs.divider)
                             OpenPackDomainSelectorSection(
-                                title = "座舱 HUD 仪表包（HudRegistry）",
-                                subtitle = "只读遥测投影 ≤10Hz、零模糊底托与等宽数字；安全控制层由宿主锁定",
+                                title = "座舱 HUD 仪表",
+                                subtitle = "骑行中支持一键实时切换，仪表与数据清晰护眼",
                                 packs = hudPacks,
                                 activeSelectionKey = activeHudSelection,
-                                allowHostDefaultOption = !BuildConfig.IS_DEMO_PACK_MODE,
+                                allowHostDefaultOption = false,
                                 hostDefaultLabel = "CycleStop 官方默认座舱 HUD",
                                 rideFrozen = isRideActive,
                                 fallbackNotice = hudFallbackNotice,
                                 onSelectKey = onSelectHudPack,
                                 onOpenExternalUrl = onOpenExternalUrl,
+                                previewContent = { pack ->
+                                    HudPackMiniPreviewCompose(hudPack = pack)
+                                },
                             )
                         }
                     }

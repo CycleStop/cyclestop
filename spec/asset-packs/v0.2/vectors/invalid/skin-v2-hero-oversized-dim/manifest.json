@@ -1,0 +1,50 @@
+{
+  "schemaVersion": "0.2.0",
+  "type": "skin",
+  "id": "cn.cyclestop.vector.skin-v2-bad-dim",
+  "version": "0.2.0",
+  "engineApi": ">=1.0.0 <2.0.0",
+  "name": {
+    "zh-CN": "超分辨率主视觉皮肤",
+    "en": "Oversized Hero Dimension Skin"
+  },
+  "entry": "skin.json",
+  "targetZone": "community",
+  "capabilities": [
+    "skin.tokens.v1",
+    "skin.artwork.v2"
+  ],
+  "license": "Apache-2.0",
+  "author": {
+    "name": "CycleStop Contributors",
+    "id": "cyclestop-contributors",
+    "role": "maintainer"
+  },
+  "contributors": [],
+  "contributionNote": "CycleStop Open Asset Pack Spec v0.2 conformance test vector.",
+  "files": [
+    {
+      "path": "assets/hero-4k.webp",
+      "mediaType": "image/webp",
+      "bytes": 30,
+      "sha256": "fca1e763d833a7bdb2e66acdcc8c63075ce6cfc0505705d64969fc2c00074fb2",
+      "rights": "r-main"
+    },
+    {
+      "path": "skin.json",
+      "mediaType": "application/json",
+      "bytes": 1310,
+      "sha256": "2d7829bc0322515c51ae2810d4e47b3dd9e77289441f4b6d01e22b35cfeb2bde",
+      "rights": "r-main"
+    }
+  ],
+  "rights": [
+    {
+      "id": "r-main",
+      "source": "original",
+      "holder": "CycleStop Contributors",
+      "license": "Apache-2.0",
+      "redistributionScope": "open-source-tree"
+    }
+  ]
+}

@@ -177,6 +177,7 @@ fun EmbeddedPlatformScreen(
     webController: EmbeddedPlatformWebViewController,
     webViewGeneration: Int,
     platformOrigin: String = CycleKitAuthConstants.DEFAULT_OAUTH_PLATFORM_ORIGIN,
+    backgroundColorInt: Int? = null,
     meSubRoute: String? = null,
     overrideUrl: String? = null,
     isLoading: Boolean = false,
@@ -333,6 +334,7 @@ fun EmbeddedPlatformScreen(
                         initialUrl = targetUrl,
                         generation = webViewGeneration,
                         darkTheme = darkTheme,
+                        backgroundColorInt = backgroundColorInt,
                         modifier = Modifier.fillMaxSize(),
                     )
                     if (BuildConfig.DEBUG && platformOrigin.startsWith("http://127.0.0.1")) {

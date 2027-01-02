@@ -161,6 +161,7 @@ object DeclarativeHudViewportMath {
         showFpsPill: Boolean = false,
         bottomSafetyDockHeightDp: Double = 96.0,
         safetyAlertOrPausedVisible: Boolean = false,
+        drawerOverlaysHud: Boolean = false,
     ): DeclarativeHudLayoutPlan {
         val safeW = viewportWidthDp.coerceAtLeast(320.0)
         val safeH = viewportHeightDp.coerceAtLeast(320.0)
@@ -176,6 +177,22 @@ object DeclarativeHudViewportMath {
         // Bottom clearance: strictly above host safety dock + optional zero-blur FPS pill
         val fpsReservation = if (showFpsPill) FPS_PILL_HEIGHT_DP + GAP_DP else 0.0
         val bottomReserved = bottomSafetyDockHeightDp + fpsReservation + GAP_DP
+
+        // When settings drawer enters narrow overlay mode at TopEnd, yield the TopEnd HUD cleanly
+        // so the drawer never overlaps telemetry cards (Codex P1-2).
+        if (settingsDrawerOpen && drawerOverlaysHud) {
+            return DeclarativeHudLayoutPlan(
+                topOffsetDp = topBandHeight,
+                startOffsetDp = SIDE_INSET_DP,
+                endReservedDp = SIDE_INSET_DP,
+                bottomReservedDp = bottomReserved,
+                maxWidthDp = 0.0,
+                maxHeightDp = 0.0,
+                compactFallback = true,
+                hiddenByNarrowDrawer = true,
+                hudRect = HudRectDp(0.0, 0.0, 0.0, 0.0),
+            )
+        }
 
         // Trailing clearance: when A2+A1 settings drawer is open, reserve full drawer width + trailing inset + gap
         val endReserved = if (settingsDrawerOpen && drawerWidthDp > 0.0) {
@@ -644,6 +661,107 @@ class HudTelemetryProjector(
  * - Renders `ring` with real `Canvas` arc geometry (never text-only).
  * - Mutually exclusive with legacy 3D HUD instruments; bounded by [DeclarativeHudLayoutPlan].
  */
+fun HudTelemetryProjection.toV2Frame(): cn.cyclestop.cyclekit.hudv2.HudV2TelemetryFrame {
+    fun toReading(field: String, m: ProjectedMetricValue): cn.cyclestop.cyclekit.hudv2.HudV2MetricReading {
+        val status = when (m.state) {
+            TelemetryFieldState.LIVE -> cn.cyclestop.cyclekit.hudv2.HudV2FieldStatus.LIVE
+            TelemetryFieldState.ZERO -> cn.cyclestop.cyclekit.hudv2.HudV2FieldStatus.ZERO
+            TelemetryFieldState.MISSING -> cn.cyclestop.cyclekit.hudv2.HudV2FieldStatus.MISSING
+            TelemetryFieldState.STALE -> cn.cyclestop.cyclekit.hudv2.HudV2FieldStatus.STALE
+            TelemetryFieldState.DISCONNECTED -> cn.cyclestop.cyclekit.hudv2.HudV2FieldStatus.DISCONNECTED
+        }
+        return cn.cyclestop.cyclekit.hudv2.HudV2MetricReading(
+            field = field,
+            value = m.numericValue,
+            formatted = m.formattedText,
+            unit = m.unit,
+            status = status,
+        )
+    }
+    return cn.cyclestop.cyclekit.hudv2.HudV2TelemetryFrame(
+        fields = mapOf(
+            "elapsedSec" to toReading("elapsedSec", elapsedSec),
+            "powerW" to toReading("powerW", powerW),
+            "heartRateBpm" to toReading("heartRateBpm", heartRateBpm),
+            "cadenceRpm" to toReading("cadenceRpm", cadenceRpm),
+            "gradePct" to toReading("gradePct", gradePct),
+            "progress01" to toReading("progress01", progress01),
+            "speedKmh" to toReading("speedKmh", speedKmh),
+        ),
+    )
+}
+
+@Composable
+fun rememberHudV2FrameAndHistory(
+    hudPack: HudPackEntry,
+    rideState: RideUiSnapshot,
+    progressFraction01: Double?,
+): Pair<cn.cyclestop.cyclekit.hudv2.HudV2TelemetryFrame, List<Double>> {
+    val projector = remember(hudPack.layoutName, hudPack.refreshHz) {
+        HudTelemetryProjector(hudPack.refreshHz)
+    }
+    var projection by remember(projector) {
+        mutableStateOf(
+            projector.offer(
+                snapshot = rideState,
+                progressFraction01 = progressFraction01,
+                nowMonoMs = SystemClock.elapsedRealtime(),
+                forceImmediate = true,
+            ),
+        )
+    }
+    val latestRideState by rememberUpdatedState(rideState)
+    val latestProgress by rememberUpdatedState(progressFraction01)
+
+    LaunchedEffect(
+        rideState.seq,
+        rideState.powerW,
+        rideState.powerCurrent,
+        rideState.heartRateBpm,
+        rideState.hrCurrent,
+        rideState.cadenceRpm,
+        rideState.cadenceCurrent,
+        rideState.gradePct,
+        rideState.speedMps,
+        rideState.speedCurrent,
+        rideState.elapsedSeconds,
+        rideState.elapsedS,
+        rideState.trainerAddress,
+        rideState.hrAddress,
+        progressFraction01,
+    ) {
+        projection = projector.offer(
+            snapshot = latestRideState,
+            progressFraction01 = latestProgress,
+            nowMonoMs = SystemClock.elapsedRealtime(),
+        )
+    }
+
+    LaunchedEffect(projector) {
+        val tickDelayMs = max(100L, projector.minIntervalMs)
+        while (isActive) {
+            delay(tickDelayMs)
+            val ticked = projector.tick(SystemClock.elapsedRealtime())
+            if (ticked != null && ticked != projection) {
+                projection = ticked
+            }
+        }
+    }
+
+    var hrHistory by remember(hudPack.layoutName) { mutableStateOf(emptyList<Double>()) }
+    LaunchedEffect(projection.seq, projection.heartRateBpm) {
+        val hr = projection.heartRateBpm
+        hrHistory = if (hr.state == TelemetryFieldState.LIVE && hr.numericValue != null) {
+            (hrHistory + hr.numericValue).takeLast(32)
+        } else if (hr.state == TelemetryFieldState.DISCONNECTED || hr.state == TelemetryFieldState.STALE) {
+            emptyList()
+        } else {
+            hrHistory
+        }
+    }
+    return remember(projection) { projection.toV2Frame() } to hrHistory
+}
+
 @Composable
 fun DeclarativeHudOverlay(
     hudPack: HudPackEntry,
@@ -651,7 +769,102 @@ fun DeclarativeHudOverlay(
     progressFraction01: Double?,
     layoutPlan: DeclarativeHudLayoutPlan,
     modifier: Modifier = Modifier,
+    ftpWatts: Int = 260,
+    weightKg: Double = 70.0,
+    targetWatts: Double? = null,
+    cadenceTarget: ClosedFloatingPointRange<Double>? = null,
+    isFreeRide: Boolean = false,
+    isCourseMode: Boolean = false,
+    altitudeMeters: Double? = null,
+    totalAscentMeters: Double? = null,
+    difficultyPercent: Int = 100,
+    intensityPercent: Int = 100,
 ) {
+    val compositionMode = remember(hudPack) {
+        cn.cyclestop.cyclekit.hudv2.HudV2CompositionMode.resolve(hudPack)
+    }
+    if (compositionMode != cn.cyclestop.cyclekit.hudv2.HudV2CompositionMode.GENERIC_GRID) {
+        val (v2Frame, hrHistory) = rememberHudV2FrameAndHistory(hudPack, rideState, progressFraction01)
+        val v2Context = remember(
+            ftpWatts,
+            weightKg,
+            targetWatts,
+            cadenceTarget,
+            isFreeRide,
+            isCourseMode,
+            altitudeMeters,
+            totalAscentMeters,
+            difficultyPercent,
+            intensityPercent,
+            hrHistory,
+        ) {
+            cn.cyclestop.cyclekit.hudv2.HudV2RenderContext(
+                ftpW = ftpWatts.toDouble().coerceAtLeast(80.0),
+                maxHrBpm = 190.0,
+                weightKg = weightKg.coerceAtLeast(35.0),
+                targetWatts = targetWatts,
+                cadenceTarget = cadenceTarget,
+                isFreeRide = isFreeRide,
+                isCourseMode = isCourseMode,
+                altitudeMeters = altitudeMeters,
+                totalAscentMeters = totalAscentMeters,
+                difficultyPercent = difficultyPercent,
+                intensityPercent = intensityPercent,
+                historyByField = if (hrHistory.isNotEmpty()) mapOf("heartRateBpm" to hrHistory) else emptyMap(),
+            )
+        }
+        when (compositionMode) {
+            cn.cyclestop.cyclekit.hudv2.HudV2CompositionMode.WATCHMAKER_DUAL_RING ->
+                cn.cyclestop.cyclekit.hudv2.DualRingSportHudCompose(
+                    isChrono = false,
+                    frame = v2Frame,
+                    ctx = v2Context,
+                    compact = layoutPlan.compactFallback,
+                    modifier = modifier,
+                )
+            cn.cyclestop.cyclekit.hudv2.HudV2CompositionMode.CHRONO_DUAL_RING ->
+                cn.cyclestop.cyclekit.hudv2.DualRingSportHudCompose(
+                    isChrono = true,
+                    frame = v2Frame,
+                    ctx = v2Context,
+                    compact = layoutPlan.compactFallback,
+                    modifier = modifier,
+                )
+            cn.cyclestop.cyclekit.hudv2.HudV2CompositionMode.DIGITS_STEALTH ->
+                cn.cyclestop.cyclekit.hudv2.KineticDigitsHudCompose(
+                    isProBlock = false,
+                    frame = v2Frame,
+                    ctx = v2Context,
+                    compact = layoutPlan.compactFallback,
+                    modifier = modifier,
+                )
+            cn.cyclestop.cyclekit.hudv2.HudV2CompositionMode.DIGITS_PROBLOCK ->
+                cn.cyclestop.cyclekit.hudv2.KineticDigitsHudCompose(
+                    isProBlock = true,
+                    frame = v2Frame,
+                    ctx = v2Context,
+                    compact = layoutPlan.compactFallback,
+                    modifier = modifier,
+                )
+            cn.cyclestop.cyclekit.hudv2.HudV2CompositionMode.ACTION_WING ->
+                cn.cyclestop.cyclekit.hudv2.ActionWingRightGaugeCompose(
+                    frame = v2Frame,
+                    ctx = v2Context,
+                    compact = layoutPlan.compactFallback,
+                    modifier = modifier,
+                )
+            cn.cyclestop.cyclekit.hudv2.HudV2CompositionMode.ACTION_AERO ->
+                cn.cyclestop.cyclekit.hudv2.ActionAeroRightGaugeCompose(
+                    frame = v2Frame,
+                    ctx = v2Context,
+                    compact = layoutPlan.compactFallback,
+                    modifier = modifier,
+                )
+            cn.cyclestop.cyclekit.hudv2.HudV2CompositionMode.GENERIC_GRID -> Unit
+        }
+        return
+    }
+
     val projector = remember(hudPack.layoutName, hudPack.refreshHz) {
         HudTelemetryProjector(hudPack.refreshHz)
     }
@@ -721,8 +934,25 @@ fun DeclarativeHudOverlay(
         ThemeSkinCompiler.parseComposeColor(hudPack.typography.trackColor) ?: CycleStopCockpitColors.muted
     }
 
+    val isV2Pack = hudPack.schemaVersion.startsWith("0.2")
+    val v2Rows = remember(hudPack) {
+        if (isV2Pack) cn.cyclestop.cyclekit.hudv2.CockpitHudGridProjection.resolveRows(hudPack) else emptyList()
+    }
     val widgetsByRow = remember(hudPack.widgets) {
         hudPack.widgets.groupBy { it.grid.row }.toSortedMap()
+    }
+
+    // Maintain bounded rolling HR history for v0.2 sparklines; clear immediately on disconnect/stale.
+    var hrHistory by remember(hudPack.layoutName) { mutableStateOf(emptyList<Double>()) }
+    LaunchedEffect(projection.seq, projection.heartRateBpm) {
+        val hr = projection.heartRateBpm
+        hrHistory = if (hr.state == TelemetryFieldState.LIVE && hr.numericValue != null) {
+            (hrHistory + hr.numericValue).takeLast(32)
+        } else if (hr.state == TelemetryFieldState.DISCONNECTED || hr.state == TelemetryFieldState.STALE) {
+            emptyList()
+        } else {
+            hrHistory
+        }
     }
 
     // Zero-blur translucent dark scrim container, input-passthrough (zero pointer modifiers),
@@ -735,29 +965,84 @@ fun DeclarativeHudOverlay(
             .background(scrimColor)
             .border(1.dp, CycleStopCockpitColors.border, RoundedCornerShape(CycleStopRadii.lg))
             .padding(
-                horizontal = if (layoutPlan.compactFallback) 8.dp else 12.dp,
-                vertical = if (layoutPlan.compactFallback) 6.dp else 10.dp,
+                horizontal = if (layoutPlan.compactFallback) 8.dp else 10.dp,
+                vertical = if (layoutPlan.compactFallback) 6.dp else 8.dp,
             ),
-        verticalArrangement = Arrangement.spacedBy(if (layoutPlan.compactFallback) 4.dp else 8.dp),
+        verticalArrangement = Arrangement.spacedBy(if (layoutPlan.compactFallback) 4.dp else 6.dp),
     ) {
-        for ((_, rowWidgets) in widgetsByRow) {
-            val ordered = rowWidgets.sortedBy { it.grid.col }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(if (layoutPlan.compactFallback) 6.dp else 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                for (widget in ordered) {
-                    val weight = widget.grid.colSpan.coerceAtLeast(1).toFloat()
-                    DeclarativeHudWidgetCell(
-                        widget = widget,
-                        projection = projection,
-                        textColor = textColor,
-                        accentColor = accentColor,
-                        trackColor = trackColor,
-                        compact = layoutPlan.compactFallback,
-                        modifier = Modifier.weight(weight),
+        if (isV2Pack) {
+            val v2Frame = remember(projection) {
+                fun toReading(field: String, m: ProjectedMetricValue): cn.cyclestop.cyclekit.hudv2.HudV2MetricReading {
+                    val status = when (m.state) {
+                        TelemetryFieldState.LIVE -> cn.cyclestop.cyclekit.hudv2.HudV2FieldStatus.LIVE
+                        TelemetryFieldState.ZERO -> cn.cyclestop.cyclekit.hudv2.HudV2FieldStatus.ZERO
+                        TelemetryFieldState.MISSING -> cn.cyclestop.cyclekit.hudv2.HudV2FieldStatus.MISSING
+                        TelemetryFieldState.STALE -> cn.cyclestop.cyclekit.hudv2.HudV2FieldStatus.STALE
+                        TelemetryFieldState.DISCONNECTED -> cn.cyclestop.cyclekit.hudv2.HudV2FieldStatus.DISCONNECTED
+                    }
+                    return cn.cyclestop.cyclekit.hudv2.HudV2MetricReading(
+                        field = field,
+                        value = m.numericValue,
+                        formatted = m.formattedText,
+                        unit = m.unit,
+                        status = status,
                     )
+                }
+                cn.cyclestop.cyclekit.hudv2.HudV2TelemetryFrame(
+                    fields = mapOf(
+                        "elapsedSec" to toReading("elapsedSec", projection.elapsedSec),
+                        "powerW" to toReading("powerW", projection.powerW),
+                        "heartRateBpm" to toReading("heartRateBpm", projection.heartRateBpm),
+                        "cadenceRpm" to toReading("cadenceRpm", projection.cadenceRpm),
+                        "gradePct" to toReading("gradePct", projection.gradePct),
+                        "progress01" to toReading("progress01", projection.progress01),
+                        "speedKmh" to toReading("speedKmh", projection.speedKmh),
+                    ),
+                )
+            }
+            val v2Context = remember(hrHistory) {
+                cn.cyclestop.cyclekit.hudv2.HudV2RenderContext(
+                    ftpW = 260.0,
+                    maxHrBpm = 190.0,
+                    historyByField = if (hrHistory.isNotEmpty()) mapOf("heartRateBpm" to hrHistory) else emptyMap(),
+                )
+            }
+            for (row in v2Rows) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(if (layoutPlan.compactFallback) 4.dp else 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    for (widget in row.widgets) {
+                        cn.cyclestop.cyclekit.hudv2.HudV2PrimitiveRenderer(
+                            widget = widget,
+                            frame = v2Frame,
+                            context = v2Context,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        } else {
+            for ((_, rowWidgets) in widgetsByRow) {
+                val ordered = rowWidgets.sortedBy { it.grid.col }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(if (layoutPlan.compactFallback) 6.dp else 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    for (widget in ordered) {
+                        val weight = widget.grid.colSpan.coerceAtLeast(1).toFloat()
+                        DeclarativeHudWidgetCell(
+                            widget = widget,
+                            projection = projection,
+                            textColor = textColor,
+                            accentColor = accentColor,
+                            trackColor = trackColor,
+                            compact = layoutPlan.compactFallback,
+                            modifier = Modifier.weight(weight),
+                        )
+                    }
                 }
             }
         }
@@ -992,4 +1277,107 @@ private fun hudBindLabelZh(bind: String?): String = when (bind) {
     "progress01" -> "进度"
     "speedKmh" -> "速度"
     else -> "指标"
+}
+
+/**
+ * Deterministic read-only HUD mini preview card for Android Settings (Codex P1-4),
+ * 1:1 aligned with iPadOS `HudPackMiniPreviewView`: renders the exact declarative `HudV2`
+ * composition inside a fixed dark `#0D1117` zero-blur container so Light & Dark Settings
+ * themes both show crisp, high-contrast dial ticks and tabular numbers.
+ */
+@Composable
+fun HudPackMiniPreviewCompose(
+    hudPack: cn.cyclestop.cyclekit.packs.LoadedPack<HudPackEntry>,
+    modifier: Modifier = Modifier,
+) {
+    val compositionMode = remember(hudPack.entry) {
+        cn.cyclestop.cyclekit.hudv2.HudV2CompositionMode.resolve(hudPack.entry)
+    }
+    val previewFrame = remember {
+        cn.cyclestop.cyclekit.hudv2.HudV2TelemetryFrame(
+            fields = mapOf(
+                "elapsedSec" to cn.cyclestop.cyclekit.hudv2.HudV2MetricReading("elapsedSec", 742.0, "12:22", "", cn.cyclestop.cyclekit.hudv2.HudV2FieldStatus.LIVE),
+                "powerW" to cn.cyclestop.cyclekit.hudv2.HudV2MetricReading("powerW", 228.0, "228", "W", cn.cyclestop.cyclekit.hudv2.HudV2FieldStatus.LIVE),
+                "heartRateBpm" to cn.cyclestop.cyclekit.hudv2.HudV2MetricReading("heartRateBpm", 154.0, "154", "bpm", cn.cyclestop.cyclekit.hudv2.HudV2FieldStatus.LIVE),
+                "cadenceRpm" to cn.cyclestop.cyclekit.hudv2.HudV2MetricReading("cadenceRpm", 89.0, "89", "rpm", cn.cyclestop.cyclekit.hudv2.HudV2FieldStatus.LIVE),
+                "gradePct" to cn.cyclestop.cyclekit.hudv2.HudV2MetricReading("gradePct", 5.8, "+5.8%", "%", cn.cyclestop.cyclekit.hudv2.HudV2FieldStatus.LIVE),
+                "progress01" to cn.cyclestop.cyclekit.hudv2.HudV2MetricReading("progress01", 0.62, "62%", "%", cn.cyclestop.cyclekit.hudv2.HudV2FieldStatus.LIVE),
+                "speedKmh" to cn.cyclestop.cyclekit.hudv2.HudV2MetricReading("speedKmh", 26.4, "26.4", "km/h", cn.cyclestop.cyclekit.hudv2.HudV2FieldStatus.LIVE),
+            ),
+        )
+    }
+    val previewCtx = remember {
+        cn.cyclestop.cyclekit.hudv2.HudV2RenderContext(
+            ftpW = 260.0,
+            maxHrBpm = 190.0,
+            weightKg = 70.0,
+            targetWatts = 230.0,
+            isFreeRide = false,
+            isCourseMode = false,
+            altitudeMeters = 186.0,
+            difficultyPercent = 100,
+            intensityPercent = 100,
+            historyByField = mapOf("heartRateBpm" to listOf(142.0, 146.0, 149.0, 152.0, 155.0, 154.0)),
+        )
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0xFF0D1117))
+            .border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        when (compositionMode) {
+            cn.cyclestop.cyclekit.hudv2.HudV2CompositionMode.WATCHMAKER_DUAL_RING ->
+                cn.cyclestop.cyclekit.hudv2.DualRingSportHudCompose(
+                    isChrono = false,
+                    frame = previewFrame,
+                    ctx = previewCtx,
+                    compact = true,
+                )
+            cn.cyclestop.cyclekit.hudv2.HudV2CompositionMode.CHRONO_DUAL_RING ->
+                cn.cyclestop.cyclekit.hudv2.DualRingSportHudCompose(
+                    isChrono = true,
+                    frame = previewFrame,
+                    ctx = previewCtx,
+                    compact = true,
+                )
+            cn.cyclestop.cyclekit.hudv2.HudV2CompositionMode.DIGITS_STEALTH ->
+                cn.cyclestop.cyclekit.hudv2.KineticDigitsHudCompose(
+                    isProBlock = false,
+                    frame = previewFrame,
+                    ctx = previewCtx,
+                    compact = true,
+                )
+            cn.cyclestop.cyclekit.hudv2.HudV2CompositionMode.DIGITS_PROBLOCK ->
+                cn.cyclestop.cyclekit.hudv2.KineticDigitsHudCompose(
+                    isProBlock = true,
+                    frame = previewFrame,
+                    ctx = previewCtx,
+                    compact = true,
+                )
+            cn.cyclestop.cyclekit.hudv2.HudV2CompositionMode.ACTION_WING ->
+                cn.cyclestop.cyclekit.hudv2.ActionWingRightGaugeCompose(
+                    frame = previewFrame,
+                    ctx = previewCtx,
+                    compact = true,
+                )
+            cn.cyclestop.cyclekit.hudv2.HudV2CompositionMode.ACTION_AERO ->
+                cn.cyclestop.cyclekit.hudv2.ActionAeroRightGaugeCompose(
+                    frame = previewFrame,
+                    ctx = previewCtx,
+                    compact = true,
+                )
+            cn.cyclestop.cyclekit.hudv2.HudV2CompositionMode.GENERIC_GRID ->
+                cn.cyclestop.cyclekit.hudv2.KineticDigitsHudCompose(
+                    isProBlock = false,
+                    frame = previewFrame,
+                    ctx = previewCtx,
+                    compact = true,
+                )
+        }
+    }
 }

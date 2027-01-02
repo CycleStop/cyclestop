@@ -1,0 +1,156 @@
+{
+  "schemaVersion": "0.2.0",
+  "description": "Unified positive and negative test vectors for CycleStop Open Asset Pack Spec v0.2.",
+  "caseCount": 14,
+  "cases": [
+    {
+      "id": "valid-skin-v2-hero-webp",
+      "path": "valid/skin-v2-hero-artwork",
+      "format": "directory",
+      "profile": "community",
+      "expectedExitCode": 0,
+      "expectedVerdict": "PASS",
+      "expectedRuleIds": []
+    },
+    {
+      "id": "valid-skin-v2-hero-jpeg",
+      "path": "valid/skin-v2-hero-jpeg",
+      "format": "directory",
+      "profile": "community",
+      "expectedExitCode": 0,
+      "expectedVerdict": "PASS",
+      "expectedRuleIds": []
+    },
+    {
+      "id": "valid-hud-v2-all-primitives",
+      "path": "valid/hud-v2-all-primitives",
+      "format": "directory",
+      "profile": "community",
+      "expectedExitCode": 0,
+      "expectedVerdict": "PASS",
+      "expectedRuleIds": []
+    },
+    {
+      "id": "invalid-skin-v2-hero-external-url",
+      "path": "invalid/skin-v2-hero-external-url",
+      "format": "directory",
+      "profile": "community",
+      "expectedExitCode": 1,
+      "expectedVerdict": "REJECT",
+      "expectedRuleIds": [
+        "INERT_EXTERNAL_URL_FORBIDDEN"
+      ]
+    },
+    {
+      "id": "invalid-skin-v2-hero-base64",
+      "path": "invalid/skin-v2-hero-base64",
+      "format": "directory",
+      "profile": "community",
+      "expectedExitCode": 1,
+      "expectedVerdict": "REJECT",
+      "expectedRuleIds": [
+        "INERT_DATA_URI_OR_BASE64_FORBIDDEN"
+      ]
+    },
+    {
+      "id": "invalid-skin-v2-hero-oversized-dim",
+      "path": "invalid/skin-v2-hero-oversized-dim",
+      "format": "directory",
+      "profile": "community",
+      "expectedExitCode": 1,
+      "expectedVerdict": "REJECT",
+      "expectedRuleIds": [
+        "BUDGET_SKIN_HERO_ARTWORK_EDGE_EXCEEDED"
+      ]
+    },
+    {
+      "id": "invalid-skin-v2-hero-disguised-script",
+      "path": "invalid/skin-v2-hero-disguised-script",
+      "format": "directory",
+      "profile": "community",
+      "expectedExitCode": 1,
+      "expectedVerdict": "REJECT",
+      "expectedRuleIds": [
+        "INERT_SCRIPT_OR_EXECUTABLE_DETECTED",
+        "BINARY_MAGIC_MISMATCH"
+      ]
+    },
+    {
+      "id": "invalid-skin-v2-scrim-invalid-stops",
+      "path": "invalid/skin-v2-scrim-invalid-stops",
+      "format": "directory",
+      "profile": "community",
+      "expectedExitCode": 1,
+      "expectedVerdict": "REJECT",
+      "expectedRuleIds": [
+        "SKIN_SCRIM_STOPS_NOT_MONOTONIC"
+      ]
+    },
+    {
+      "id": "invalid-hud-v2-missing-fallback",
+      "path": "invalid/hud-v2-missing-fallback",
+      "format": "directory",
+      "profile": "community",
+      "expectedExitCode": 1,
+      "expectedVerdict": "REJECT",
+      "expectedRuleIds": [
+        "HUD_V2_FALLBACK_KIND_INVALID"
+      ]
+    },
+    {
+      "id": "invalid-hud-v2-invalid-sweep-deg",
+      "path": "invalid/hud-v2-invalid-sweep-deg",
+      "format": "directory",
+      "profile": "community",
+      "expectedExitCode": 1,
+      "expectedVerdict": "REJECT",
+      "expectedRuleIds": [
+        "HUD_V2_ARC_SWEEP_INVALID"
+      ]
+    },
+    {
+      "id": "invalid-hud-v2-invalid-skew-deg",
+      "path": "invalid/hud-v2-invalid-skew-deg",
+      "format": "directory",
+      "profile": "community",
+      "expectedExitCode": 1,
+      "expectedVerdict": "REJECT",
+      "expectedRuleIds": [
+        "HUD_V2_DIAGONAL_SKEW_INVALID"
+      ]
+    },
+    {
+      "id": "invalid-hud-v2-blur-violation",
+      "path": "invalid/hud-v2-blur-violation",
+      "format": "directory",
+      "profile": "community",
+      "expectedExitCode": 1,
+      "expectedVerdict": "REJECT",
+      "expectedRuleIds": [
+        "HUD_ZERO_BLUR_VIOLATED"
+      ]
+    },
+    {
+      "id": "invalid-hud-v2-too-many-widgets",
+      "path": "invalid/hud-v2-too-many-widgets",
+      "format": "directory",
+      "profile": "community",
+      "expectedExitCode": 1,
+      "expectedVerdict": "REJECT",
+      "expectedRuleIds": [
+        "BUDGET_HUD_WIDGET_COUNT_EXCEEDED"
+      ]
+    },
+    {
+      "id": "invalid-hud-v2-forbidden-bind",
+      "path": "invalid/hud-v2-forbidden-bind",
+      "format": "directory",
+      "profile": "community",
+      "expectedExitCode": 1,
+      "expectedVerdict": "REJECT",
+      "expectedRuleIds": [
+        "HUD_V2_BIND_FORBIDDEN_FOR_KIND"
+      ]
+    }
+  ]
+}

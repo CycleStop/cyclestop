@@ -1,5 +1,5 @@
-import { platformOriginDefault, sessionSource } from '../shared/buildIdentity'
-import { app, BrowserWindow, ipcMain, safeStorage, shell, type IpcMainInvokeEvent } from 'electron'
+import { oauthClientIdDefault, platformOriginDefault, sessionSource } from '../shared/buildIdentity'
+import { app, BrowserWindow, ipcMain, net, safeStorage, shell, type IpcMainInvokeEvent } from 'electron'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, writeFile, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -117,7 +117,7 @@ import { AthleteProfileService } from './athleteProfileService'
 import { openExternalTarget, validatePlatformOrigin } from './externalLinks'
 import { createAccountProfileIpcHandlers } from './ipcHandlers'
 import { resolveLocalOwner } from './ownerScope'
-import { PreferencesStore } from './preferencesStore'
+import { isInRideSafeOpenPackSelectionsPatch, PreferencesStore } from './preferencesStore'
 import { validateAccountNickname, type AccountNicknameUpdateResult } from '../shared/accountProfile'
 
 export function installDesktopAgent(options: {
@@ -130,12 +130,14 @@ export function installDesktopAgent(options: {
   authMode?: DesktopAuthMode
   secretStorage?: SecretStorage
   platformOrigin?: string
+  webOrigin?: string
   apiOrigin?: string
   oauthResource?: string
   oauthClientId?: string
   oauthScopes?: readonly string[]
   disableOAuthDcr?: boolean
   getParentWindow?: () => BrowserWindow | null
+  getWindowAppearance?: () => { readonly theme: 'light' | 'dark'; readonly backgroundColor?: string | null }
   authModalPreloadPath?: string
   onBeforeOAuthLogin?: () => Promise<void> | void
   onOAuthLoginSuccess?: () => Promise<void> | void
@@ -150,9 +152,22 @@ export function installDesktopAgent(options: {
  const allowLoopback = !app.isPackaged && (process.env.NODE_ENV === 'test' || process.env.NODE_ENV === 'development'
    || Boolean(process.env.ELECTRON_RENDERER_URL) || process.env.CYCLESTOP_E2E_SMOKE === '1')
  const platform = validatePlatformOrigin(platformOrigin, allowLoopback)
+ const isLoopbackPlatform =
+   platform.hostname === '127.0.0.1' ||
+   platform.hostname === 'localhost' ||
+   platform.hostname === '[::1]' ||
+   platform.hostname === '::1'
  const coreOrigin = options.platformOrigin ?? process.env.CYCLESTOP_CORE_ORIGIN ?? platformOrigin
  const oauthPlatformOrigin = options.platformOrigin ?? process.env.CYCLESTOP_OAUTH_ORIGIN ?? coreOrigin
+ // Interactive /oauth/authorize MUST target the Web origin (e.g. dev/prod Web host), never the API host,
+ // unless platformOrigin itself is a local Vite loopback preview.
+ const oauthWebOrigin =
+   options.webOrigin ?? (!isLoopbackPlatform ? platformOrigin : oauthPlatformOrigin)
  const apiOrigin = options.apiOrigin ?? process.env.CYCLESTOP_API_ORIGIN ?? DEFAULT_OAUTH_API_ORIGIN
+ const resolvedOAuthClientId =
+   options.oauthClientId?.trim() ||
+   process.env.CYCLESTOP_OAUTH_CLIENT_ID?.trim() ||
+   oauthClientIdDefault
  const userData = app.getPath('userData')
  const agentOrigin=process.env.CYCLESTOP_AGENT_ORIGIN??platformOrigin
  let login:BrowserWindow|null=null
@@ -166,15 +181,22 @@ export function installDesktopAgent(options: {
  let oauthLoginWindow: OAuthLoginWindowController | null = null
  let port: IdentityBrowserPort & { authorization(signal?: AbortSignal): Promise<string>; dispose(): void }
  if (authMode === 'oauth') {
+   const electronFetch: typeof fetch = (input, init) =>
+     typeof net?.fetch === 'function'
+       ? net.fetch(input as Parameters<typeof net.fetch>[0], init as Parameters<typeof net.fetch>[1])
+       : fetch(input, init)
    const tokenStore = new OAuthTokenStore(userData, options.secretStorage ?? defaultSecretStorage())
    oauthLoginWindow = new OAuthLoginWindowController({
-     platformOrigin: oauthPlatformOrigin,
+     platformOrigin: oauthWebOrigin,
+     allowedOrigins: [oauthWebOrigin, oauthPlatformOrigin, apiOrigin],
      preloadPath: options.authModalPreloadPath ?? join(__dirname, '../preload/authModal.cjs'),
      openExternal: url => shell.openExternal(url),
-     getParentWindow: options.getParentWindow
+     getParentWindow: options.getParentWindow,
+     getWindowAppearance: options.getWindowAppearance
    })
    oauthAuth = new OAuthAuthService({
      tokenStore,
+     fetch: electronFetch,
      openExternal: (url, ctx) =>
        oauthLoginWindow!.open(url, {
          callbackUrl: ctx?.callbackUrl ?? '',
@@ -184,15 +206,17 @@ export function installDesktopAgent(options: {
          }
        }),
      platformOrigin: oauthPlatformOrigin,
+     webOrigin: oauthWebOrigin,
      apiOrigin,
      ...(options.oauthResource ? { resource: options.oauthResource } : {}),
-     ...(options.oauthClientId ? { clientId: options.oauthClientId } : {}),
+     ...(resolvedOAuthClientId ? { clientId: resolvedOAuthClientId } : {}),
      ...(options.oauthScopes ? { scopes: options.oauthScopes } : {}),
      ...(options.disableOAuthDcr ? { disableDcr: true } : {}),
      allowLoopback
    })
    oauthPort = new OAuthIdentityPort({
      oauth: oauthAuth,
+     fetch: electronFetch,
      platformOrigin: oauthPlatformOrigin,
      allowLoopback,
      onLogout: options.onOAuthLogout
@@ -312,9 +336,13 @@ export function installDesktopAgent(options: {
   'profile:get': () => profile.get(),
   'profile:refresh': () => profile.refresh(),
   'preferences:get': () => preferenceOperation(owner => preferences.get(owner)),
-  'preferences:update': (patch: unknown) => {
-    if (patch && typeof patch === 'object' && Object.hasOwn(patch, 'openPackSelections')) {
-      requireInactive()
+  'preferences:update': async (patch: unknown) => {
+    if (patch && typeof patch === 'object' && Object.hasOwn(patch, 'openPackSelections') && options.isActivityActive()) {
+      const current = await preferences.get(currentOwner())
+      const rawSelections = (patch as Record<string, unknown>).openPackSelections
+      if (!isInRideSafeOpenPackSelectionsPatch(current.openPackSelections, rawSelections)) {
+        requireInactive()
+      }
     }
     return preferenceOperation(owner => preferences.update(owner, patch))
   },
@@ -386,7 +414,7 @@ export function installDesktopAgent(options: {
      (loggingOut || identity.snapshot().status !== 'ready')) throw new Error('IDENTITY_UNAVAILABLE')
    return handler(...args)})
  void identity.check().catch(()=>{})
- return { service, voice, identity, coreOrigin, oauthOrigin: oauthPlatformOrigin, platformOrigin, apiOrigin, allowLoopback, authMode, currentOwner,
+ return { service, voice, identity, coreOrigin, oauthOrigin: oauthPlatformOrigin, oauthWebOrigin, platformOrigin, apiOrigin, allowLoopback, authMode, currentOwner,
   login: () => handlers['identity:login']() as Promise<void>,
   logout: () => handlers['identity:logout']() as Promise<void>,
   refreshIdentity: () => identity.check(true),

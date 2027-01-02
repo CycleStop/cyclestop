@@ -383,12 +383,19 @@ export class UtilityRuntimeClient {
     return result
   }
 
-  async scan(): Promise<RuntimeSnapshot> {
+  async scan(options?: { kind?: 'trainer' | 'heart_rate'; timeoutSeconds?: number }): Promise<RuntimeSnapshot> {
     const prevSeq = this.snapshot?.runtime.sequence ?? -1
-    const timeoutSeconds = this.healthSummary?.device_scan_window_seconds ?? 15
+    const baseTimeout = this.healthSummary?.device_scan_window_seconds ?? 15
+    const requestedTimeout = options?.timeoutSeconds ?? (options?.kind === 'heart_rate' ? 12 : baseTimeout)
+    const timeoutSeconds = options?.kind === 'heart_rate'
+      ? Math.max(1, Math.min(12, requestedTimeout))
+      : Math.max(1, Math.min(baseTimeout, requestedTimeout))
     await this.command(
       'devices.scan',
-      { timeout_seconds: timeoutSeconds },
+      {
+        timeout_seconds: timeoutSeconds,
+        ...(options?.kind ? { kind: options.kind } : {})
+      },
       { timeoutMs: Math.max(timeoutSeconds * 1000, 10_000) + 5_000 }
     )
     return this.waitForPushedSnapshotOrRefresh(prevSeq)

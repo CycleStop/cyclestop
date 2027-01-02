@@ -716,6 +716,8 @@ pub struct SegmentSectorSnapshot {
     pub elapsed_seconds: Option<f64>,
     pub avg_power_watts: Option<f64>,
     pub avg_heart_rate_bpm: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avg_cadence_rpm: Option<f64>,
     pub avg_speed_kmh: Option<f64>,
     pub vam_m_per_h: Option<f64>,
 }

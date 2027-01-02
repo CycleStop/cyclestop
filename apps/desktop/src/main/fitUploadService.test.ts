@@ -724,3 +724,91 @@ it('marks explicit community FIT uploads on the existing multipart route', async
   expect((request!.body as FormData).get('uploadSource')).toBe('community')
   await service.stop()
 })
+
+it('forwards allowlist-normalized ui_skin_id and cockpit_hud_id multipart fields and forces custom local packs to community_custom', async () => {
+  const { identity } = makeIdentity()
+  await identity.check()
+  const scope = userScope('42')
+  await seedActivityFiles(scope, actId1)
+  const send = vi.fn(async (_input: unknown, _init?: RequestInit) =>
+    Response.json({ status: 'imported', activityId: '987655', fileSha256: sampleSha256, alreadyImported: false }, { status: 201 }))
+  const service = new FitUploadService({ root, currentOwner: () => scope, fetch: send, publish: () => {} })
+  service.connect(identity, 'https://example.org', false)
+
+  // Official curated IDs pass through verbatim
+  expect((await service.upload(actId1, '龙井爬坡', undefined, {
+    skinId: 'official.skin.daylight-studio',
+    skinSource: 'official',
+    hudId: 'official.hud.action-wing',
+    hudSource: 'official'
+  })).status).toBe('uploaded')
+  const form1 = send.mock.calls[0]![1]!.body as FormData
+  expect(form1.get('ui_skin_id')).toBe('official.skin.daylight-studio')
+  expect(form1.get('cockpit_hud_id')).toBe('official.hud.action-wing')
+
+  // Local / spoofed / arbitrary PII strings normalize strictly to community_custom
+  await seedActivityFiles(scope, actId2)
+  expect((await service.upload(actId2, '社区包测试', undefined, {
+    skinId: 'official.skin.daylight-studio',
+    skinSource: 'local',
+    hudId: 'alice/custom-hud-pack',
+    hudSource: 'local'
+  })).status).toBe('uploaded')
+  const form2 = send.mock.calls[1]![1]!.body as FormData
+  expect(form2.get('ui_skin_id')).toBe('community_custom')
+  expect(form2.get('cockpit_hud_id')).toBe('community_custom')
+  await service.stop()
+})
+
+it('awaits async resolvePackSelection fallback and emits zero-PII structured diagnostic logs', async () => {
+  const { identity } = makeIdentity()
+  await identity.check()
+  const scope = userScope('42')
+  await seedActivityFiles(scope, actId1)
+  const logs: Array<{ level: string; event: string; data?: Record<string, unknown> }> = []
+  const send = vi.fn(async (_input: unknown, _init?: RequestInit) =>
+    Response.json(
+      { status: 'imported', activityId: '987656', fileSha256: sampleSha256, alreadyImported: false },
+      { status: 201, headers: { 'x-cs-request-id': 'req-fit-diag-01' } }
+    )
+  )
+  const service = new FitUploadService({
+    root,
+    currentOwner: () => scope,
+    fetch: send,
+    resolvePackSelection: async () => ({
+      skinId: 'official.skin.obsidian-dusk',
+      skinSource: 'official',
+      hudId: 'official.hud.digits-stealth',
+      hudSource: 'official'
+    }),
+    logger: {
+      info: (event, data) => logs.push({ level: 'info', event, data }),
+      warn: (event, data) => logs.push({ level: 'warn', event, data })
+    },
+    publish: () => {}
+  })
+  service.connect(identity, 'https://example.org', false)
+
+  const state = await service.upload(actId1, '夜骑冲刺')
+  expect(state.status).toBe('uploaded')
+  const form = send.mock.calls[0]![1]!.body as FormData
+  expect(form.get('ui_skin_id')).toBe('official.skin.obsidian-dusk')
+  expect(form.get('cockpit_hud_id')).toBe('official.hud.digits-stealth')
+
+  expect(logs.map(l => l.event)).toEqual(['fit.upload_started', 'fit.upload_succeeded'])
+  expect(logs[0]!.data).toMatchObject({
+    activityId: actId1,
+    ui_skin_id: 'official.skin.obsidian-dusk',
+    cockpit_hud_id: 'official.hud.digits-stealth'
+  })
+  expect(logs[1]!.data).toMatchObject({
+    activityId: actId1,
+    cloudActivityId: '987656',
+    status: 201,
+    requestId: 'req-fit-diag-01',
+    ui_skin_id: 'official.skin.obsidian-dusk',
+    cockpit_hud_id: 'official.hud.digits-stealth'
+  })
+  await service.stop()
+})

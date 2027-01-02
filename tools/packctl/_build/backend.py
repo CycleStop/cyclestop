@@ -63,16 +63,18 @@ def _record_line(arcname: str, data: bytes) -> str:
 
 
 def _collect_spec_schemas(root: Path) -> List[tuple[str, Path]]:
-    spec_dir = root.parent.parent / "spec" / "asset-packs" / "v0.1"
+    spec_root = root.parent.parent / "spec" / "asset-packs"
     result: List[tuple[str, Path]] = []
-    if not spec_dir.is_dir():
-        return result
-    for p in sorted(spec_dir.glob("*.schema.json")):
-        result.append((f"packctl/_bundled_schemas/{p.name}", p))
-    contracts_dir = spec_dir / "contracts"
-    if contracts_dir.is_dir():
-        for p in sorted(contracts_dir.glob("*.schema.json")):
-            result.append((f"packctl/_bundled_schemas/contracts/{p.name}", p))
+    for series, dest_prefix in (("v0.1", "packctl/_bundled_schemas"), ("v0.2", "packctl/_bundled_schemas_v0.2")):
+        spec_dir = spec_root / series
+        if not spec_dir.is_dir():
+            continue
+        for p in sorted(spec_dir.glob("*.schema.json")):
+            result.append((f"{dest_prefix}/{p.name}", p))
+        contracts_dir = spec_dir / "contracts"
+        if contracts_dir.is_dir():
+            for p in sorted(contracts_dir.glob("*.schema.json")):
+                result.append((f"{dest_prefix}/contracts/{p.name}", p))
     return result
 
 

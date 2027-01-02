@@ -314,7 +314,9 @@ public enum CockpitHudLayoutMath {
         let bottomClearance = Swift.max(minBottomClearanceFloor, Swift.max(0, bottomSafeInset) + 8.0)
 
         let leftColumnW: Double = safeW >= 1080 ? 252.0 : 236.0
-        let timelineH: Double = safeH >= 900 ? 74.0 : (safeH >= 800 ? 64.0 : 56.0)
+        // Codex P2-3: Unified mobile course bar compact breakpoint (`>= 700pt` -> `68pt` inner canvas,
+        // `< 700pt` -> `56pt` compact fallback), 1:1 aligned with Android `FullWorkoutOverviewBar`.
+        let timelineH: Double = safeH >= 700 ? 68.0 : 56.0
         let timelineCardH = timelineH + timelineChromeOverhead
 
         // Locked bottom band: bottomClearance + controlDock + 8pt gap + timelineCard + 8pt gap

@@ -6,6 +6,7 @@ import {
   isAllowedAuthWindowNavigation,
   OAUTH_LOGIN_PARTITION,
   OAuthLoginWindowController,
+  renderOAuthLoginErrorHtml,
   shouldOpenAuthExternalLink,
   type OAuthLoginWindowFactoryOptions,
   type OAuthLoginWindowLike
@@ -220,5 +221,85 @@ describe('oauthLoginWindow security & lifecycle', () => {
     expect(bridge.isFirstPartyDesktopLogin).toBe(true)
     await bridge.openInSystemBrowser()
     expect(invoke).toHaveBeenCalledWith(AUTH_MODAL_OPEN_EXTERNAL_CHANNEL)
+  })
+
+  it('syncs dark skin backgroundColor and renders themed Chinese retry error page on ERR_FAILED / HTTP 503 instead of blank white screen', async () => {
+    const fake = createFakeWindow()
+    let capturedOptions: OAuthLoginWindowFactoryOptions | undefined
+    const loadedUrls: string[] = []
+    let failFirst = true
+    fake.win.loadURL = vi.fn(async (url: string) => {
+      loadedUrls.push(url)
+      if (failFirst && url.startsWith('https://')) {
+        failFirst = false
+        throw Object.assign(new Error('ERR_FAILED (-2) loading'), { code: 'ERR_FAILED', errno: -2 })
+      }
+      fake.mainFrame.url = url
+    })
+    const openExternal = vi.fn(async () => {})
+    const onUserCancel = vi.fn()
+
+    const controller = new OAuthLoginWindowController({
+      platformOrigin: 'https://web.example.invalid',
+      allowedOrigins: ['https://web.example.invalid', 'https://api.example.invalid'],
+      preloadPath: '/app/out/preload/authModal.cjs',
+      openExternal,
+      getWindowAppearance: () => ({ theme: 'dark', backgroundColor: '#0B0F16' }),
+      createWindow: (opts) => {
+        capturedOptions = opts
+        return fake.win
+      },
+      ipc: { handle: vi.fn(), removeHandler: vi.fn() },
+      useExternalBrowser: () => false
+    })
+
+    const authUrl = 'https://web.example.invalid/oauth/authorize?client_id=c-dark'
+    await controller.open(authUrl, {
+      callbackUrl: 'http://127.0.0.1:45129/oauth/callback',
+      onUserCancel
+    })
+
+    // Dark skin background color applied to native BrowserWindow (zero white flash)
+    expect(capturedOptions?.backgroundColor).toBe('#0B0F16')
+    // Failed initial load rendered dark Chinese error & retry page via data:text/html
+    expect(loadedUrls).toHaveLength(2)
+    expect(loadedUrls[0]).toBe(authUrl)
+    expect(loadedUrls[1]).toMatch(/^data:text\/html;charset=utf-8,/)
+    const decodedHtml = decodeURIComponent(loadedUrls[1]!.slice('data:text/html;charset=utf-8,'.length))
+    expect(decodedHtml).toContain('登录页面暂时无法加载')
+    expect(decodedHtml).toContain('重试登录')
+    expect(decodedHtml).toContain('ERR_FAILED (-2)')
+    expect(decodedHtml).toContain('#0B0F16')
+    expect(decodedHtml).toContain('color-scheme: dark')
+    expect(onUserCancel).not.toHaveBeenCalled()
+
+    // Clicking Retry reloads authorizeUrl cleanly
+    const preventRetry = vi.fn()
+    fake.wcEvents.emit('will-navigate', { preventDefault: preventRetry }, authUrl)
+    expect(preventRetry).toHaveBeenCalledOnce()
+    await vi.waitFor(() => expect(loadedUrls[2]).toBe(authUrl))
+
+    // HTTP 503 navigation also transitions to themed retry error page instead of blank screen
+    fake.wcEvents.emit('did-navigate', {}, authUrl, 503)
+    await vi.waitFor(() => expect(loadedUrls).toHaveLength(4))
+    expect(decodeURIComponent(loadedUrls[3]!)).toContain('HTTP 503')
+
+    // Clicking Close button on error page destroys window and cancels cleanly
+    const preventClose = vi.fn()
+    fake.wcEvents.emit('will-navigate', { preventDefault: preventClose }, 'about:blank#close-auth-modal')
+    expect(preventClose).toHaveBeenCalledOnce()
+    expect(fake.win.destroy).toHaveBeenCalledOnce()
+    expect(onUserCancel).toHaveBeenCalledOnce()
+
+    // Direct helper check for light theme
+    const lightHtml = renderOAuthLoginErrorHtml({
+      theme: 'light',
+      backgroundColor: '#F6F5F0',
+      authorizeUrl: authUrl,
+      detail: 'ERR_TIMED_OUT (-7)'
+    })
+    expect(lightHtml).toContain('color-scheme: light')
+    expect(lightHtml).toContain('#F6F5F0')
+    expect(lightHtml).toContain('ERR_TIMED_OUT (-7)')
   })
 })

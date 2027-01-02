@@ -105,6 +105,7 @@ final class CycleKitTelemetryHub {
     private var isRideActive: Bool = false
     private var isDeviceSheetVisible: Bool = false
     private var isPaused: Bool = false
+    private(set) var recentHrBpm: [Double] = []
 
     private var lastGaugePublishMs: Int64 = 0
     private var lastClockPublishMs: Int64 = 0
@@ -135,6 +136,7 @@ final class CycleKitTelemetryHub {
     func resetForNewRide() {
         latestDelta = ParsedTelemetryDelta()
         accumulator = RideSessionAccumulator()
+        recentHrBpm.removeAll(keepingCapacity: true)
         gauge.reset()
         clock.reset()
         lastGaugePublishMs = 0
@@ -171,6 +173,12 @@ final class CycleKitTelemetryHub {
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
 
         if isRideActive {
+            if let hr = next.liveHeartRateBpm, hr > 0 {
+                recentHrBpm.append(Double(hr))
+                if recentHrBpm.count > 30 {
+                    recentHrBpm.removeFirst(recentHrBpm.count - 30)
+                }
+            }
             if !isPaused {
                 let secBucket = max(Int(next.elapsedS.rounded(.down)), clock.localElapsedSec)
                 accumulator.ingest(

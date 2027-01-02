@@ -66,6 +66,9 @@ class EmbeddedPlatformWebViewController(
     private var currentDarkTheme: Boolean = false
 
     @Volatile
+    private var currentBackgroundColorInt: Int? = null
+
+    @Volatile
     private var pageReadyForSpa: Boolean = false
 
     @Volatile
@@ -86,8 +89,12 @@ class EmbeddedPlatformWebViewController(
         context: Context,
         initialUrl: String,
         darkTheme: Boolean = currentDarkTheme,
+        backgroundColorInt: Int? = currentBackgroundColorInt,
     ): WebView {
         currentDarkTheme = darkTheme
+        if (backgroundColorInt != null) {
+            currentBackgroundColorInt = backgroundColorInt
+        }
         pageReadyForSpa = false
         val safeInitialUrl = if (
             EmbeddedFetchAllowlist.isSamePlatformOrigin(
@@ -102,12 +109,13 @@ class EmbeddedPlatformWebViewController(
         }
         lastLoadedUrl = safeInitialUrl
 
+        val resolvedBgColor = backgroundColorInt ?: currentBackgroundColorInt ?: backgroundColorForTheme(darkTheme)
         val webView = WebView(context).apply {
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
             )
-            setBackgroundColor(backgroundColorForTheme(darkTheme))
+            setBackgroundColor(resolvedBgColor)
             visibility = if (isSurfaceVisible) View.VISIBLE else View.INVISIBLE
             settings.apply {
                 javaScriptEnabled = true
@@ -396,13 +404,16 @@ class EmbeddedPlatformWebViewController(
     }
 
     /**
-     * Synchronizes the WebView surface background (`#F6F5F0` light / `#0F1218` dark) and
-     * notifies the loaded same-origin Platform document of theme changes without reloading.
+     * Synchronizes the WebView surface background to the active skin window color (or `#F6F5F0` / `#0F1218`
+     * fallback) and notifies the loaded same-origin Platform document of theme changes without reloading.
      */
-    fun syncTheme(darkTheme: Boolean) {
+    fun syncTheme(darkTheme: Boolean, backgroundColorInt: Int? = null) {
         currentDarkTheme = darkTheme
+        if (backgroundColorInt != null) {
+            currentBackgroundColorInt = backgroundColorInt
+        }
         lastLoadedUrl = withUpdatedThemeQueryParam(lastLoadedUrl, darkTheme)
-        val bgColor = backgroundColorForTheme(darkTheme)
+        val bgColor = backgroundColorInt ?: currentBackgroundColorInt ?: backgroundColorForTheme(darkTheme)
         val script = buildThemeSyncScript(darkTheme)
         mainHandler.post {
             val view = attachedWebView ?: return@post
@@ -711,12 +722,18 @@ fun EmbeddedPlatformWebViewHost(
     generation: Int,
     modifier: Modifier = Modifier,
     darkTheme: Boolean = false,
+    backgroundColorInt: Int? = null,
 ) {
     key(generation) {
         AndroidView(
             modifier = modifier.fillMaxSize(),
             factory = { context ->
-                controller.createConfiguredWebView(context, initialUrl, darkTheme = darkTheme)
+                controller.createConfiguredWebView(
+                    context = context,
+                    initialUrl = initialUrl,
+                    darkTheme = darkTheme,
+                    backgroundColorInt = backgroundColorInt,
+                )
             },
             onRelease = { view ->
                 controller.destroyWebViewIfMatches(view)

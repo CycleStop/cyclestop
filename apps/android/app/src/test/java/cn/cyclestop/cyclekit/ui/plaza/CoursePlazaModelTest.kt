@@ -90,10 +90,32 @@ class CoursePlazaModelTest {
             else -> File(cwd, "apps/android/app")
         }
         val stagedSeg = File(appDir, "build/generated/openPacks/demo/staged/segments/csp-synth-short-climb.json")
-        check(stagedSeg.isFile) {
-            "Missing staged demo short-climb segment at ${stagedSeg.absolutePath}"
+        val segObj = if (stagedSeg.isFile) {
+            JSONObject(stagedSeg.readText(Charsets.UTF_8))
+        } else {
+            // Clean official-mode build stages official skin/HUD packs only; synthesize a valid minimal
+            // segment fixture so CoursePlazaModelTest remains 100% mode-independent in clean builds.
+            JSONObject(
+                """
+                {
+                  "schemaVersion": "2.0.0",
+                  "id": "csp-synth-short-climb",
+                  "name": "Synthetic Short Climb",
+                  "revision": 1,
+                  "contentHash": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                  "distanceMeters": 1500,
+                  "elevationGainMeters": 82,
+                  "averageGradePercent": 5.5,
+                  "maxGradePercent": 8.0,
+                  "points": [
+                    { "s": 0, "ele": 100, "grade": 4.0 },
+                    { "s": 750, "ele": 140, "grade": 6.0 },
+                    { "s": 1500, "ele": 182, "grade": 5.5 }
+                  ]
+                }
+                """.trimIndent(),
+            )
         }
-        val segObj = JSONObject(stagedSeg.readText(Charsets.UTF_8))
         segObj.put("worldBinding", JSONObject().put("worldId", "synthetic-short-climb").put("direction", 1))
         File(segsDir, "csp-synth-short-climb.json").writeText(segObj.toString(2), Charsets.UTF_8)
         return root

@@ -1,0 +1,43 @@
+{
+  "schemaVersion": "0.2.0",
+  "type": "hud",
+  "id": "cn.cyclestop.vector.hud-v2-no-fb",
+  "version": "0.2.0",
+  "engineApi": ">=1.0.0 <2.0.0",
+  "name": {
+    "zh-CN": "缺回退声明的 v0.2 仪表",
+    "en": "Missing Fallback HUD v0.2"
+  },
+  "entry": "hud.json",
+  "targetZone": "community",
+  "capabilities": [
+    "hud.read.v1",
+    "hud.primitives.v2"
+  ],
+  "license": "Apache-2.0",
+  "author": {
+    "name": "CycleStop Contributors",
+    "id": "cyclestop-contributors",
+    "role": "maintainer"
+  },
+  "contributors": [],
+  "contributionNote": "CycleStop Open Asset Pack Spec v0.2 conformance test vector.",
+  "files": [
+    {
+      "path": "hud.json",
+      "mediaType": "application/json",
+      "bytes": 3610,
+      "sha256": "df515ed2eda2cb40cb1f89b27afc88af6114ee0901ab4585ac6c96770eeb0255",
+      "rights": "r-main"
+    }
+  ],
+  "rights": [
+    {
+      "id": "r-main",
+      "source": "original",
+      "holder": "CycleStop Contributors",
+      "license": "Apache-2.0",
+      "redistributionScope": "open-source-tree"
+    }
+  ]
+}

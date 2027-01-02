@@ -12,13 +12,21 @@ export const HOST_ENGINE_API = '1.0.0'
 export const SUPPORTED_SPEC_SERIES_MAJOR = 0
 export const SUPPORTED_SPEC_SERIES_MINOR = 1
 export const SUPPORTED_SPEC_MAX_PATCH = 0
+export const SUPPORTED_SPEC_MINOR_PATCH_MAP: Readonly<Record<number, number>> = {
+  1: 0,
+  2: 0
+}
 
 export const PACK_CAPABILITY_ALLOWLIST: Readonly<Record<PackType, ReadonlySet<string>>> = {
   scene: new Set(['scene.render.v1', 'scene.route.v1']),
   rider: new Set(['rider.render.v1', 'rider.avatar.v1']),
-  skin: new Set(['skin.tokens.v1']),
-  hud: new Set(['hud.read.v1'])
+  skin: new Set(['skin.tokens.v1', 'skin.artwork.v2']),
+  hud: new Set(['hud.read.v1', 'hud.primitives.v2'])
 }
+
+export const SKIN_V2_HERO_MAX_BYTES = 1_572_864 // 1.5 MiB
+export const SKIN_V2_HERO_MAX_EDGE_PX = 2048
+export const SKIN_V2_HERO_MEDIA_TYPES: ReadonlySet<string> = new Set(['image/webp', 'image/jpeg'])
 
 export const HUD_TELEMETRY_WHITELIST = [
   'elapsedSec',
@@ -251,6 +259,16 @@ export interface RiderPackEntry {
   }
 }
 
+export interface SkinScrimStop {
+  readonly position: number
+  readonly color: string
+}
+
+export interface SkinScrimStopsSpec {
+  readonly angleDeg: number
+  readonly stops: readonly SkinScrimStop[]
+}
+
 export interface SkinPackEntry {
   readonly schemaVersion: string
   readonly designReference?: {
@@ -258,6 +276,10 @@ export interface SkinPackEntry {
     readonly followsOfficialCockpitDarkBase?: boolean
     readonly followsOfficialZoneSemantics?: boolean
   }
+  /** Spec v0.2 optional pack-local image/webp or image/jpeg relative path declared in manifest.files[]. */
+  readonly heroArtworkRef?: string
+  /** Spec v0.2 optional directional gradient scrim for safe workbench typography legibility. */
+  readonly scrimStops?: SkinScrimStopsSpec
   readonly modes: {
     readonly light: Readonly<Record<string, string>>
     readonly dark: Readonly<Record<string, string>>
@@ -296,10 +318,27 @@ export interface HudWidgetGrid {
   readonly rowSpan: number
 }
 
+export const HUD_V1_WIDGET_KINDS = ['number', 'ring', 'bar', 'label'] as const
+export type HudV1WidgetKind = (typeof HUD_V1_WIDGET_KINDS)[number]
+
+export const HUD_V2_WIDGET_KINDS = [
+  'display-number',
+  'arc-gauge',
+  'diagonal-bar',
+  'inclinometer',
+  'sparkline'
+] as const
+export type HudV2WidgetKind = (typeof HUD_V2_WIDGET_KINDS)[number]
+export type HudWidgetKind = HudV1WidgetKind | HudV2WidgetKind
+
+export const HUD_V2_ARC_SWEEP_ALLOWLIST = [180, 224, 243, 270] as const
+export type HudV2ArcSweepDeg = (typeof HUD_V2_ARC_SWEEP_ALLOWLIST)[number]
+
 export interface HudWidgetSpec {
   readonly id: string
-  readonly kind: 'number' | 'ring' | 'bar' | 'label'
+  readonly kind: HudWidgetKind
   readonly bind?: HudTelemetryField
+  readonly fallbackKind?: HudV1WidgetKind
   readonly text?: string
   readonly hostTruncate?: boolean
   readonly emptyFallback?: string
@@ -308,6 +347,41 @@ export interface HudWidgetSpec {
   readonly unit?: string
   readonly foregroundColor?: string
   readonly grid: HudWidgetGrid
+  // display-number v0.2 parameters
+  readonly face?: 'upright' | 'race'
+  readonly fontRole?: 'condensed-italic' | 'metric-bold' | 'upright' | 'race'
+  readonly size?: 'S' | 'M' | 'L'
+  readonly zoneEdge?: 'left' | 'top' | 'none'
+  readonly headerFillMode?: 'none' | 'solid-gold' | 'zone-band' | 'dark-tint'
+  readonly powerCardStyle?: 'minimal-dark' | 'zone-fill-block' | 'frameless-keyline' | 'standard'
+  readonly keylinePx?: number
+  // arc-gauge v0.2 parameters
+  readonly startAngleDeg?: number
+  readonly sweepDeg?: HudV2ArcSweepDeg
+  readonly ticksStep?: number
+  readonly tickCount?: number
+  readonly tickStyle?: 'precision-fine' | 'zone-radial' | 'wing-blades' | 'minimal'
+  readonly zoneSegmented?: boolean
+  readonly targetBracket?: boolean
+  readonly needleStyle?: 'pointer' | 'wedge' | 'wing' | 'dot' | 'none'
+  // diagonal-bar v0.2 parameters
+  readonly skewDeg?: number
+  readonly segments?: number
+  readonly scaleMax?: number
+  readonly colorRamp?: 'speed-spectrum' | 'power-zone' | 'cadence-cyan' | 'warm-gold' | 'monochrome'
+  // inclinometer v0.2 parameters
+  readonly minGrade?: number
+  readonly maxGrade?: number
+  readonly colorScale?: 'climbpro6'
+  readonly inclinometerStyle?: 'road-bike' | 'aero-horizon' | 'minimal-bar'
+  readonly showHorizonBike?: boolean
+  readonly scrimMode?: 'radial' | 'linear' | 'none'
+  // sparkline v0.2 parameters
+  readonly samples?: number
+  readonly windowSec?: number
+  readonly strokeWidthPx?: number
+  readonly fillAlpha?: number
+  readonly zoneColored?: boolean
 }
 
 export interface HudPackEntry {
@@ -394,7 +468,10 @@ export interface PackSelectionKey {
   readonly digest: string
 }
 
-export type OpenPackSelectionState = Partial<Record<PackType, PackSelectionKey | null>>
+export type OpenPackSelectionState = Partial<Record<PackType, PackSelectionKey | null>> & {
+  lightSkin?: PackSelectionKey | null
+  darkSkin?: PackSelectionKey | null
+}
 
 export interface PackDiagnostic {
   readonly code: string

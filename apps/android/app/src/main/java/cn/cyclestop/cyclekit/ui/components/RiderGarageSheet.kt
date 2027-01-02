@@ -399,7 +399,7 @@ fun RiderGarageSheet(
 
                     if (riderPacks.isNotEmpty() && onSelectRiderPack != null) {
                         OpenPackDomainSelectorSection(
-                            title = "车手资产包（RiderRegistry）",
+                            title = "车手形象包",
                             subtitle = "选择已校验的内置或社区车手模型与骨架包；暂不支持的本地模型不会被伪装生效",
                             packs = riderPacks,
                             activeSelectionKey = activeRiderSelection,

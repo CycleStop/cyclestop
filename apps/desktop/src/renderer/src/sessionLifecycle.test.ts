@@ -91,3 +91,39 @@ test('restores a segment with the Runtime ID and locked FTP without a workout se
     .toEqual({ kind: 'segment_sim', segment, ftp: 240 })
   expect(restoreActivitySession(null, { state: 'running', setup: null }, { segment, id: 'wrong-id', ftp: 240 })).toBeNull()
 })
+
+test('shellChanged compares scan and device operations structurally without false positives or misses', () => {
+  const base = {
+    runtime: { ready: true, sequence: 1 },
+    result: { state: 'none' },
+    devices: {
+      trainer_connection: 'connected',
+      hr_connection: 'disconnected',
+      trainer: {
+        id: 't1', label: 'Trainer', connection: 'connected', connection_generation: 1,
+        operation: { generation: 1, status: 'idle', device_id: 't1', error: null }
+      },
+      heart_rate: {
+        id: null, label: null, connection: 'disconnected', connection_generation: 0,
+        operation: null
+      },
+      scan: {
+        generation: 2, status: 'completed', started_at: 100, deadline: 115,
+        devices: [{ id: 't1', kind: 'trainer', label: 'Trainer' }]
+      },
+      capabilities: { supports_simulation: true }
+    }
+  } as unknown as Snapshot
+
+  const clonedSame = structuredClone(base)
+  clonedSame.runtime.sequence = 2
+  expect(shellChanged(base, clonedSame)).toBe(false)
+
+  const changedDevice = structuredClone(base)
+  changedDevice.devices.scan.devices.push({ id: 'h1', kind: 'heart_rate', label: 'HR' })
+  expect(shellChanged(base, changedDevice)).toBe(true)
+
+  const changedOp = structuredClone(base)
+  changedOp.devices.trainer.operation!.status = 'connecting'
+  expect(shellChanged(base, changedOp)).toBe(true)
+})

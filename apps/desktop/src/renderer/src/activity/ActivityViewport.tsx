@@ -5,6 +5,7 @@ export type ActivityViewMode = '2d' | '3d' | 'minimal'
 
 export type ActivityViewportProps = {
   viewMode?: ActivityViewMode
+  hudComposition?: string
   label: string
   safetyAlert: string | null
   alertAction?: ReactNode
@@ -22,7 +23,7 @@ export type ActivityViewportProps = {
 
 /** Visual composition only. This layer never owns telemetry or sends commands. */
 export function ActivityViewport({
-  viewMode = '2d', label, safetyAlert, alertAction, overlay, header, hud, render2d, renderMinimal, renderSceneSlot, threeScene,
+  viewMode = '2d', hudComposition, label, safetyAlert, alertAction, overlay, header, hud, render2d, renderMinimal, renderSceneSlot, threeScene,
   assistant, timeline, controls
 }: ActivityViewportProps) {
   if (viewMode === 'minimal' && renderMinimal) {
@@ -32,7 +33,7 @@ export function ActivityViewport({
   }
   const scene = viewMode === '3d'
     ? renderSceneSlot?.() ?? (threeScene ? <ThreeSceneLayer {...threeScene} /> : null) : null
-  return <main className="activity-page" aria-label={label} data-view-mode={scene ? '3d' : '2d'}>
+  return <main className="activity-page" aria-label={label} data-view-mode={scene ? '3d' : '2d'} data-hud-composition={hudComposition}>
     {safetyAlert && <div className="activity-alert-strip" role="alert"><span>{safetyAlert}</span>{alertAction}</div>}
     {header}
     <div className="activity-body">

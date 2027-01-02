@@ -1,7 +1,12 @@
 import { createElement, type ComponentProps, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, test, vi } from 'vitest'
-import { ActivityPage, resolveActivityShortcutAction } from './ActivityPage'
+import {
+  ActivityPage,
+  resolveActivityShortcutAction,
+  resolveCockpitHudIsFreeRide,
+  shouldShowInRideSquadBadge
+} from './ActivityPage'
 import { createActivityTelemetryStore } from './activity/telemetryStore'
 import { readFileSync } from 'node:fs'
 import type { Snapshot } from './api'
@@ -51,4 +56,17 @@ test('the camera button is separated from both view targets and the standard vie
   expect(toolbarStyles).toMatch(/\.activity-toolbar-divider\s*\{[^}]*flex-shrink:\s*0/)
   const gaps = [...toolbarStyles.matchAll(/\.activity-toolbar-leading\s*\{\s*gap:\s*(\d+)px/g)]
   expect(gaps.map(match => Number(match[1]))).toEqual([10, 8, 6])
+})
+
+test('hides in-ride squad pill during solo rides and resolves segment SIM mode as non-freeRide', () => {
+  expect(shouldShowInRideSquadBadge(undefined)).toBe(false)
+  expect(shouldShowInRideSquadBadge({ readSquadView: () => ({ roomCode: null }) } as any)).toBe(false)
+  expect(shouldShowInRideSquadBadge({ readSquadView: () => ({ roomCode: 'SQ1234' }) } as any)).toBe(true)
+
+  // Segment SIM mode has no workout step powerTarget, yet MUST remain SIM (not freeRide)
+  expect(resolveCockpitHudIsFreeRide({ isSegment: true, freeRide: false, hasPowerTarget: false })).toBe(false)
+  expect(resolveCockpitHudIsFreeRide({ isSegment: true, freeRide: true, hasPowerTarget: false })).toBe(true)
+  // Course mode: ERG step with powerTarget -> false; free step without powerTarget -> true
+  expect(resolveCockpitHudIsFreeRide({ isSegment: false, freeRide: false, hasPowerTarget: true })).toBe(false)
+  expect(resolveCockpitHudIsFreeRide({ isSegment: false, freeRide: false, hasPowerTarget: false })).toBe(true)
 })

@@ -66,6 +66,29 @@ const SEGMENT_TICK_INTERVAL_MS: u64 = 50;
 /// Workout / idle tick period (10Hz = 100ms).
 const WORKOUT_TICK_INTERVAL_MS: u64 = 100;
 
+/// Bounded Tokio worker thread count for Electron UtilityProcess so background
+/// BLE/engine tasks never contend with Chromium/Dawn multi-core shader compilation.
+pub const TOKIO_WORKER_THREADS: usize = 2;
+/// Bounded Tokio blocking thread pool cap for `spawn_blocking` command/tick calls.
+pub const TOKIO_MAX_BLOCKING_THREADS: usize = 4;
+
+fn build_bounded_tokio_runtime() -> std::io::Result<tokio::runtime::Runtime> {
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(TOKIO_WORKER_THREADS)
+        .max_blocking_threads(TOKIO_MAX_BLOCKING_THREADS)
+        .thread_name("cyclekit-napi-rt")
+        .enable_all()
+        .build()
+}
+
+#[cfg(not(test))]
+#[napi_derive::module_init]
+fn init_bounded_tokio_runtime() {
+    if let Ok(rt) = build_bounded_tokio_runtime() {
+        napi::bindgen_prelude::create_custom_tokio_runtime(rt);
+    }
+}
+
 type PushSink = Arc<dyn Fn(String) + Send + Sync>;
 
 static PANIC_HOOK_ONCE: Once = Once::new();
@@ -1558,7 +1581,7 @@ impl<T: BleTransport + 'static> CycleKitNativeHostCore<T> {
                 return Ok(false);
             }
             Ok(guard.engine.as_ref().is_some_and(|engine| {
-                !engine.activity_blocks_device_changes()
+                !engine.activity_is_ending()
                     && engine.devices().scan_status == ScanStatus::Scanning
                     && engine.devices().scan_generation == generation
             }))
@@ -1909,13 +1932,25 @@ impl<T: BleTransport + 'static> CycleKitNativeHostCore<T> {
             if matches!(
                 method_owned.as_str(),
                 "devices.scan" | "devices.discover" | "devices.connect" | "devices.disconnect"
-            ) && engine.activity_blocks_device_changes()
-            {
-                return Err(StructuredError::new(
-                    "INVALID_STATE",
-                    "device",
-                    "device changes are unavailable during an active workout",
-                ));
+            ) {
+                let kind_param = params_owned
+                    .get("kind")
+                    .and_then(serde_json::Value::as_str)
+                    .map(parse_device_kind_param)
+                    .transpose()?;
+                let blocked = match (method_owned.as_str(), kind_param) {
+                    ("devices.scan" | "devices.connect" | "devices.disconnect", Some(kind)) => {
+                        engine.activity_blocks_sensor_change(kind)
+                    }
+                    _ => engine.activity_blocks_device_changes(),
+                };
+                if blocked {
+                    return Err(StructuredError::new(
+                        "INVALID_STATE",
+                        "device",
+                        "device changes are unavailable during an active workout",
+                    ));
+                }
             }
             if method_owned == "devices.reconnect" {
                 let kind_str = params_owned
@@ -1969,12 +2004,21 @@ impl<T: BleTransport + 'static> CycleKitNativeHostCore<T> {
 
         match method {
             "devices.scan" => {
+                let sensor_kind = params
+                    .get("kind")
+                    .and_then(serde_json::Value::as_str)
+                    .map(parse_device_kind_param)
+                    .transpose()?;
                 let timeout_s = params
                     .get("timeout")
                     .or_else(|| params.get("timeout_seconds"))
                     .and_then(serde_json::Value::as_f64)
-                    .unwrap_or(15.0);
-                let clamped_s = timeout_s.clamp(0.1, 15.0);
+                    .unwrap_or(if sensor_kind == Some(DeviceKind::HeartRate) { 12.0 } else { 15.0 });
+                let clamped_s = if sensor_kind == Some(DeviceKind::HeartRate) {
+                    timeout_s.clamp(0.1, 12.0)
+                } else {
+                    timeout_s.clamp(0.1, 15.0)
+                };
                 let timeout_ms = (clamped_s * 1_000.0) as u64;
 
                 // Ensure BLE backend is ready and powered on before spawning streaming discovery
@@ -2012,7 +2056,7 @@ impl<T: BleTransport + 'static> CycleKitNativeHostCore<T> {
                             )
                         })?;
                         let (gen_id, resp) = engine
-                            .begin_external_scan(clamped_s, now)
+                            .begin_external_scan_for_kind(clamped_s, sensor_kind, now)
                             .map_err(StructuredError::from_core)?;
                         let frames = serialize_push_events(engine.drain_push_events());
                         if !has_callback {
@@ -5068,5 +5112,20 @@ mod tests {
 
         let _ = core.shutdown_inner(Some(3800)).await.unwrap();
         let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn bounded_tokio_runtime_limits_worker_and_blocking_threads() {
+        assert_eq!(TOKIO_WORKER_THREADS, 2);
+        assert_eq!(TOKIO_MAX_BLOCKING_THREADS, 4);
+        let rt = build_bounded_tokio_runtime().expect("bounded tokio runtime should build");
+        let async_val = rt.block_on(async {
+            let blocking = tokio::task::spawn_blocking(|| 42u32)
+                .await
+                .expect("spawn_blocking should succeed");
+            blocking + 1
+        });
+        assert_eq!(async_val, 43);
+        rt.shutdown_timeout(Duration::from_millis(200));
     }
 }

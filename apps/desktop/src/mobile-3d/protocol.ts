@@ -26,6 +26,11 @@ import {
   type RiderAppearancePreference
 } from '../shared/riderAppearance'
 import type {
+  LoadingStageId,
+  LoadingStatusMessage,
+  StageTimingMap
+} from '../shared/loadingProtocol'
+import type {
   GateNextKind,
   GatePhase,
   GatePlanMessage,
@@ -38,7 +43,10 @@ export type {
   GatePhase,
   GatePlanMessage,
   GateStepMessage,
-  GateTransitionCause
+  GateTransitionCause,
+  LoadingStageId,
+  LoadingStatusMessage,
+  StageTimingMap
 }
 
 export const CYCLEKIT_3D_PORT_INIT = 'cyclekit-3d-port-init' as const
@@ -245,6 +253,8 @@ export type ReadyMessage = {
   actualBufferHeight?: number
   effectiveFpsCap?: number
   restrictionReasons?: RestrictionReason[]
+  startupMs?: number
+  stageTimingsMs?: StageTimingMap
 }
 
 export type RebuildingMessage = {
@@ -315,6 +325,7 @@ export type ErrorMessage = {
 export type OutboundMessage =
   | BootReadyMessage
   | ReadyMessage
+  | LoadingStatusMessage
   | RebuildingMessage
   | StatsMessage
   | RenderSummaryMessage
@@ -1000,6 +1011,49 @@ export function parseInboundMessage(raw: unknown): InboundMessage | null {
   }
 
   return null
+}
+
+export function encodeRiderAppearanceQueryParams(appearance: RiderAppearancePreference): Record<string, string> {
+  const resolved = resolveRiderAppearancePreference(appearance)
+  return {
+    raBody: resolved.bodyProfileId,
+    raKit: resolved.kitId,
+    raHelmet: resolved.helmetId,
+    raShoe: resolved.shoeId,
+    raLens: resolved.lensId,
+    raSock: resolved.sockTone,
+    raBike: resolved.bikeModelId
+  }
+}
+
+export function parseRiderAppearanceFromSearchParams(params: URLSearchParams): RiderAppearancePreference | undefined {
+  const compact: Record<string, unknown> = {}
+  const body = params.get('raBody')?.trim()
+  const kit = params.get('raKit')?.trim()
+  const helmet = params.get('raHelmet')?.trim()
+  const shoe = params.get('raShoe')?.trim()
+  const lens = params.get('raLens')?.trim()
+  const sock = params.get('raSock')?.trim()
+  const bike = params.get('raBike')?.trim()
+  if (body) compact.bodyProfileId = body
+  if (kit) compact.kitId = kit
+  if (helmet) compact.helmetId = helmet
+  if (shoe) compact.shoeId = shoe
+  if (lens) compact.lensId = lens
+  if (sock) compact.sockTone = sock
+  if (bike) compact.bikeModelId = bike
+  if (Object.keys(compact).length > 0) {
+    return parseRiderAppearanceField(compact)
+  }
+  const rawJson = params.get('riderAppearance')?.trim()
+  if (rawJson) {
+    try {
+      return parseRiderAppearanceField(JSON.parse(rawJson))
+    } catch {
+      return undefined
+    }
+  }
+  return undefined
 }
 
 export function serializeOutboundMessage(message: OutboundMessage): string {

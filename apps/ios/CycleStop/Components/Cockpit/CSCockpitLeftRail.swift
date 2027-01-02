@@ -13,7 +13,22 @@ struct CompletedSectorRecord: Equatable {
     let timerSeconds: Double
     let avgPowerW: Int?
     let avgHrBpm: Int?
+    let avgCadenceRpm: Int?
     let vamMPerH: Double
+
+    init(
+        timerSeconds: Double,
+        avgPowerW: Int?,
+        avgHrBpm: Int?,
+        avgCadenceRpm: Int? = nil,
+        vamMPerH: Double = 0
+    ) {
+        self.timerSeconds = timerSeconds
+        self.avgPowerW = avgPowerW
+        self.avgHrBpm = avgHrBpm
+        self.avgCadenceRpm = avgCadenceRpm
+        self.vamMPerH = vamMPerH
+    }
 }
 
 // MARK: - Left-Anchored Collapsible Workout Step Rail (Diana Delta Spec v2 §3.3)
@@ -199,6 +214,7 @@ struct CollapsibleSectorRail: View {
     let activeSectorVam: Double
     let activeSectorAvgPowerW: Double?
     let activeSectorAvgHrBpm: Double?
+    var activeSectorAvgCadenceRpm: Double? = nil
     let completedSectors: [Int: CompletedSectorRecord]
     var railWidth: CGFloat = 236
     var maxListHeight: CGFloat = 224
@@ -330,22 +346,24 @@ struct CollapsibleSectorRail: View {
 
             if isActive {
                 let pText = activeSectorAvgPowerW.map { "\(Int($0.rounded())) W" } ?? "— W"
-                let hrText = activeSectorAvgHrBpm.map { "\(Int($0.rounded()))" } ?? "—"
+                let hrText = activeSectorAvgHrBpm.map { "\(Int($0.rounded())) bpm" } ?? "— bpm"
+                let cadText = activeSectorAvgCadenceRpm.map { "\(Int($0.rounded())) rpm" } ?? "— rpm"
                 HStack(spacing: 4) {
                     Text("\(CockpitVisualTokens.formatSegmentClock(activeSectorTimerS, decimal: true)) · \(pText) ·")
                     CycleStopIcon(.heartFilled, size: 8.5, color: CycleStopCockpitColors.muted)
-                    Text("\(hrText) · \(Int(activeSectorVam.rounded())) m/h")
+                    Text("\(hrText) · \(cadText)")
                 }
                 .csFont(.metric(9.5, weight: .semibold))
                 .foregroundStyle(CycleStopCockpitColors.ink.opacity(0.86))
                 .lineLimit(1)
             } else if isDone, let rec = completedSectors[sector.index] {
                 let pText = rec.avgPowerW.map { "\($0) W" } ?? "— W"
-                let hrText = rec.avgHrBpm.map(String.init) ?? "—"
+                let hrText = rec.avgHrBpm.map { "\($0) bpm" } ?? "— bpm"
+                let cadText = rec.avgCadenceRpm.map { "\($0) rpm" } ?? "— rpm"
                 HStack(spacing: 4) {
                     Text("\(CockpitVisualTokens.formatSegmentClock(rec.timerSeconds, decimal: true)) · \(pText) ·")
                     CycleStopIcon(.heartFilled, size: 8.5, color: CycleStopCockpitColors.muted)
-                    Text("\(hrText) · \(Int(rec.vamMPerH.rounded())) m/h")
+                    Text("\(hrText) · \(cadText)")
                 }
                 .csFont(.metric(9.5, weight: .medium))
                 .foregroundStyle(CycleStopCockpitColors.muted)

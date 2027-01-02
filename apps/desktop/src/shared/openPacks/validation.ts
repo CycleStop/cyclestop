@@ -1,14 +1,19 @@
 import {
   HOST_ENGINE_API,
   HUD_TELEMETRY_WHITELIST,
+  HUD_V1_WIDGET_KINDS,
+  HUD_V2_ARC_SWEEP_ALLOWLIST,
+  HUD_V2_WIDGET_KINDS,
   OPEN_PACK_SOURCES,
   OPEN_PACK_TYPES,
   PACK_CAPABILITY_ALLOWLIST,
-  SUPPORTED_SPEC_MAX_PATCH,
+  SKIN_V2_HERO_MAX_BYTES,
+  SKIN_V2_HERO_MEDIA_TYPES,
+  SUPPORTED_SPEC_MINOR_PATCH_MAP,
   SUPPORTED_SPEC_SERIES_MAJOR,
-  SUPPORTED_SPEC_SERIES_MINOR,
   type HudPackEntry,
   type HudTelemetryField,
+  type HudV2WidgetKind,
   type OpenPackIndexEntry,
   type OpenPackSelectionState,
   type PackDiagnostic,
@@ -55,8 +60,30 @@ const CORE_RIDER_BONES = [
   'rightLeg',
   'rightFoot'
 ] as const
-const ALLOWED_SYSTEM_FONT_ROLES = new Set(['system-sans', 'system-serif', 'system-mono', 'system-ui'])
+const ALLOWED_SYSTEM_FONT_ROLES = new Set(['system-sans', 'system-serif', 'system-mono', 'system-ui', 'system-rounded'])
 const HUD_WHITELIST_SET = new Set<string>(HUD_TELEMETRY_WHITELIST)
+const HUD_V1_KIND_SET = new Set<string>(HUD_V1_WIDGET_KINDS)
+const HUD_V2_KIND_SET = new Set<string>(HUD_V2_WIDGET_KINDS)
+const HUD_V2_SWEEP_SET = new Set<number>(HUD_V2_ARC_SWEEP_ALLOWLIST)
+const HERO_ARTWORK_EXT_RE = /\.(?:webp|jpg|jpeg)$/i
+const DATA_URI_OR_BASE64_RE = /(?:data\s*:[a-z0-9.+-]+\/[a-z0-9.+-]+|;\s*base64\s*,)/i
+const EXTERNAL_URL_RE = /^(?:https?|ftp|file|ws|wss|javascript|vbscript):/i
+
+const HUD_V2_FALLBACK_ALLOWLIST: Readonly<Record<HudV2WidgetKind, ReadonlySet<string>>> = {
+  'display-number': new Set(['number']),
+  'arc-gauge': new Set(['ring']),
+  'diagonal-bar': new Set(['bar']),
+  inclinometer: new Set(['number']),
+  sparkline: new Set(['bar', 'number'])
+}
+
+const HUD_V2_BIND_ALLOWLIST: Readonly<Record<HudV2WidgetKind, ReadonlySet<string>>> = {
+  'display-number': HUD_WHITELIST_SET,
+  'arc-gauge': new Set(['powerW', 'cadenceRpm', 'speedKmh']),
+  'diagonal-bar': new Set(['speedKmh', 'powerW', 'cadenceRpm', 'progress01']),
+  inclinometer: new Set(['gradePct']),
+  sparkline: new Set(['heartRateBpm', 'powerW', 'speedKmh'])
+}
 
 type Rgb = { r: number; g: number; b: number; a: number }
 
@@ -96,18 +123,21 @@ function compareTriples(a: [number, number, number], b: [number, number, number]
   return a[2] - b[2]
 }
 
-export function isSupportedSpecSchemaVersion(version: unknown): boolean {
-  if (typeof version !== 'string') return false
+export function getSpecMinorSeries(version: unknown): number | null {
+  if (typeof version !== 'string') return null
   const m = SPEC_VERSION_RE.exec(version)
-  if (!m) return false
+  if (!m) return null
   const major = Number(m[1])
   const minor = Number(m[2])
   const patch = Number(m[3])
-  return (
-    major === SUPPORTED_SPEC_SERIES_MAJOR &&
-    minor === SUPPORTED_SPEC_SERIES_MINOR &&
-    patch <= SUPPORTED_SPEC_MAX_PATCH
-  )
+  if (major !== SUPPORTED_SPEC_SERIES_MAJOR) return null
+  const maxPatch = SUPPORTED_SPEC_MINOR_PATCH_MAP[minor]
+  if (maxPatch === undefined || patch > maxPatch) return null
+  return minor
+}
+
+export function isSupportedSpecSchemaVersion(version: unknown): boolean {
+  return getSpecMinorSeries(version) !== null
 }
 
 export function isEngineApiCompatible(range: unknown, hostApi = HOST_ENGINE_API): boolean {
@@ -210,6 +240,16 @@ export function parseOpenPackSelectionState(value: unknown): OpenPackSelectionSt
   if (!isRecord(value)) return null
   const result: OpenPackSelectionState = {}
   for (const [domain, raw] of Object.entries(value)) {
+    if (domain === 'lightSkin' || domain === 'darkSkin') {
+      if (raw === null) {
+        result[domain] = null
+        continue
+      }
+      const parsed = parsePackSelectionKey(raw)
+      if (!parsed || parsed.type !== 'skin') return null
+      result[domain] = parsed
+      continue
+    }
     if (!isPackType(domain)) return null
     if (raw === null) {
       result[domain] = null
@@ -508,15 +548,75 @@ export function validateRiderEntry(raw: unknown, packId: string): PackDiagnostic
   return diagnostics
 }
 
-export function validateSkinEntry(raw: unknown, packId: string): PackDiagnostic[] {
+export function validateSkinEntry(raw: unknown, packId: string, manifest?: PackManifest): PackDiagnostic[] {
   const diagnostics: PackDiagnostic[] = []
   const err = (code: string, message: string) => diagnostics.push({ code, severity: 'error', type: 'skin', packId, message })
   if (!isRecord(raw)) {
     err('SKIN_ENTRY_INVALID', 'skin.json 必须为对象')
     return diagnostics
   }
-  if (!isSupportedSpecSchemaVersion(raw.schemaVersion)) {
+  const specMinor = getSpecMinorSeries(raw.schemaVersion)
+  if (specMinor === null) {
     err('SKIN_SCHEMA_VERSION', 'skin.json schemaVersion 不兼容')
+  }
+  if (specMinor === 1 && (raw.heroArtworkRef !== undefined || raw.scrimStops !== undefined)) {
+    err('SKIN_V2_FIELD_IN_V1', 'v0.1 皮肤包不允许声明 heroArtworkRef 或 scrimStops')
+  }
+
+  // Spec v0.2 optional heroArtworkRef validation
+  if (raw.heroArtworkRef !== undefined) {
+    const heroRef = raw.heroArtworkRef
+    if (typeof heroRef !== 'string' || heroRef.trim().length === 0) {
+      err('SKIN_HERO_ARTWORK_INVALID', 'heroArtworkRef 必须为非空包内相对路径')
+    } else if (DATA_URI_OR_BASE64_RE.test(heroRef)) {
+      err('SKIN_HERO_ARTWORK_BASE64_FORBIDDEN', 'heroArtworkRef 严禁使用 Base64 或 Data URI')
+    } else if (EXTERNAL_URL_RE.test(heroRef.trim())) {
+      err('SKIN_HERO_ARTWORK_URL_FORBIDDEN', 'heroArtworkRef 严禁使用外链 URL')
+    } else if (!isSafeRelativePackPath(heroRef) || !HERO_ARTWORK_EXT_RE.test(heroRef)) {
+      err('SKIN_HERO_ARTWORK_PATH_INVALID', `heroArtworkRef 必须为包内合法 .webp/.jpg/.jpeg 相对路径: ${heroRef}`)
+    } else if (manifest) {
+      const fileRec = manifest.files.find(f => f.path === heroRef)
+      if (!fileRec) {
+        err('SKIN_HERO_ARTWORK_UNDECLARED', `heroArtworkRef 未在 manifest.files[] 中声明: ${heroRef}`)
+      } else {
+        if (!SKIN_V2_HERO_MEDIA_TYPES.has(fileRec.mediaType)) {
+          err('SKIN_HERO_ARTWORK_MEDIA_TYPE', `heroArtworkRef mediaType 仅支持 image/webp 或 image/jpeg: ${fileRec.mediaType}`)
+        }
+        if (fileRec.bytes > SKIN_V2_HERO_MAX_BYTES) {
+          err('SKIN_HERO_ARTWORK_BYTES_EXCEEDED', `heroArtworkRef 文件大小 (${fileRec.bytes} B) 超过 1.5 MiB 上限`)
+        }
+      }
+    }
+  }
+
+  // Spec v0.2 optional scrimStops validation
+  if (raw.scrimStops !== undefined) {
+    const scrim = raw.scrimStops
+    if (!isRecord(scrim)) {
+      err('SKIN_SCRIM_STOPS_INVALID', 'scrimStops 必须为对象')
+    } else {
+      if (typeof scrim.angleDeg !== 'number' || !Number.isFinite(scrim.angleDeg) || scrim.angleDeg < 0 || scrim.angleDeg > 360) {
+        err('SKIN_SCRIM_ANGLE_INVALID', 'scrimStops.angleDeg 必须在 [0, 360] 内')
+      }
+      if (!Array.isArray(scrim.stops) || scrim.stops.length < 2 || scrim.stops.length > 6) {
+        err('SKIN_SCRIM_STOP_COUNT', 'scrimStops.stops 必须包含 2–6 个停点')
+      } else {
+        let prevPos = -1
+        for (const [idx, stop] of scrim.stops.entries()) {
+          if (!isRecord(stop) || typeof stop.position !== 'number' || !Number.isFinite(stop.position) || stop.position < 0 || stop.position > 1) {
+            err('SKIN_SCRIM_STOP_POSITION', `scrimStops.stops[${idx}].position 必须在 [0, 1] 内`)
+          } else {
+            if (stop.position < prevPos) {
+              err('SKIN_SCRIM_STOPS_NOT_MONOTONIC', `scrimStops.stops[${idx}].position 必须单调非递减`)
+            }
+            prevPos = stop.position
+          }
+          if (!isRecord(stop) || !parseCssColor(stop.color)) {
+            err('SKIN_SCRIM_STOP_COLOR', `scrimStops.stops[${idx}].color 颜色值非法`)
+          }
+        }
+      }
+    }
   }
   const modes = raw.modes
   if (!isRecord(modes) || !isRecord(modes.light) || !isRecord(modes.dark)) {
@@ -598,7 +698,8 @@ export function validateHudEntry(raw: unknown, packId: string): PackDiagnostic[]
     err('HUD_ENTRY_INVALID', 'hud.json 必须为对象')
     return diagnostics
   }
-  if (!isSupportedSpecSchemaVersion(raw.schemaVersion)) {
+  const hudSpecMinor = getSpecMinorSeries(raw.schemaVersion)
+  if (hudSpecMinor === null) {
     err('HUD_SCHEMA_VERSION', 'hud.json schemaVersion 不兼容')
   }
   const contract = raw.telemetryContract
@@ -697,15 +798,74 @@ export function validateHudEntry(raw: unknown, packId: string): PackDiagnostic[]
   if (!Array.isArray(raw.widgets) || raw.widgets.length === 0 || raw.widgets.length > 16) {
     err('HUD_WIDGET_COUNT', 'HUD 图元数量须在 1–16 之间')
   } else {
-    const allowedKinds = new Set(['number', 'ring', 'bar', 'label'])
+    let hasElapsedWidget = false
     for (const [idx, w] of raw.widgets.entries()) {
-      if (!isRecord(w) || !allowedKinds.has(String(w.kind)) || !isNonBlankString(w.id)) {
+      const kindStr = isRecord(w) ? String(w.kind) : ''
+      const isV1Kind = HUD_V1_KIND_SET.has(kindStr)
+      const isV2Kind = HUD_V2_KIND_SET.has(kindStr)
+      if (!isRecord(w) || (!isV1Kind && !isV2Kind) || !isNonBlankString(w.id)) {
         err('HUD_WIDGET_INVALID', `widgets[${idx}] 类型或 id 非法`)
         continue
       }
-      if (w.kind !== 'label') {
+      if (isV2Kind) {
+        if (hudSpecMinor !== 2) {
+          err('HUD_V2_WIDGET_IN_V1', `widgets[${idx}] 使用了 v0.2 图元 ${kindStr}，需 schemaVersion 0.2.x`)
+        }
+        const v2Kind = kindStr as HudV2WidgetKind
+        const fbAllowed = HUD_V2_FALLBACK_ALLOWLIST[v2Kind]
+        if (typeof w.fallbackKind !== 'string' || !fbAllowed.has(w.fallbackKind)) {
+          err('HUD_V2_FALLBACK_INVALID', `widgets[${idx}] (${v2Kind}) 缺少合法 fallbackKind`)
+        }
+        const bindAllowed = HUD_V2_BIND_ALLOWLIST[v2Kind]
+        if (typeof w.bind !== 'string' || !bindAllowed.has(w.bind)) {
+          err('HUD_WIDGET_BIND', `widgets[${idx}] (${v2Kind}) 绑定了不允许的遥测字段: ${String(w.bind)}`)
+        } else if (w.bind === 'elapsedSec') {
+          hasElapsedWidget = true
+        }
+        if (v2Kind === 'arc-gauge') {
+          if (w.sweepDeg !== undefined && (typeof w.sweepDeg !== 'number' || !HUD_V2_SWEEP_SET.has(w.sweepDeg))) {
+            err('HUD_V2_ARC_SWEEP_INVALID', `widgets[${idx}] arc-gauge sweepDeg 仅允许 180/224/243/270`)
+          }
+          if (w.tickCount !== undefined && (typeof w.tickCount !== 'number' || !Number.isInteger(w.tickCount) || w.tickCount < 0 || w.tickCount > 91)) {
+            err('HUD_V2_ARC_TICK_COUNT', `widgets[${idx}] arc-gauge tickCount 必须在 0..91`)
+          }
+        } else if (v2Kind === 'diagonal-bar') {
+          if (w.skewDeg !== undefined && (typeof w.skewDeg !== 'number' || w.skewDeg < -24 || w.skewDeg > 0)) {
+            err('HUD_V2_DIAGONAL_SKEW_INVALID', `widgets[${idx}] diagonal-bar skewDeg 必须在 -24..0`)
+          }
+          if (w.segments !== undefined && (typeof w.segments !== 'number' || !Number.isInteger(w.segments) || w.segments < 8 || w.segments > 32)) {
+            err('HUD_V2_DIAGONAL_SEGMENTS_INVALID', `widgets[${idx}] diagonal-bar segments 必须在 8..32`)
+          }
+        } else if (v2Kind === 'inclinometer') {
+          if (w.colorScale !== undefined && w.colorScale !== 'climbpro6') {
+            err('HUD_V2_INCLINOMETER_COLOR_SCALE', `widgets[${idx}] inclinometer colorScale 仅支持 climbpro6`)
+          }
+          if (typeof w.minGrade === 'number' && typeof w.maxGrade === 'number' && w.minGrade >= w.maxGrade) {
+            err('HUD_V2_INCLINOMETER_RANGE', `widgets[${idx}] inclinometer minGrade 必须小于 maxGrade`)
+          }
+        } else if (v2Kind === 'sparkline') {
+          if (w.samples !== undefined && (typeof w.samples !== 'number' || !Number.isInteger(w.samples) || w.samples < 8 || w.samples > 32)) {
+            err('HUD_V2_SPARKLINE_SAMPLES', `widgets[${idx}] sparkline samples 必须在 8..32`)
+          }
+          if (w.windowSec !== undefined && (typeof w.windowSec !== 'number' || w.windowSec < 30 || w.windowSec > 120)) {
+            err('HUD_V2_SPARKLINE_WINDOW', `widgets[${idx}] sparkline windowSec 必须在 30..120`)
+          }
+          if (w.strokeWidthPx !== undefined && (typeof w.strokeWidthPx !== 'number' || w.strokeWidthPx < 1.5 || w.strokeWidthPx > 3)) {
+            err('HUD_V2_SPARKLINE_STROKE', `widgets[${idx}] sparkline strokeWidthPx 必须在 1.5..3`)
+          }
+          if (w.fillAlpha !== undefined && (typeof w.fillAlpha !== 'number' || w.fillAlpha < 0 || w.fillAlpha > 0.35)) {
+            err('HUD_V2_SPARKLINE_FILL_ALPHA', `widgets[${idx}] sparkline fillAlpha 必须在 0..0.35`)
+          }
+        } else if (v2Kind === 'display-number') {
+          if (w.keylinePx !== undefined && (typeof w.keylinePx !== 'number' || w.keylinePx < 0 || w.keylinePx > 3)) {
+            err('HUD_V2_DISPLAY_KEYLINE', `widgets[${idx}] display-number keylinePx 必须在 0..3`)
+          }
+        }
+      } else if (w.kind !== 'label') {
         if (typeof w.bind !== 'string' || !HUD_WHITELIST_SET.has(w.bind as HudTelemetryField)) {
           err('HUD_WIDGET_BIND', `widgets[${idx}] 绑定了非白名单遥测字段: ${String(w.bind)}`)
+        } else if (w.bind === 'elapsedSec') {
+          hasElapsedWidget = true
         }
       } else {
         if (w.hostTruncate !== true || !isNonBlankString(w.emptyFallback)) {
@@ -726,6 +886,9 @@ export function validateHudEntry(raw: unknown, packId: string): PackDiagnostic[]
       ) {
         err('HUD_WIDGET_GRID_BOUNDS', `widgets[${idx}] 网格坐标越界`)
       }
+    }
+    if (hudSpecMinor === 2 && !hasElapsedWidget) {
+      err('HUD_MISSING_ELAPSED_SEC_WIDGET', 'HUD v0.2 至少须有一个图元绑定 elapsedSec')
     }
   }
   return diagnostics
@@ -799,9 +962,23 @@ export function validateOpenPackIndexEntry(
   } else if (manifest.type === 'rider') {
     diagnostics.push(...validateRiderEntry(raw.entry as RiderPackEntry, manifest.id))
   } else if (manifest.type === 'skin') {
-    diagnostics.push(...validateSkinEntry(raw.entry as SkinPackEntry, manifest.id))
+    diagnostics.push(...validateSkinEntry(raw.entry as SkinPackEntry, manifest.id, manifest))
   } else if (manifest.type === 'hud') {
     diagnostics.push(...validateHudEntry(raw.entry as HudPackEntry, manifest.id))
+  }
+
+  // Enforce manifest/entry schemaVersion minor series parity
+  const manifestMinor = getSpecMinorSeries(manifest.schemaVersion)
+  const entryMinor = isRecord(raw.entry) ? getSpecMinorSeries(raw.entry.schemaVersion) : null
+  if (manifestMinor !== null && entryMinor !== null && manifestMinor !== entryMinor) {
+    diagnostics.push({
+      code: 'SPEC_VERSION_SERIES_MISMATCH',
+      severity: 'error',
+      type: manifest.type,
+      packId: manifest.id,
+      path: raw.path,
+      message: `manifest (0.${manifestMinor}.x) 与入口描述符 (0.${entryMinor}.x) 规范系列不一致`
+    })
   }
 
   if (diagnostics.length > 0) return { ok: false, diagnostics }
