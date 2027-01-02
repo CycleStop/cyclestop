@@ -29,7 +29,6 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeFalse
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
@@ -1036,9 +1035,14 @@ class OpenPackLoaderAndRegistriesTest {
 
     @Test
     fun loadsAll12StagedOfficialSkinAndHudPacksWithTrustedDigestsAndDefaults() {
-        assumeFalse("Official 12-pack contract test runs only in official packMode", BuildConfig.IS_DEMO_PACK_MODE)
         val stagedDir = locateStagedOpenPacksDir()
         val trustedFile = File(stagedDir, "trusted-digests.json")
+        if (BuildConfig.IS_DEMO_PACK_MODE) {
+            assertEquals("demo", BuildConfig.PACK_MODE)
+            assertTrue("Expected staged demo index.json at ${stagedDir.absolutePath}", File(stagedDir, "index.json").isFile)
+            assertFalse("Demo mode MUST NOT bundle official trusted-digests.json", trustedFile.exists())
+            return
+        }
         assertTrue("Expected staged official trusted-digests.json at ${trustedFile.absolutePath}", trustedFile.isFile)
         val trustedObj = JSONObject(trustedFile.readText(StandardCharsets.UTF_8))
         val digests = trustedObj.optJSONArray("digests")
